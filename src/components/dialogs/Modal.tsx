@@ -39,7 +39,13 @@ export function Modal({ titulo, children, pie, ancho = 520, onCerrar, icono }: P
     window.addEventListener('keydown', tecla, true)
     return () => {
       window.removeEventListener('keydown', tecla, true)
-      previo?.focus?.()
+      // El foco vuelve a donde estaba, pero después de que termine la tecla que cerró la ventana
+      // (si no, el Enter de "Crear" activaba también el botón que la había abierto) y solo si
+      // la acción no puso el foco en otro sitio (por ejemplo, en la hoja).
+      setTimeout(() => {
+        const a = document.activeElement
+        if ((!a || a === document.body) && previo?.isConnected) previo.focus?.()
+      }, 0)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

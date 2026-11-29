@@ -13,8 +13,26 @@ export interface ItemMenu {
 }
 
 /** Menú desplegable accesible: se cierra con Esc, clic fuera o al elegir. Flechas para moverse. */
-export function Menu({ etiqueta, icono, items, alinear = 'izquierda', claseBoton = 'cv-menu-boton', tituloBoton }: { etiqueta?: string; icono?: React.ReactNode; items: ItemMenu[]; alinear?: 'izquierda' | 'derecha'; claseBoton?: string; tituloBoton?: string }) {
+export function Menu({
+  etiqueta,
+  icono,
+  items,
+  alinear = 'izquierda',
+  claseBoton = 'cv-menu-boton',
+  tituloBoton,
+  fijo = false,
+}: {
+  etiqueta?: string
+  icono?: React.ReactNode
+  items: ItemMenu[]
+  alinear?: 'izquierda' | 'derecha'
+  claseBoton?: string
+  tituloBoton?: string
+  /** La lista se coloca sobre la pantalla (position: fixed): para menús dentro de paneles con scroll. */
+  fijo?: boolean
+}) {
   const [abierto, setAbierto] = useState(false)
+  const [pos, setPos] = useState<React.CSSProperties | undefined>(undefined)
   const caja = useRef<HTMLDivElement>(null)
   const lista = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -44,13 +62,21 @@ export function Menu({ etiqueta, icono, items, alinear = 'izquierda', claseBoton
   }, [abierto])
   return (
     <div className="cv-menu-raiz" ref={caja}>
-      <button className={claseBoton} aria-haspopup="menu" aria-expanded={abierto} title={tituloBoton} aria-label={tituloBoton ?? etiqueta} onMouseDown={(e) => e.preventDefault()} onClick={() => setAbierto(!abierto)}>
+      <button className={claseBoton} aria-haspopup="menu" aria-expanded={abierto} title={tituloBoton} aria-label={tituloBoton ?? etiqueta} onMouseDown={(e) => e.preventDefault()} onClick={(e) => {
+          if (fijo && !abierto) {
+            const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+            const abajo = window.innerHeight - r.bottom
+            const vertical: React.CSSProperties = abajo < 300 && r.top > abajo ? { bottom: window.innerHeight - r.top + 4, top: 'auto' } : { top: r.bottom + 4 }
+            setPos({ position: 'fixed', ...vertical, ...(alinear === 'derecha' ? { right: Math.max(8, window.innerWidth - r.right), left: 'auto' } : { left: Math.max(8, r.left) }) })
+          }
+          setAbierto(!abierto)
+        }}>
         {icono}
         {etiqueta && <span>{etiqueta}</span>}
         {etiqueta && <ChevronDown size={13} />}
       </button>
       {abierto && (
-        <div className={`cv-menu-lista ${alinear}`} role="menu" ref={lista}>
+        <div className={`cv-menu-lista ${alinear}`} role="menu" ref={lista} style={fijo ? pos : undefined}>
           {items.map((it, i) =>
             it.separador ? (
               <div key={i} className="cv-menu-sep" role="separator">

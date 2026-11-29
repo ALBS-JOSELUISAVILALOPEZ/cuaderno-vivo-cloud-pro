@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import {
-  ChevronRight, ChevronDown, Library, BookOpen, NotebookPen, FileText, File, Plus, ArrowUp, ArrowDown, Copy, Pencil, Trash2, FolderInput, Undo2, Redo2, BookMarked, ArrowLeftRight,
+  ChevronRight, ChevronDown, Library, BookOpen, NotebookPen, FileText, File, Plus, ArrowUp, ArrowDown, Copy, Pencil, Trash2, FolderInput, Undo2, Redo2, BookMarked, ArrowLeftRight, MoreHorizontal,
 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useStore, getStore } from '../../store/useStore'
+import { Menu } from '../Menu'
 import type { NivelNodo } from '../../types'
 
 const ICONOS: Record<NivelNodo, typeof Library> = { tomo: Library, libro: BookOpen, cuaderno: NotebookPen, hoja: FileText, cara: File }
@@ -199,35 +200,30 @@ function Nodo({ nivel, id, indice, total, profundidad }: { nivel: NivelNodo; id:
         )}
         <span className="cv-acciones">
           {hijo && (
-            <button className="btn-icono" title={`Nuevo ${NOMBRE[hijo]} dentro`} onClick={crearHijo}>
-              <Plus size={13} />
+            <button className="btn-icono" title={`Nuevo ${NOMBRE[hijo]} dentro`} aria-label={`Nuevo ${NOMBRE[hijo]} dentro`} onClick={crearHijo}>
+              <Plus size={14} />
             </button>
           )}
-          <button className="btn-icono" title="Subir" disabled={indice === 0} onClick={() => st.mover(nivel, id, -1)}>
-            <ArrowUp size={13} />
-          </button>
-          <button className="btn-icono" title="Bajar" disabled={indice >= total - 1} onClick={() => st.mover(nivel, id, 1)}>
-            <ArrowDown size={13} />
-          </button>
-          {nivel === 'hoja' && nodo.hijos.length >= 2 && (
-            <button className="btn-icono" title="Intercambiar Cara A ↔ Cara B" onClick={() => st.intercambiarCaras(id)}>
-              <ArrowLeftRight size={13} />
-            </button>
-          )}
-          {nivel !== 'tomo' && (
-            <button className="btn-icono" title={`Mover a otro ${PADRE[nivel]}`} onClick={() => st.abrirDialogo('moverA', { nivel, id })}>
-              <FolderInput size={13} />
-            </button>
-          )}
-          <button className="btn-icono" title="Duplicar" onClick={() => st.duplicar(nivel, id)}>
-            <Copy size={13} />
-          </button>
-          <button className="btn-icono" title="Renombrar" onClick={() => setEditando(true)}>
-            <Pencil size={13} />
-          </button>
-          <button className="btn-icono peligro" title="Eliminar" onClick={() => st.abrirDialogo('eliminar', { nivel, id })}>
-            <Trash2 size={13} />
-          </button>
+          <Menu
+            fijo
+            alinear="derecha"
+            claseBoton="btn-icono"
+            tituloBoton={`Acciones del ${NOMBRE[nivel]}`}
+            icono={<MoreHorizontal size={15} />}
+            items={[
+              { etiqueta: 'Abrir', icono: <Icono size={14} />, accion: abrir },
+              { etiqueta: 'Renombrar', icono: <Pencil size={14} />, atajo: 'doble clic', accion: () => setEditando(true) },
+              ...(hijo ? [{ etiqueta: `Nuevo ${NOMBRE[hijo]} dentro`, icono: <Plus size={14} />, accion: crearHijo }] : []),
+              { separador: true },
+              { etiqueta: 'Subir', icono: <ArrowUp size={14} />, deshabilitado: indice === 0, accion: () => st.mover(nivel, id, -1) },
+              { etiqueta: 'Bajar', icono: <ArrowDown size={14} />, deshabilitado: indice >= total - 1, accion: () => st.mover(nivel, id, 1) },
+              ...(nivel === 'hoja' && nodo.hijos.length >= 2 ? [{ etiqueta: 'Intercambiar Cara A ↔ Cara B', icono: <ArrowLeftRight size={14} />, accion: () => st.intercambiarCaras(id) }] : []),
+              ...(nivel !== 'tomo' ? [{ etiqueta: `Mover a otro ${PADRE[nivel]}…`, icono: <FolderInput size={14} />, accion: () => st.abrirDialogo('moverA', { nivel, id }) }] : []),
+              { etiqueta: 'Duplicar', icono: <Copy size={14} />, accion: () => st.duplicar(nivel, id) },
+              { separador: true },
+              { etiqueta: 'Eliminar…', icono: <Trash2 size={14} />, accion: () => st.abrirDialogo('eliminar', { nivel, id }) },
+            ]}
+          />
         </span>
       </div>
       {hijo && abierto && nodo.hijos.length > 0 && (

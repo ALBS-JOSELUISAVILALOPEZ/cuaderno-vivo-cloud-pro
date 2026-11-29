@@ -550,9 +550,12 @@ function empujar(caraId: string, ed: Editor, corte: number) {
     }
   }
   view.dispatch(tr)
+  // (puede devolverlo en varios pasos: se compara en cada uno hasta que coincida o haya otro intento)
   const previa = antesDeAspirar.get(caraId)
-  antesDeAspirar.delete(caraId)
-  if (previa && previa === firma(view.state.doc)) bloqueoAspirar.set(caraId, previa)
+  if (previa && previa === firma(view.state.doc)) {
+    bloqueoAspirar.set(caraId, previa)
+    antesDeAspirar.delete(caraId)
+  }
   if (movidos.length) entregar(caraId, movidos, cursor)
 }
 

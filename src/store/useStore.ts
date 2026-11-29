@@ -23,6 +23,9 @@ import type {
 import { ahora, letraCara, uid } from '../lib/ids'
 import { PROPS_DEFECTO } from '../lib/paper'
 
+/** Celular o ventana angosta: el panel lateral se superpone a la hoja. */
+export const pantallaAngosta = () => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 980px)').matches === true
+
 enableMapSet()
 
 export const DOC_VACIO: JSONContent = { type: 'doc', content: [{ type: 'paragraph' }] }
@@ -61,6 +64,8 @@ export interface UIState {
   lectura: boolean
   /** pantalla completa, solo las hojas, flechas para avanzar */
   presentacion: boolean
+  /** En pantallas angostas la barra de formato se muestra solo si se pide. */
+  barraMovil: boolean
   tinta: { activa: boolean; herramienta: HerramientaTinta; color: string; grosor: number }
   guardado: { estado: 'guardado' | 'guardando' | 'pendiente' | 'error'; hora: number; mensaje?: string }
   dialogo: Dialogo | null
@@ -220,6 +225,7 @@ const uiInicial = (): UIState => ({
   vista: 'continua',
   lectura: false,
   presentacion: false,
+  barraMovil: false,
   tinta: { activa: false, herramienta: 'lapiz', color: '#1d4ed8', grosor: 2 },
   guardado: { estado: 'guardado', hora: ahora() },
   dialogo: null,
@@ -438,6 +444,7 @@ export const useStore = create<Store>()(
         if (cuaderno) s.ui.cuadernoId = cuaderno.id
         s.ui.caraActivaId = caraId
         s.ui.irA = { caraId, ...(extra ?? {}), ts: ahora() }
+        if (pantallaAngosta()) s.ui.sidebarAbierto = false
       }),
 
     abrirCuaderno: (cuadernoId) =>
@@ -446,6 +453,7 @@ export const useStore = create<Store>()(
         const primera = primeraCaraDeCuaderno(s.biblioteca, cuadernoId)
         s.ui.caraActivaId = primera
         if (primera) s.ui.irA = { caraId: primera, ts: ahora() }
+        if (pantallaAngosta()) s.ui.sidebarAbierto = false
       }),
 
     crearTomo: (titulo) => {

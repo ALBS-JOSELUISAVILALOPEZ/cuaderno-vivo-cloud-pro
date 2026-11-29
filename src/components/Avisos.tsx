@@ -9,7 +9,7 @@ export function Toast() {
   useEffect(() => {
     if (!t) return
     setVisible(true)
-    const ms = t.tipo === 'error' ? 6000 : Math.min(7000, 2600 + t.texto.length * 30)
+    const ms = t.tipo === 'error' ? Math.max(6000, Math.min(14000, t.texto.length * 80)) : Math.min(7000, 2600 + t.texto.length * 30)
     const h = setTimeout(() => setVisible(false), ms)
     return () => clearTimeout(h)
   }, [t])

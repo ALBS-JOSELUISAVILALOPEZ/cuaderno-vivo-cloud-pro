@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   BookOpen, Calculator, ChevronDown, Cloud, Download, Eraser, FileStack, FilePlus2, FolderPlus, GraduationCap, Highlighter, History, Keyboard, Mic, MicOff, Moon,
   PanelLeft, Pencil, Presentation, Printer, Redo2, Save, Search, Settings, Sparkles, Sun, Undo2, Upload, Volume2, VolumeX, ZoomIn, ZoomOut, Eye, Globe, Columns2, Shapes,
-  ListTree, SquareCode, SeparatorHorizontal, ListChecks, Minus, Table2, ImagePlus, Video, Paperclip, ClipboardList, MessageCircleQuestion, StickyNote, MessageSquarePlus, Link2, Settings2,
+  ListTree, SquareCode, SeparatorHorizontal, ListChecks, Minus, Table2, ImagePlus, Video, Paperclip, ClipboardList, MessageCircleQuestion, StickyNote, MessageSquarePlus, Link2, Settings2, Type,
 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useStore, getStore } from '../store/useStore'
@@ -167,6 +167,7 @@ function BarraTinta() {
 
 export function Topbar() {
   const ui = useStore(useShallow((s) => ({ tema: s.ui.tema, zoom: s.ui.zoom, vista: s.ui.vista, lectura: s.ui.lectura, sidebar: s.ui.sidebarAbierto, tinta: s.ui.tinta.activa })))
+  const barraMovil = useStore((s) => s.ui.barraMovil)
   const historial = useStore((s) => s.historial.length)
   const rehacer = useStore((s) => s.rehacerPila.length)
   const [dictando, setDictando] = useState(false)
@@ -289,11 +290,11 @@ export function Topbar() {
         </div>
         <SelectorCuaderno />
         <nav className="cv-menus" aria-label="Menú principal">
-          <Menu etiqueta="Archivo" items={archivo} />
-          <Menu etiqueta="Insertar" items={insertar} />
-          <Menu etiqueta="Herramientas" items={herramientas} />
-          <Menu etiqueta="Ver" items={ver} />
-          <Menu etiqueta="Ayuda" items={ayuda} />
+          <Menu fijo etiqueta="Archivo" items={archivo} />
+          <Menu fijo etiqueta="Insertar" items={insertar} />
+          <Menu fijo etiqueta="Herramientas" items={herramientas} />
+          <Menu fijo etiqueta="Ver" items={ver} />
+          <Menu fijo etiqueta="Ayuda" items={ayuda} />
         </nav>
         <span className="flex" />
         <button className="btn-icono" title="Deshacer cambio de la biblioteca" aria-label="Deshacer cambio de la biblioteca" disabled={!historial} onClick={() => st().deshacerEstructura()}>
@@ -313,6 +314,9 @@ export function Topbar() {
             <ZoomIn size={16} />
           </button>
         </div>
+        <button className={`btn-icono solo-movil ${barraMovil ? 'on' : ''}`} title="Mostrar u ocultar la barra de formato" aria-label="Barra de formato" aria-pressed={barraMovil} onClick={() => st().setUI({ barraMovil: !st().ui.barraMovil })}>
+          <Type size={17} />
+        </button>
         <button className={`btn-icono ${ui.tinta ? 'on' : ''}`} title="Dibujar a mano" aria-label="Dibujar a mano" aria-pressed={ui.tinta} onClick={() => st().setUI({ tinta: { ...st().ui.tinta, activa: !st().ui.tinta.activa } })}>
           <Pencil size={17} />
         </button>

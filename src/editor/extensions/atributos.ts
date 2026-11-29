@@ -137,7 +137,8 @@ export const AtributosBloque = Extension.create({
       const { state, view } = this.editor
       const tr = state.tr
       const ult = state.doc.lastChild
-      if (!extender && ult && !(ult.type.name === 'paragraph')) tr.insert(state.doc.content.size, state.schema.nodes.paragraph.create())
+      // (no si el último bloque está partido y sigue en la cara siguiente: se quedaría en medio)
+      if (!extender && ult && ult.type.name !== 'paragraph' && !ult.attrs.splitId) tr.insert(state.doc.content.size, state.schema.nodes.paragraph.create())
       const fin = Selection.atEnd(tr.doc)
       tr.setSelection(extender ? TextSelection.create(tr.doc, state.selection.anchor, fin.head) : fin)
       view.dispatch(tr.scrollIntoView())

@@ -343,6 +343,8 @@ function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.Ref
           const xMm = x > 8 ? Math.round(x / 5) * 5 : null
           const tipo = view.state.schema.nodes.paragraph
           const ultimoNodo = doc.lastChild
+          // si el último bloque está partido (sigue en la cara siguiente), escribir debajo lo cortaría en dos
+          if (ultimoNodo?.attrs.splitId && !(ultimoNodo.type.name === 'paragraph')) return false
           const tr = view.state.tr
           const cuantas = ultimoNodo && ultimoNodo.type.name === 'paragraph' && ultimoNodo.content.size === 0 ? lineas - 1 : lineas
           const nuevos = Array.from({ length: Math.max(0, cuantas) }, (_, i) => tipo.create(i === cuantas - 1 && xMm ? { margenIzq: xMm } : null))

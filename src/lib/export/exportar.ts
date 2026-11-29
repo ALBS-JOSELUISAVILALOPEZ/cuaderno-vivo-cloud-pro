@@ -192,6 +192,20 @@ function turndown(): TurndownService {
     filter: (n) => n.nodeName === 'LI' && (n as HTMLElement).getAttribute('data-type') === 'taskItem',
     replacement: (c, n) => `- [${(n as HTMLElement).getAttribute('data-checked') === 'true' ? 'x' : ' '}] ${c.trim()}\n`,
   })
+  // Listas compactas: el editor envuelve cada ítem en <p>; sin esto salían líneas en blanco entre ítems.
+  td.addRule('itemCompacto', {
+    filter: 'li',
+    replacement: (contenido, nodo) => {
+      const padre = nodo.parentNode as HTMLElement | null
+      let prefijo = '- '
+      if (padre?.nodeName === 'OL') {
+        const inicio = Number(padre.getAttribute('start') || 1)
+        prefijo = `${inicio + Array.prototype.indexOf.call(padre.children, nodo)}. `
+      }
+      const c = contenido.replace(/^\n+/, '').replace(/\n+$/, '').replace(/\n{2,}/g, '\n').replace(/\n/g, '\n' + ' '.repeat(prefijo.length))
+      return prefijo + c + (nodo.nextSibling ? '\n' : '')
+    },
+  })
   return td
 }
 

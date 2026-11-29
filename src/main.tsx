@@ -10,7 +10,7 @@ import { iniciarNube } from './lib/supabase'
 import { sembrarBiblioteca } from './lib/semilla'
 
 async function arrancar() {
-  await iniciarAlmacen()
+  const motor = await iniciarAlmacen()
   const [datos, ui] = await Promise.all([cargarTodo().catch(() => null), leerClave<Partial<UIState>>('ui').catch(() => undefined)])
   const st = getStore()
   if (datos && Object.keys(datos.biblioteca.tomos).length) {
@@ -18,6 +18,10 @@ async function arrancar() {
   } else {
     st.cargar(bibliotecaVacia(), {}, ui ?? {})
     sembrarBiblioteca()
+  }
+  if (motor === 'memoria') {
+    // p. ej. vista previa o navegador que bloquea el almacenamiento: se avisa para no perder trabajo
+    setTimeout(() => getStore().avisar('Este navegador no deja guardar aquí: lo que escribas se perderá al cerrar. Usa Archivo › Exportar › Respaldo JSON o abre la app como archivo.', 'error'), 1500)
   }
   registrarVolcado(volcarPendientes)
   iniciarAutoguardado()

@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { X } from 'lucide-react'
-import { useStore, getStore } from './store/useStore'
+import { useStore, getStore, pantallaAngosta } from './store/useStore'
 import { Topbar } from './components/Topbar'
 import { BarraFormato } from './components/BarraFormato'
 import { Lateral } from './components/Lateral'
@@ -14,7 +14,16 @@ export default function App() {
   const cargado = useStore((s) => s.cargado)
   const presentacion = useStore((s) => s.ui.presentacion)
   const lectura = useStore((s) => s.ui.lectura)
+  const barraMovil = useStore((s) => s.ui.barraMovil)
   useAtajosGlobales()
+
+  // Celular o ventana angosta: al abrir, la hoja ocupa la pantalla (panel cerrado y zoom al ancho).
+  useEffect(() => {
+    if (!cargado || !pantallaAngosta()) return
+    const st = getStore()
+    const z = Math.max(0.3, Math.min(1, Math.floor(((window.innerWidth - 24) / 800) * 20) / 20))
+    st.setUI({ sidebarAbierto: false, ...(st.ui.zoom === 1 ? { zoom: z } : {}) })
+  }, [cargado])
 
   useEffect(() => {
     document.documentElement.dataset.theme = tema === 'oscuro' ? 'dark' : 'light'
@@ -57,7 +66,7 @@ export default function App() {
   }
 
   return (
-    <div className={`cv-app ${presentacion ? 'presentacion' : ''} ${lectura ? 'lectura' : ''}`}>
+    <div className={`cv-app ${presentacion ? 'presentacion' : ''} ${lectura ? 'lectura' : ''} ${barraMovil ? 'barra-movil' : ''}`}>
       {!presentacion && <Topbar />}
       {!presentacion && !lectura && <BarraFormato />}
       <div className="cv-cuerpo">
