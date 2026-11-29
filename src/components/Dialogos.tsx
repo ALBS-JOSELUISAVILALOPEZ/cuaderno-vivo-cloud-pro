@@ -1,0 +1,98 @@
+import { BookOpen } from 'lucide-react'
+import { useStore, getStore } from '../store/useStore'
+import { Modal } from './dialogs/Modal'
+import { DialogoEliminar, DialogoMoverA, DialogoNuevaCara, DialogoNuevaHoja, DialogoNuevoNodo } from './dialogs/DialogosEstructura'
+import { DialogoAdjunto, DialogoComentario, DialogoEnlace, DialogoImagen, DialogoIndiceHoja, DialogoNota, DialogoProtocolo, DialogoRepregunta, DialogoTabla, DialogoVideo } from './dialogs/DialogosInsertar'
+import { DialogoCalculadoras } from './dialogs/DialogoCalculadoras'
+import { DialogoPropiedades } from './dialogs/DialogoPropiedades'
+import { DialogoExportar, DialogoImportar } from './dialogs/DialogosArchivo'
+import { DialogoAjustes, DialogoAtajos } from './dialogs/DialogosAjustes'
+import { DialogoIA, DialogoRepaso } from './dialogs/DialogosEstudio'
+import type { NivelNodo } from '../types'
+import type { AccionIA } from '../lib/ia'
+
+/** Muestra la ventana que pida el estado (ui.dialogo). */
+export function Dialogos() {
+  const d = useStore((s) => s.ui.dialogo)
+  if (!d) return null
+  const x = (d.datos ?? {}) as Record<string, string | undefined>
+  // La clave hace que cada apertura empiece limpia.
+  const k = `${d.tipo}-${JSON.stringify(d.datos ?? {})}`
+  switch (d.tipo) {
+    case 'nuevoNodo':
+      return <DialogoNuevoNodo key={k} nivel={(x.nivel as 'tomo' | 'libro' | 'cuaderno') ?? 'tomo'} padreId={x.padreId} />
+    case 'nuevaHoja':
+      return <DialogoNuevaHoja key={k} cuadernoId={x.cuadernoId} despuesDeCaraId={x.despuesDeCaraId} />
+    case 'nuevaCara':
+      return <DialogoNuevaCara key={k} hojaId={x.hojaId ?? ''} despuesDeCaraId={x.despuesDeCaraId} />
+    case 'eliminar':
+      return <DialogoEliminar key={k} nivel={x.nivel as NivelNodo} id={x.id ?? ''} />
+    case 'moverA':
+      return <DialogoMoverA key={k} nivel={x.nivel as NivelNodo} id={x.id ?? ''} />
+    case 'tabla':
+      return <DialogoTabla key={k} />
+    case 'imagen':
+      return <DialogoImagen key={k} />
+    case 'video':
+      return <DialogoVideo key={k} />
+    case 'adjunto':
+      return <DialogoAdjunto key={k} />
+    case 'protocolo':
+      return <DialogoProtocolo key={k} />
+    case 'repregunta':
+      return <DialogoRepregunta key={k} />
+    case 'enlace':
+      return <DialogoEnlace key={k} />
+    case 'nota':
+      return <DialogoNota key={k} id={x.id} caraId={x.caraId} />
+    case 'comentario':
+      return <DialogoComentario key={k} />
+    case 'indiceHoja':
+      return <DialogoIndiceHoja key={k} />
+    case 'calculadoras':
+      return <DialogoCalculadoras key={k} tipo={x.tipo} />
+    case 'propiedades':
+      return <DialogoPropiedades key={k} caraId={x.caraId} />
+    case 'exportar':
+      return <DialogoExportar key={k} formato={x.formato as never} />
+    case 'importar':
+      return <DialogoImportar key={k} />
+    case 'ajustes':
+      return <DialogoAjustes key={k} pestana={x.pestana as never} />
+    case 'atajos':
+      return <DialogoAtajos key={k} />
+    case 'repaso':
+      return <DialogoRepaso key={k} />
+    case 'ia':
+      return <DialogoIA key={k} accion={x.accion as AccionIA | undefined} />
+    case 'guia':
+      return <DialogoGuia key={k} />
+    default:
+      return null
+  }
+}
+
+function DialogoGuia() {
+  return (
+    <Modal titulo="Guía rápida" icono={<BookOpen size={18} />} ancho={640} pie={<button className="btn primario" onClick={() => getStore().cerrarDialogo()}>Entendido</button>}>
+      <div className="cv-guia">
+        <h3>Cómo está organizado</h3>
+        <p>
+          <strong>Tomo › Libro › Cuaderno › Hoja › Cara.</strong> Cada hoja tiene una Cara A y una Cara B (y puedes agregar más). Cada cara tiene su propio tamaño, orientación, trama y modo.
+        </p>
+        <h3>Paginado o expandible</h3>
+        <p>
+          En <strong>paginado</strong> (lo normal) lo que no cabe pasa solo a la cara siguiente, y si no hay, se crea una hoja nueva con sus dos caras. En <strong>expandible</strong> la cara crece hacia abajo. Cambia el modo en la tira sobre cada cara. Al volver a paginado la cara conserva el alto que alcanzó.
+        </p>
+        <h3>Escribir</h3>
+        <p>Haz clic en cualquier parte de la hoja para escribir allí. El tamaño y tipo de letra de la barra se aplican solo a lo seleccionado o a lo que escribas a continuación. Tab y Shift+Tab cambian el nivel de las listas (1 → 1.1 → 1.1.1).</p>
+        <h3>Estudiar</h3>
+        <p>Inserta un Protocolo de 6 partes (solo pide el nombre del tema) o pega un contenido ya listo para repartirlo. Las repreguntas, notas al margen y comentarios se anclan al texto. Repaso convierte tus protocolos y repreguntas en tarjetas.</p>
+        <h3>Biblioteca e Índice</h3>
+        <p>La Biblioteca organiza (crear, renombrar, mover, duplicar, eliminar). El Índice temático reúne los temas del encabezado de cada cara, títulos, protocolos, tablas y figuras, y lleva a cada uno con un clic.</p>
+        <h3>Tus datos</h3>
+        <p>Todo se guarda solo en este navegador y funciona sin internet. Guarda versiones con nombre, exporta un respaldo JSON o ZIP, y si quieres, sincroniza con Supabase desde Ajustes.</p>
+      </div>
+    </Modal>
+  )
+}

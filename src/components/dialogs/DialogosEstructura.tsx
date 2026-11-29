@@ -1,0 +1,323 @@
+import { useMemo, useState } from 'react'
+import { AlertTriangle, FilePlus2, FolderInput, Trash2 } from 'lucide-react'
+import { Modal, Campo } from './Modal'
+import { useStore, getStore, carasDeCuaderno } from '../../store/useStore'
+import { contenidoDe } from '../panels/Biblioteca'
+import type { ModoCara, NivelNodo, Orientacion, TipoCuaderno } from '../../types'
+
+const NOMBRE: Record<NivelNodo, string> = { tomo: 'tomo', libro: 'libro', cuaderno: 'cuaderno', hoja: 'hoja', cara: 'cara' }
+
+export function DialogoNuevoNodo({ nivel, padreId }: { nivel: 'tomo' | 'libro' | 'cuaderno'; padreId?: string }) {
+  const b = useStore((s) => s.biblioteca)
+  const [titulo, setTitulo] = useState('')
+  const [tipo, setTipo] = useState<TipoCuaderno>('sesion')
+  const tomoInicial = padreId && nivel === 'libro' ? padreId : padreId && nivel === 'cuaderno' ? b.libros[padreId]?.tomoId : b.tomoIds[0]
+  const [tomoId, setTomoId] = useState(tomoInicial ?? '')
+  const [libroId, setLibroId] = useState(nivel === 'cuaderno' ? (padreId ?? b.tomos[tomoInicial ?? '']?.libroIds[0] ?? '') : '')
+  const libros = b.tomos[tomoId]?.libroIds ?? []
+  const valido = nivel === 'tomo' || (nivel === 'libro' && tomoId) || (nivel === 'cuaderno' && libroId)
+  const crear = () => {
+    const st = getStore()
+    if (nivel === 'tomo') st.crearTomo(titulo.trim())
+    if (nivel === 'libro' && tomoId) st.crearLibro(tomoId, titulo.trim())
+    if (nivel === 'cuaderno' && libroId) {
+      const id = st.crearCuaderno(libroId, titulo.trim(), tipo)
+      st.abrirCuaderno(id)
+    }
+    st.cerrarDialogo()
+    st.avisar(`${NOMBRE[nivel][0].toUpperCase() + NOMBRE[nivel].slice(1)} creado`)
+  }
+  return (
+    <Modal
+      titulo={`Nuevo ${NOMBRE[nivel]}`}
+      pie={
+        <>
+          <button className="btn" onClick={() => getStore().cerrarDialogo()}>
+            Cancelar
+          </button>
+          <button className="btn primario" disabled={!valido} onClick={crear}>
+            Crear
+          </button>
+        </>
+      }
+    >
+      <Campo etiqueta="Nombre" id="nn-titulo">
+        <input id="nn-titulo" value={titulo} placeholder={nivel === 'tomo' ? 'Ej. Legislación laboral y nóminas' : nivel === 'libro' ? 'Ej. Beneficios sociales' : 'Ej. CTS'} onChange={(e) => setTitulo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && valido && crear()} />
+      </Campo>
+      {nivel !== 'tomo' && (
+        <Campo etiqueta="Tomo" id="nn-tomo">
+          <select
+            id="nn-tomo"
+            value={tomoId}
+            onChange={(e) => {
+              setTomoId(e.target.value)
+              setLibroId(b.tomos[e.target.value]?.libroIds[0] ?? '')
+            }}
+          >
+            {b.tomoIds.map((t) => (
+              <option key={t} value={t}>
+                {b.tomos[t].titulo}
+              </option>
+            ))}
+          </select>
+        </Campo>
+      )}
+      {nivel === 'cuaderno' && (
+        <>
+          <Campo etiqueta="Libro" id="nn-libro">
+            <select id="nn-libro" value={libroId} onChange={(e) => setLibroId(e.target.value)}>
+              {libros.map((l) => (
+                <option key={l} value={l}>
+                  {b.libros[l].titulo}
+                </option>
+              ))}
+            </select>
+          </Campo>
+          {!libros.length && <p className="cv-aviso">Este tomo no tiene libros. Crea primero un libro.</p>}
+          <fieldset className="cv-opciones">
+            <legend>Tipo de cuaderno</legend>
+            <label className="cv-check">
+              <input type="radio" name="tipo" checked={tipo === 'sesion'} onChange={() => setTipo('sesion')} />
+              <span>
+                <strong>Sesión</strong> — apuntes de clase, protocolos de 6 partes y repreguntas
+              </span>
+            </label>
+            <label className="cv-check">
+              <input type="radio" name="tipo" checked={tipo === 'estructurado'} onChange={() => setTipo('estructurado')} />
+              <span>
+                <strong>Estructurado</strong> — referencia limpia: capítulos, normas, artículos
+              </span>
+            </label>
+          </fieldset>
+        </>
+      )}
+    </Modal>
+  )
+}
+
+function caraAnterior(hojaId?: string, despuesDeCaraId?: string, cuadernoId?: string): string | null {
+  const b = getStore().biblioteca
+  if (despuesDeCaraId) return despuesDeCaraId
+  if (hojaId) {
+    const h = b.hojas[hojaId]
+    return h?.caraIds[h.caraIds.length - 1] ?? null
+  }
+  if (cuadernoId) {
+    const caras = carasDeCuaderno(b, cuadernoId)
+    return caras[caras.length - 1]?.id ?? null
+  }
+  return getStore().ui.caraActivaId
+}
+
+export function DialogoNuevaHoja({ cuadernoId: cid, despuesDeCaraId }: { cuadernoId?: string; despuesDeCaraId?: string }) {
+  const b = useStore((s) => s.biblioteca)
+  const uiCuaderno = useStore((s) => s.ui.cuadernoId)
+  const cuadernoId = cid ?? (despuesDeCaraId ? b.hojas[b.caras[despuesDeCaraId]?.hojaId]?.cuadernoId : uiCuaderno) ?? ''
+  const base = caraAnterior(undefined, despuesDeCaraId, cuadernoId)
+  const caraBase = base ? b.caras[base] : undefined
+  const [titulo, setTitulo] = useState('')
+  const [modoA, setModoA] = useState<ModoCara>('paginado')
+  const [modoB, setModoB] = useState<ModoCara>('paginado')
+  const [orientacion, setOrientacion] = useState<Orientacion>(caraBase?.props.orientacion ?? 'vertical')
+  const [ambas, setAmbas] = useState(true)
+  const crear = () => {
+    const st = getStore()
+    const despuesDeHojaId = despuesDeCaraId ? st.biblioteca.caras[despuesDeCaraId]?.hojaId : null
+    const { caraIds } = st.crearHoja({ cuadernoId, despuesDeHojaId, modoA, modoB, ambasCaras: ambas, orientacion, heredarDeCaraId: base, titulo: titulo.trim() })
+    st.cerrarDialogo()
+    if (caraIds[0]) st.irA(caraIds[0], { pos: 0 })
+    st.avisar('Hoja creada')
+  }
+  return (
+    <Modal
+      titulo="Nueva hoja"
+      icono={<FilePlus2 size={18} />}
+      pie={
+        <>
+          <button className="btn" onClick={() => getStore().cerrarDialogo()}>
+            Cancelar
+          </button>
+          <button className="btn primario" disabled={!cuadernoId} onClick={crear}>
+            Crear hoja
+          </button>
+        </>
+      }
+    >
+      <Campo etiqueta="Título de la hoja (opcional)" id="nh-titulo">
+        <input id="nh-titulo" value={titulo} onChange={(e) => setTitulo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && crear()} />
+      </Campo>
+      <div className="cv-dos-col">
+        <Campo etiqueta="Cara A" id="nh-a">
+          <select id="nh-a" value={modoA} onChange={(e) => setModoA(e.target.value as ModoCara)}>
+            <option value="paginado">Paginado (recomendado)</option>
+            <option value="expandible">Expandible</option>
+          </select>
+        </Campo>
+        <Campo etiqueta="Cara B" id="nh-b">
+          <select id="nh-b" value={modoB} disabled={!ambas} onChange={(e) => setModoB(e.target.value as ModoCara)}>
+            <option value="paginado">Paginado (recomendado)</option>
+            <option value="expandible">Expandible</option>
+          </select>
+        </Campo>
+      </div>
+      <Campo etiqueta="Orientación" id="nh-or" ayuda={caraBase ? `Por defecto la de la cara anterior (${caraBase.props.orientacion}). Tamaño, márgenes, trama, color y letra se heredan.` : undefined}>
+        <select id="nh-or" value={orientacion} onChange={(e) => setOrientacion(e.target.value as Orientacion)}>
+          <option value="vertical">Vertical</option>
+          <option value="horizontal">Horizontal</option>
+        </select>
+      </Campo>
+      <label className="cv-check">
+        <input type="checkbox" checked={ambas} onChange={(e) => setAmbas(e.target.checked)} />
+        <span>Crear con Cara A y Cara B</span>
+      </label>
+      <p className="cv-ayuda-panel">Paginado: lo que no cabe pasa a la cara siguiente. Expandible: la cara crece hacia abajo.</p>
+    </Modal>
+  )
+}
+
+export function DialogoNuevaCara({ hojaId, despuesDeCaraId }: { hojaId: string; despuesDeCaraId?: string }) {
+  const b = useStore((s) => s.biblioteca)
+  const base = caraAnterior(hojaId, despuesDeCaraId)
+  const caraBase = base ? b.caras[base] : undefined
+  const [modo, setModo] = useState<ModoCara>('paginado')
+  const [orientacion, setOrientacion] = useState<Orientacion>(caraBase?.props.orientacion ?? 'vertical')
+  const crear = () => {
+    const st = getStore()
+    const id = st.crearCara({ hojaId, despuesDeCaraId: despuesDeCaraId ?? null, modo, orientacion, heredarDeCaraId: base })
+    st.cerrarDialogo()
+    if (id) st.irA(id, { pos: 0 })
+    st.avisar('Cara creada')
+  }
+  return (
+    <Modal
+      titulo="Nueva cara"
+      icono={<FilePlus2 size={18} />}
+      pie={
+        <>
+          <button className="btn" onClick={() => getStore().cerrarDialogo()}>
+            Cancelar
+          </button>
+          <button className="btn primario" onClick={crear}>
+            Crear cara
+          </button>
+        </>
+      }
+    >
+      <p className="cv-ayuda-panel">Se agrega a la hoja {b.hojas[hojaId]?.titulo || ''} y hereda tamaño, márgenes, trama, color y letra de la cara anterior.</p>
+      <Campo etiqueta="Modo" id="nc-modo">
+        <select id="nc-modo" value={modo} onChange={(e) => setModo(e.target.value as ModoCara)}>
+          <option value="paginado">Paginado (recomendado)</option>
+          <option value="expandible">Expandible</option>
+        </select>
+      </Campo>
+      <Campo etiqueta="Orientación" id="nc-or" ayuda={caraBase ? `Por defecto la de la cara anterior (${caraBase.props.orientacion}).` : undefined}>
+        <select id="nc-or" value={orientacion} onChange={(e) => setOrientacion(e.target.value as Orientacion)}>
+          <option value="vertical">Vertical</option>
+          <option value="horizontal">Horizontal</option>
+        </select>
+      </Campo>
+    </Modal>
+  )
+}
+
+/** Eliminar con doble confirmación cuando hay contenido (escribir ELIMINAR). */
+export function DialogoEliminar({ nivel, id }: { nivel: NivelNodo; id: string }) {
+  const b = useStore((s) => s.biblioteca)
+  const [paso, setPaso] = useState(1)
+  const [texto, setTexto] = useState('')
+  const info = useMemo(() => contenidoDe(nivel, id), [nivel, id])
+  const nodo = nivel === 'tomo' ? b.tomos[id] : nivel === 'libro' ? b.libros[id] : nivel === 'cuaderno' ? b.cuadernos[id] : nivel === 'hoja' ? b.hojas[id] : b.caras[id]
+  const conContenido = info.conTexto > 0
+  const eliminar = () => {
+    getStore().eliminar(nivel, id)
+    getStore().cerrarDialogo()
+    getStore().avisar(`${NOMBRE[nivel]} eliminado. Puedes deshacerlo desde la Biblioteca.`, 'info')
+  }
+  return (
+    <Modal
+      titulo={`Eliminar ${NOMBRE[nivel]}`}
+      icono={<Trash2 size={18} />}
+      pie={
+        <>
+          <button className="btn" onClick={() => getStore().cerrarDialogo()}>
+            Cancelar
+          </button>
+          {conContenido && paso === 1 ? (
+            <button className="btn peligro" onClick={() => setPaso(2)}>
+              Continuar
+            </button>
+          ) : (
+            <button className="btn peligro" disabled={conContenido && texto.trim().toUpperCase() !== 'ELIMINAR'} onClick={eliminar}>
+              Eliminar definitivamente
+            </button>
+          )}
+        </>
+      }
+    >
+      <p>
+        Vas a eliminar <strong>{nodo?.titulo || NOMBRE[nivel]}</strong>
+        {nivel !== 'cara' ? ` con ${info.caras} cara(s)` : ''}.
+      </p>
+      {conContenido ? (
+        paso === 1 ? (
+          <p className="cv-aviso">
+            <AlertTriangle size={16} /> Tiene contenido en {info.conTexto} cara(s). Esta acción borra el texto, las notas y los dibujos.
+          </p>
+        ) : (
+          <Campo etiqueta="Para confirmar, escribe ELIMINAR" id="el-conf">
+            <input id="el-conf" value={texto} onChange={(e) => setTexto(e.target.value)} autoComplete="off" onKeyDown={(e) => e.key === 'Enter' && texto.trim().toUpperCase() === 'ELIMINAR' && eliminar()} />
+          </Campo>
+        )
+      ) : (
+        <p>Está vacío.</p>
+      )}
+    </Modal>
+  )
+}
+
+export function DialogoMoverA({ nivel, id }: { nivel: NivelNodo; id: string }) {
+  const b = useStore((s) => s.biblioteca)
+  const opciones: { id: string; etiqueta: string }[] = []
+  if (nivel === 'libro') b.tomoIds.forEach((t) => opciones.push({ id: t, etiqueta: b.tomos[t].titulo }))
+  if (nivel === 'cuaderno') b.tomoIds.forEach((t) => b.tomos[t].libroIds.forEach((l) => opciones.push({ id: l, etiqueta: `${b.tomos[t].titulo} › ${b.libros[l].titulo}` })))
+  if (nivel === 'hoja')
+    b.tomoIds.forEach((t) => b.tomos[t].libroIds.forEach((l) => b.libros[l].cuadernoIds.forEach((c) => opciones.push({ id: c, etiqueta: `${b.libros[l].titulo} › ${b.cuadernos[c].titulo}` }))))
+  if (nivel === 'cara')
+    b.tomoIds.forEach((t) =>
+      b.tomos[t].libroIds.forEach((l) =>
+        b.libros[l].cuadernoIds.forEach((c) => b.cuadernos[c].hojaIds.forEach((h, i) => opciones.push({ id: h, etiqueta: `${b.cuadernos[c].titulo} › Hoja ${i + 1}${b.hojas[h].titulo ? ' · ' + b.hojas[h].titulo : ''}` }))),
+      ),
+    )
+  const [destino, setDestino] = useState(opciones[0]?.id ?? '')
+  const mover = () => {
+    getStore().moverA(nivel, id, destino)
+    getStore().cerrarDialogo()
+    getStore().avisar('Movido')
+  }
+  return (
+    <Modal
+      titulo={`Mover ${NOMBRE[nivel]}`}
+      icono={<FolderInput size={18} />}
+      pie={
+        <>
+          <button className="btn" onClick={() => getStore().cerrarDialogo()}>
+            Cancelar
+          </button>
+          <button className="btn primario" disabled={!destino} onClick={mover}>
+            Mover
+          </button>
+        </>
+      }
+    >
+      <Campo etiqueta="Destino" id="mv-dest">
+        <select id="mv-dest" value={destino} onChange={(e) => setDestino(e.target.value)} size={Math.min(12, Math.max(4, opciones.length))}>
+          {opciones.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.etiqueta}
+            </option>
+          ))}
+        </select>
+      </Campo>
+    </Modal>
+  )
+}
