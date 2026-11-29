@@ -4,7 +4,8 @@ import { escribirClave, leerClave } from './storage'
 /**
  * Conexión opcional con Supabase. La app funciona completa sin internet;
  * si hay URL y clave pública (anon) se puede sincronizar la biblioteca.
- * Orden: ajustes guardados en este navegador → variables VITE_SUPABASE_*.
+ * Orden: ajustes guardados en este navegador → variables VITE_SUPABASE_* →
+ * variables NEXT_PUBLIC_SUPABASE_* (las que pone la integración de Supabase en Vercel).
  */
 export interface AjustesNube {
   url: string
@@ -16,8 +17,15 @@ let config: AjustesNube | null = null
 
 export async function iniciarNube(): Promise<SupabaseClient | null> {
   const guardado = await leerClave<AjustesNube>('ajustes:nube')
-  const url = guardado?.url || import.meta.env.VITE_SUPABASE_URL || ''
-  const clave = guardado?.clave || import.meta.env.VITE_SUPABASE_ANON_KEY || ''
+  const env = import.meta.env
+  const url = guardado?.url || env.VITE_SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL || ''
+  const clave =
+    guardado?.clave ||
+    env.VITE_SUPABASE_ANON_KEY ||
+    env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+    env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    ''
   return configurar(url, clave, false)
 }
 
