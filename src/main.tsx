@@ -9,6 +9,7 @@ import { volcarPendientes, editorActivo, todosLosEditores } from './editor/regis
 import { iniciarNube } from './lib/supabase'
 import { sembrarBiblioteca } from './lib/semilla'
 import { prepararDescargas } from './lib/archivos'
+import { iniciarSincronizacion } from './lib/autosync'
 
 async function arrancar() {
   void prepararDescargas() // dentro de la vista de Claude, las descargas pasan por su permiso
@@ -28,7 +29,10 @@ async function arrancar() {
   registrarVolcado(volcarPendientes)
   iniciarAutoguardado()
   if (!datos) void guardarAhora()
-  void iniciarNube().catch(() => null)
+  void iniciarNube()
+    .catch(() => null)
+    .then(() => iniciarSincronizacion())
+    .catch(() => null)
 }
 
 // Solo en desarrollo: acceso desde la consola y las pruebas automáticas.

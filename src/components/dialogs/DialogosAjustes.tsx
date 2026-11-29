@@ -3,9 +3,9 @@ import { Cloud, CloudDownload, CloudUpload, Keyboard, LogIn, LogOut, RefreshCw, 
 import { Modal, Campo } from './Modal'
 import { getStore, useStore } from '../../store/useStore'
 import { ajustesNube, configurar, nube } from '../../lib/supabase'
-import { bajar, decidir, subir, usuarioActual, type DecisionSync } from '../../lib/sync'
-import { leerClave, crearSnapshot, guardarTodo, motorActual } from '../../lib/storage'
-import { guardarAhora } from '../../store/persistencia'
+import { enSerie, usuarioActual, yaSincronizo } from '../../lib/sync'
+import { leerClave, motorActual } from '../../lib/storage'
+import { fijarAutomatica, llevarALaNube, marcarAlDia, sincronizarAhora, traerDeLaNube, useNube, vigilarSesion } from '../../lib/autosync'
 import { guardarAjustesIA, leerAjustesIA } from '../../lib/ia'
 
 type Pestana = 'general' | 'nube' | 'ia'
@@ -69,9 +69,11 @@ function Nube() {
   const [email, setEmail] = useState('')
   const [pass, setPass] = useState('')
   const [estado, setEstado] = useState('')
-  const [conflicto, setConflicto] = useState(false)
   const [ocupado, setOcupado] = useState(false)
   const [ultima, setUltima] = useState<string | null>(null)
+  const [primeraVez, setPrimeraVez] = useState(false)
+  const nubeInfo = useNube()
+  const conflicto = nubeInfo.estado === 'conflicto'
 
   const refrescar = async () => {
     setConectado(!!nube())
@@ -79,6 +81,7 @@ function Nube() {
     setUsuario(u?.email ?? (u ? u.id : null))
     const est = await leerClave<{ ultimaRemota: string | null }>('sync:estado')
     setUltima(est?.ultimaRemota ?? null)
+    setPrimeraVez(!(await yaSincronizo().catch(() => true)))
   }
   useEffect(() => {
     void leerClave<{ url: string; clave: string }>('ajustes:nube').then((g) => {
@@ -106,6 +109,7 @@ function Nube() {
   const conectar = () =>
     tarea(async () => {
       const sb = await configurar(url, clave, true)
+      vigilarSesion()
       setEstado(sb ? 'Conectado a Supabase. Ahora inicia sesión.' : 'Datos borrados: la app queda solo en este equipo.')
     })
   const entrar = (modo: 'entrar' | 'crear' | 'enlace') =>
@@ -126,35 +130,33 @@ function Nube() {
 
   const hacerSubir = () =>
     tarea(async () => {
-      await guardarAhora()
-      const s = getStore()
-      const n = await subir(s.biblioteca, s.contenidos)
-      setConflicto(false)
-      setEstado(`Subido: ${n} elementos.`)
+      const n = await enSerie(() => llevarALaNube(conflicto))
+      marcarAlDia()
+      setEstado(conflicto ? `Listo: la nube quedó igual a este equipo (${n} elementos). Lo que había en la nube quedó en Versiones.` : `Subido: ${n} elementos.`)
     })
   const hacerBajar = () =>
     tarea(async () => {
-      await guardarAhora()
-      const s = getStore()
-      await crearSnapshot('Antes de bajar de la nube', s.biblioteca, s.contenidos, true)
-      const r = await bajar()
-      s.cargar(r.biblioteca, r.contenidos, { cuadernoId: s.ui.cuadernoId })
-      await guardarTodo(r.biblioteca, r.contenidos)
-      setConflicto(false)
-      setEstado(`Bajado de la nube: ${Object.keys(r.biblioteca.caras).length} caras. Lo anterior quedó en Versiones.`)
+      const n = await enSerie(traerDeLaNube)
+      marcarAlDia()
+      setEstado(`Bajado de la nube: ${n} caras. Lo anterior quedó en Versiones.`)
     })
   const sincronizar = () =>
     tarea(async () => {
-      await guardarAhora()
-      const d: DecisionSync = await decidir(getStore().biblioteca)
+      const d = await sincronizarAhora(true)
       if (d === 'nada') setEstado('Todo al día.')
-      if (d === 'subir') await hacerSubir()
-      if (d === 'bajar') await hacerBajar()
-      if (d === 'conflicto') {
-        setConflicto(true)
-        setEstado('Hay cambios aquí y en la nube. Elige cuál conservar (lo otro queda guardado como versión).')
-      }
+      if (d === 'subir') setEstado('Listo: tus cambios están en la nube.')
+      if (d === 'bajar') setEstado('Listo: se trajeron los cambios de la nube. Lo anterior quedó en Versiones.')
+      if (d === 'sin-sesion') setEstado('⚠ Inicia sesión para sincronizar.')
+      if (d === 'conflicto') setEstado('Hay cambios aquí y en la nube. Elige cuál conservar (lo otro queda guardado en Versiones).')
     })
+  const textoNube: Record<string, string> = {
+    'al-dia': nubeInfo.hora ? `Todo en la nube (${new Date(nubeInfo.hora).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}).` : 'Todo en la nube.',
+    pendiente: 'Hay cambios por subir; se suben solos en unos segundos.',
+    subiendo: 'Subiendo a la nube…',
+    bajando: 'Trayendo cambios de la nube…',
+    'sin-conexion': 'Sin internet: lo que escribas se guarda aquí y se sube solo al volver la conexión.',
+    error: `⚠ No se pudo sincronizar${nubeInfo.mensaje ? `: ${nubeInfo.mensaje}` : ''}. Se reintenta solo.`,
+  }
 
   return (
     <>
@@ -200,7 +202,23 @@ function Nube() {
               <LogOut size={14} /> Salir
             </button>
           </p>
-          <p className="cv-ayuda">Última sincronización: {ultima ? new Date(ultima).toLocaleString('es-PE') : 'nunca'}</p>
+          <p className="cv-ayuda">Última sincronización: {nubeInfo.hora ? new Date(nubeInfo.hora).toLocaleString('es-PE') : ultima ? new Date(ultima).toLocaleString('es-PE') : 'nunca'}</p>
+          <label className="cv-check">
+            <input type="checkbox" checked={nubeInfo.automatica} onChange={(e) => void fijarAutomatica(e.target.checked)} />
+            <span>Guardar en la nube automáticamente (recomendado)</span>
+          </label>
+          <p className="cv-ayuda">
+            {nubeInfo.automatica
+              ? 'Cada cambio se sube solo unos segundos después de escribir. Lo que cambies en otro equipo llega solo al abrir o volver a la app.'
+              : 'Sincronización manual: pulsa Sincronizar al terminar de estudiar.'}
+          </p>
+          {nubeInfo.automatica && textoNube[nubeInfo.estado] && <p className={nubeInfo.estado === 'error' ? 'cv-aviso' : 'cv-ayuda'}>{textoNube[nubeInfo.estado]}</p>}
+          {conflicto && (
+            <p className="cv-aviso">
+              Hay cambios aquí y en la nube. Elige cuál conservar; lo otro queda guardado en Versiones.
+              {primeraVez ? ' Es la primera vez en este equipo: normalmente conviene «Conservar lo de la nube».' : ''}
+            </p>
+          )}
           <div className="cv-fila-botones">
             <button className="btn primario" disabled={ocupado} onClick={sincronizar}>
               <RefreshCw size={14} /> Sincronizar

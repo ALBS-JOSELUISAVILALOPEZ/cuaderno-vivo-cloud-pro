@@ -25,10 +25,40 @@ interface EstadoSync {
   ultimaRemota: string | null
   ultimaLocal: number
   ids: string[]
+  /** Huella de cada fila tal como quedó en la nube: permite subir solo lo que cambió. */
+  firmas?: Record<string, string>
 }
 
 async function estado(): Promise<EstadoSync> {
   return (await leerClave<EstadoSync>('sync:estado')) ?? { ultimaRemota: null, ultimaLocal: 0, ids: [] }
+}
+
+/** ¿Este navegador ya sincronizó alguna vez? */
+export async function yaSincronizo(): Promise<boolean> {
+  return !!(await estado()).ultimaRemota
+}
+
+/**
+ * Huella de una fila. Las caras cambian su "actualizado" con cada tecla o propiedad,
+ * así que no hace falta comparar el contenido entero; el resto de filas son pequeñas.
+ */
+export function firma(f: Fila): string {
+  if (f.kind === 'cara') return `${f.parent_id}|${f.position}|${f.title}|${String((f.data as { actualizado?: number }).actualizado ?? '')}`
+  return JSON.stringify([f.kind, f.parent_id, f.position, f.title, f.data])
+}
+
+function firmasDe(filas: Fila[]): Record<string, string> {
+  const r: Record<string, string> = {}
+  for (const f of filas) r[f.id] = firma(f)
+  return r
+}
+
+/* Las operaciones con la nube van de una en una (el botón y la sincronización automática comparten esta cola). */
+let cola: Promise<unknown> = Promise.resolve()
+export function enSerie<T>(f: () => Promise<T>): Promise<T> {
+  const r = cola.then(f, f)
+  cola = r.catch(() => undefined)
+  return r
 }
 
 export function aFilas(b: Biblioteca, c: Contenidos): Fila[] {
@@ -103,7 +133,12 @@ export async function usuarioActual() {
   return data.user ?? null
 }
 
-export async function subir(b: Biblioteca, c: Contenidos): Promise<number> {
+/**
+ * Sube la biblioteca. Con soloCambios sube únicamente las filas cuya huella cambió desde la
+ * última sincronización. Con reemplazar, además marca como borrado en la nube todo lo que
+ * no existe en este equipo (para "Conservar lo de este equipo").
+ */
+export async function subir(b: Biblioteca, c: Contenidos, opciones: { soloCambios?: boolean; reemplazar?: boolean } = {}): Promise<number> {
   const sb = nube()
   if (!sb) throw new Error('Configura Supabase en Ajustes › Nube.')
   const user = await usuarioActual()
@@ -111,17 +146,29 @@ export async function subir(b: Biblioteca, c: Contenidos): Promise<number> {
   const est = await estado()
   const filas = aFilas(b, c)
   const actuales = new Set(filas.map((f) => f.id))
-  const borradas: Fila[] = est.ids.filter((id) => !actuales.has(id)).map((id) => ({ id, kind: 'cara', parent_id: null, position: 0, title: '', data: {}, content: null, deleted: true }))
-  const todas = [...filas, ...borradas].map((f) => ({ ...f, user_id: user.id, updated_at: new Date().toISOString() }))
-  for (let i = 0; i < todas.length; i += 200) {
-    const lote = todas.slice(i, i + 200)
-    // las filas borradas solo marcan deleted (se conserva el tipo que tenían en la nube)
-    const { error } = await sb.from('cv_nodes').upsert(lote, { onConflict: 'user_id,id' })
+  const firmas = firmasDe(filas)
+  const previas = opciones.soloCambios && !opciones.reemplazar ? est.firmas : undefined
+  const cambiadas = previas ? filas.filter((f) => previas[f.id] !== firmas[f.id]) : filas
+  const ahoraIso = new Date().toISOString()
+  const lote = cambiadas.map((f) => ({ ...f, user_id: user.id, updated_at: ahoraIso }))
+  for (let i = 0; i < lote.length; i += 100) {
+    const { error } = await sb.from('cv_nodes').upsert(lote.slice(i, i + 100), { onConflict: 'user_id,id' })
+    if (error) throw new Error(error.message)
+  }
+  // Lo que ya no existe aquí se marca como borrado (sin tocar su tipo ni su contenido).
+  let borrar = est.ids.filter((id) => !actuales.has(id))
+  if (opciones.reemplazar) {
+    const { data, error } = await sb.from('cv_nodes').select('id').eq('deleted', false)
+    if (error) throw new Error(error.message)
+    borrar = [...new Set([...borrar, ...(data ?? []).map((f) => String(f.id)).filter((id) => !actuales.has(id))])]
+  }
+  for (let i = 0; i < borrar.length; i += 100) {
+    const { error } = await sb.from('cv_nodes').update({ deleted: true, updated_at: ahoraIso }).in('id', borrar.slice(i, i + 100))
     if (error) throw new Error(error.message)
   }
   const max = await ultimaRemota()
-  await escribirClave('sync:estado', { ultimaRemota: max, ultimaLocal: ultimoCambioLocal(b), ids: [...actuales] } satisfies EstadoSync)
-  return filas.length
+  await escribirClave('sync:estado', { ultimaRemota: max, ultimaLocal: ultimoCambioLocal(b), ids: [...actuales], firmas } satisfies EstadoSync)
+  return cambiadas.length + borrar.length
 }
 
 async function ultimaRemota(): Promise<string | null> {
@@ -132,7 +179,8 @@ async function ultimaRemota(): Promise<string | null> {
   return (data?.[0]?.updated_at as string | undefined) ?? null
 }
 
-export async function bajar(): Promise<{ biblioteca: Biblioteca; contenidos: Contenidos }> {
+/** Lee la biblioteca de la nube sin tocar el estado de sincronización. */
+export async function leerNube(): Promise<{ biblioteca: Biblioteca; contenidos: Contenidos }> {
   const sb = nube()
   if (!sb) throw new Error('Configura Supabase en Ajustes › Nube.')
   const filas: Fila[] = []
@@ -142,8 +190,18 @@ export async function bajar(): Promise<{ biblioteca: Biblioteca; contenidos: Con
     filas.push(...((data ?? []) as Fila[]))
     if (!data || data.length < 1000) break
   }
-  const r = deFilas(filas)
-  await escribirClave('sync:estado', { ultimaRemota: await ultimaRemota(), ultimaLocal: ultimoCambioLocal(r.biblioteca), ids: Object.keys(r.biblioteca.caras).concat(Object.keys(r.biblioteca.hojas), Object.keys(r.biblioteca.cuadernos), Object.keys(r.biblioteca.libros), Object.keys(r.biblioteca.tomos), ['meta']) } satisfies EstadoSync)
+  return deFilas(filas)
+}
+
+export async function bajar(): Promise<{ biblioteca: Biblioteca; contenidos: Contenidos }> {
+  const r = await leerNube()
+  const filas = aFilas(r.biblioteca, r.contenidos)
+  await escribirClave('sync:estado', {
+    ultimaRemota: await ultimaRemota(),
+    ultimaLocal: ultimoCambioLocal(r.biblioteca),
+    ids: filas.map((f) => f.id),
+    firmas: firmasDe(filas),
+  } satisfies EstadoSync)
   return r
 }
 
