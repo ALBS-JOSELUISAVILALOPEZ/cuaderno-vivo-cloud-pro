@@ -1,46 +1,70 @@
+import type { TipoCuaderno } from '../types'
+
 /**
- * Plantilla de la Biblioteca: los 8 tomos acordados con José (29-11-2026).
- * Solo estructura: cada cuaderno nace con una hoja vacía (Cara A · Teoría, Cara B · Práctica).
- * No lleva contenido de estudio. Los títulos van sin números para que no mientan al mover cosas.
+ * Plantilla de la Biblioteca acordada con José (29-11-2026): 9 tomos.
+ * Solo estructura: cada cuaderno nace con una hoja vacía (Cara A y Cara B, sin papel fijo).
+ * No lleva contenido de estudio. Los títulos van sin números: el número del tomo lo pone la app según el orden.
  */
+export interface PlantillaCuaderno {
+  titulo: string
+  descripcion?: string
+}
+
 export interface PlantillaLibro {
   titulo: string
-  cuadernos: string[]
+  descripcion?: string
+  cuadernos: (string | PlantillaCuaderno)[]
 }
 
 export interface PlantillaTomo {
   titulo: string
+  descripcion?: string
+  /** Tipo con el que nacen sus cuadernos: estructurado (en secuencia) o sesion (exploratorio). */
+  tipo: TipoCuaderno
   libros: PlantillaLibro[]
 }
 
-export const TITULO_CARA_A = 'Cara A · Teoría'
-export const TITULO_CARA_B = 'Cara B · Práctica'
+export const cuadernoDe = (c: string | PlantillaCuaderno): PlantillaCuaderno => (typeof c === 'string' ? { titulo: c } : c)
 
-export const PLANTILLA_8_TOMOS: PlantillaTomo[] = [
+/** Tomos que sembraba la versión anterior de la app (nombres heredados de los prototipos). */
+export const TOMOS_DE_EJEMPLO = ['Legislación laboral y nóminas', 'Oracle Fusion HCM', 'Análisis de datos RR. HH.']
+
+export const PLANTILLA_BIBLIOTECA: PlantillaTomo[] = [
   {
     titulo: 'Legislación Laboral, Planillas y Compensaciones (Perú)',
+    descripcion: 'La parte teórica de las normas: qué dice cada norma, quién está obligado, qué se declara y en qué plazos.',
+    tipo: 'estructurado',
     libros: [
-      { titulo: 'Beneficios sociales y liquidaciones', cuadernos: ['CTS', 'Gratificaciones', 'Vacaciones', 'BUC', 'Liquidaciones'] },
+      { titulo: 'Beneficios sociales y liquidaciones', cuadernos: ['CTS', 'Gratificaciones', 'Vacaciones', 'Liquidaciones'] },
       {
         titulo: 'Remuneraciones, planilla y tributación',
         cuadernos: ['Remuneraciones', 'Renta de 5ta categoría', 'AFP y ONP', 'EsSalud', 'PLAME', 'T-Registro', 'AFPnet'],
       },
       {
         titulo: 'Contratación, jornada y regímenes especiales',
-        cuadernos: ['Contratación', 'Jornada y horas extra', 'Régimen MYPE', 'Construcción civil', 'Modalidades formativas'],
+        cuadernos: [
+          'Contratación',
+          'Jornada y horas extra',
+          'Régimen MYPE',
+          'Construcción civil',
+          { titulo: 'BUC', descripcion: 'Bonificación Unificada de Construcción, del régimen de construcción civil.' },
+          'Modalidades formativas',
+        ],
       },
     ],
   },
   {
     titulo: 'ERPs grandes',
+    descripcion: 'Cada ERP grande por separado y completo: gestión de personas, clientes, logística, costos, finanzas y demás.',
+    tipo: 'sesion',
     libros: [
-      { titulo: 'Oracle Fusion HCM + APEX', cuadernos: ['Oracle Fusion HCM', 'Oracle APEX'] },
-      { titulo: 'SAP S/4HANA HCM y SuccessFactors', cuadernos: ['SAP S/4HANA HCM', 'SAP SuccessFactors'] },
-      { titulo: 'Comparativas y flujos compartidos HCM', cuadernos: ['Comparativas', 'Flujos compartidos'] },
+      { titulo: 'Oracle Fusion', cuadernos: ['Gestión de personas (HCM)', 'Clientes', 'Logística', 'Costos', 'Finanzas'] },
+      { titulo: 'SAP S/4HANA', cuadernos: ['Gestión de personas (HCM y SuccessFactors)', 'Clientes', 'Logística', 'Costos', 'Finanzas'] },
     ],
   },
   {
     titulo: 'Plataformas medianas y locales',
+    tipo: 'sesion',
     libros: [
       { titulo: 'Buk', cuadernos: ['Buk'] },
       { titulo: 'Talana', cuadernos: ['Talana'] },
@@ -49,22 +73,26 @@ export const PLANTILLA_8_TOMOS: PlantillaTomo[] = [
   },
   {
     titulo: 'Comparativas y herramientas independientes',
+    descripcion: 'Comparar los ERPs y plataformas: cuál conviene para cada caso, cuál se usa más y cuál menos. Y las herramientas en la práctica: cómo se registra y se declara paso a paso.',
+    tipo: 'sesion',
     libros: [
-      { titulo: 'Gestión de personas comparada', cuadernos: ['Oracle, SAP, Buk y Talana'] },
+      { titulo: 'ERPs y plataformas comparadas', cuadernos: ['Oracle, SAP, Buk y Talana'] },
       { titulo: 'Calculadoras', cuadernos: ['CTS', 'Compensación', 'Planillas'] },
       { titulo: 'T-Registro, PLAME y registros locales', cuadernos: ['T-Registro', 'PLAME', 'Registros locales'] },
     ],
   },
   {
     titulo: 'People Analytics, Datos y Desarrollo',
+    tipo: 'sesion',
     libros: [
-      { titulo: 'Excel avanzado, Power BI y SQL', cuadernos: ['Excel avanzado', 'Power BI', 'SQL'] },
+      { titulo: 'Excel avanzado, Power BI y SQL', descripcion: 'Aplicados a recursos humanos.', cuadernos: ['Excel avanzado', 'Power BI', 'SQL'] },
       { titulo: 'KPI e ISO 30414', cuadernos: ['KPI', 'ISO 30414'] },
       { titulo: 'Desarrollo web, APIs y automatizaciones', cuadernos: ['Desarrollo web', 'APIs', 'Automatizaciones'] },
     ],
   },
   {
     titulo: 'Gestión Humana, Selección, Psicología',
+    tipo: 'sesion',
     libros: [
       { titulo: 'Reclutamiento y selección por competencias', cuadernos: ['Reclutamiento', 'Selección por competencias'] },
       { titulo: 'Psicología organizacional', cuadernos: ['Psicología organizacional'] },
@@ -73,32 +101,43 @@ export const PLANTILLA_8_TOMOS: PlantillaTomo[] = [
     ],
   },
   {
-    titulo: 'Rutas de Proyecto (RP) en Oracle',
+    titulo: 'Ruta de aprendizaje Oracle University',
+    descripcion: 'Aprender Oracle enfocado en gestión de personas (HCM), paso a paso por rutas de certificación.',
+    tipo: 'sesion',
     libros: [
       {
-        titulo: 'Ruta Oracle University',
+        titulo: 'Ruta Oracle HCM',
         cuadernos: [
-          'Paso 0 · Cloud Apps Overview',
-          'Paso 1 · HCM Process Essentials',
-          'Paso 2 · Workforce Structures, Person y Employment',
-          'Paso 3 · Absence y Workflows',
-          'Paso 4 · Time & Labor',
-          'Paso 5 · Compensation',
-          'Paso 6 · Payroll',
-          'Paso 7 · Core HR 2026',
+          { titulo: 'Paso 0 · Oracle Cloud Applications Overview', descripcion: 'Gratis, 1h24m. Examen Foundations Associate.' },
+          { titulo: 'Paso 1 · HCM Process Essentials', descripcion: '4h58m, con examen.' },
+          { titulo: 'Paso 2 · Fundamentos de Core HR', descripcion: 'Sin examen, unas 7h: Workforce Structures, Person, Employment.' },
+          { titulo: 'Paso 3 · Absence Management 2025', descripcion: '9h46m.' },
+          { titulo: 'Paso 4 · Time and Labor 2026', descripcion: '18h03m.' },
+          { titulo: 'Paso 5 · Compensation 2026', descripcion: '22h49m.' },
+          { titulo: 'Paso 6 · Payroll México 2026', descripcion: '17h13m.' },
+          { titulo: 'Paso 7 · Core HR 2026 completo', descripcion: '53h49m.' },
         ],
       },
-      { titulo: 'RP Selección', cuadernos: ['Selección'] },
-      { titulo: 'RP Capacitación, Contratación y Contratos', cuadernos: ['Capacitación', 'Contratación', 'Contratos'] },
-      { titulo: 'RP Inducción, Onboarding y Retención', cuadernos: ['Inducción', 'Onboarding', 'Retención'] },
-      { titulo: 'RP Indicadores, Compensaciones y Planillas', cuadernos: ['Indicadores', 'Compensaciones', 'Planillas'] },
-      { titulo: 'RP Comunicación, Clima Laboral y Legal', cuadernos: ['Comunicación', 'Clima laboral', 'Legal'] },
+    ],
+  },
+  {
+    titulo: 'Oracle APEX y ERPs propios',
+    descripcion: 'Oracle APEX y los proyectos de ERP propios: cómo se implementó cada uno, qué se aprendió y qué prácticas se vieron.',
+    tipo: 'sesion',
+    libros: [
+      { titulo: 'Oracle APEX', cuadernos: ['Oracle APEX'] },
+      { titulo: 'ERP Selección', cuadernos: ['Selección'] },
+      { titulo: 'ERP Capacitación, Contratación y Contratos', cuadernos: ['Capacitación', 'Contratación', 'Contratos'] },
+      { titulo: 'ERP Inducción, Onboarding y Retención', cuadernos: ['Inducción', 'Onboarding', 'Retención'] },
+      { titulo: 'ERP Indicadores, Compensaciones y Planillas', cuadernos: ['Indicadores', 'Compensaciones', 'Planillas'] },
+      { titulo: 'ERP Comunicación, Clima Laboral y Legal', cuadernos: ['Comunicación', 'Clima laboral', 'Legal'] },
     ],
   },
   {
     titulo: 'Ingeniería, Educación, Futuro',
+    tipo: 'sesion',
     libros: [
-      { titulo: 'Ingeniería de datos', cuadernos: ['SQL', 'ETL'] },
+      { titulo: 'Ingeniería de datos', descripcion: 'SQL y datos en general, sin casos de RR. HH.', cuadernos: ['SQL', 'ETL'] },
       { titulo: 'Inteligencia artificial', cuadernos: ['Machine learning', 'NLP'] },
       { titulo: 'Estadística aplicada', cuadernos: ['Estadística aplicada'] },
       { titulo: 'Educación formal', cuadernos: ['PADE ESAN', 'Maestrías'] },
@@ -134,7 +173,7 @@ interface ArbolMinimo {
  * Cuenta lo que la plantilla añadiría a esta biblioteca. Un tomo, libro o cuaderno que ya
  * existe con el mismo nombre (en el mismo lugar) no se vuelve a crear.
  */
-export function faltantesPlantilla(b: ArbolMinimo, plantilla: PlantillaTomo[] = PLANTILLA_8_TOMOS): ResumenPlantilla {
+export function faltantesPlantilla(b: ArbolMinimo, plantilla: PlantillaTomo[] = PLANTILLA_BIBLIOTECA): ResumenPlantilla {
   const r: ResumenPlantilla = { tomos: 0, libros: 0, cuadernos: 0 }
   for (const pt of plantilla) {
     const tomo = b.tomoIds.map((id) => b.tomos[id]).find((t) => t && normalizarNombre(t.titulo) === normalizarNombre(pt.titulo))
@@ -143,10 +182,16 @@ export function faltantesPlantilla(b: ArbolMinimo, plantilla: PlantillaTomo[] = 
       const libro = tomo?.libroIds.map((id) => b.libros[id]).find((l) => l && normalizarNombre(l.titulo) === normalizarNombre(pl.titulo))
       if (!libro) r.libros++
       for (const nc of pl.cuadernos) {
-        const existe = libro?.cuadernoIds.some((id) => normalizarNombre(b.cuadernos[id]?.titulo) === normalizarNombre(nc))
+        const existe = libro?.cuadernoIds.some((id) => normalizarNombre(b.cuadernos[id]?.titulo) === normalizarNombre(cuadernoDe(nc).titulo))
         if (!existe) r.cuadernos++
       }
     }
   }
   return r
+}
+
+/** Ids de los tomos de ejemplo de la versión anterior que siguen en la Biblioteca. */
+export function tomosDeEjemplo(b: ArbolMinimo): string[] {
+  const nombres = new Set(TOMOS_DE_EJEMPLO.map(normalizarNombre))
+  return b.tomoIds.filter((id) => nombres.has(normalizarNombre(b.tomos[id]?.titulo)))
 }

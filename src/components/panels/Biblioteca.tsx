@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import {
-  ChevronRight, ChevronDown, Library, BookOpen, NotebookPen, FileText, File, Plus, ArrowUp, ArrowDown, Copy, Pencil, Trash2, FolderInput, Undo2, Redo2, BookMarked, ArrowLeftRight, MoreHorizontal,
+  ChevronRight, ChevronDown, Library, BookOpen, NotebookPen, FileText, File, Plus, ArrowUp, ArrowDown, Copy, Pencil, Trash2, FolderInput, Undo2, Redo2, BookMarked, ArrowLeftRight, MoreHorizontal, Info, Compass,
 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useStore, getStore } from '../../store/useStore'
@@ -55,11 +55,11 @@ function useNodo(nivel: NivelNodo, id: string) {
     const b = s.biblioteca
     switch (nivel) {
       case 'tomo':
-        return b.tomos[id] ? { titulo: b.tomos[id].titulo, hijos: b.tomos[id].libroIds } : null
+        return b.tomos[id] ? { titulo: b.tomos[id].titulo, hijos: b.tomos[id].libroIds, descripcion: b.tomos[id].descripcion } : null
       case 'libro':
-        return b.libros[id] ? { titulo: b.libros[id].titulo, hijos: b.libros[id].cuadernoIds } : null
+        return b.libros[id] ? { titulo: b.libros[id].titulo, hijos: b.libros[id].cuadernoIds, descripcion: b.libros[id].descripcion } : null
       case 'cuaderno':
-        return b.cuadernos[id] ? { titulo: b.cuadernos[id].titulo, hijos: b.cuadernos[id].hojaIds } : null
+        return b.cuadernos[id] ? { titulo: b.cuadernos[id].titulo, hijos: b.cuadernos[id].hojaIds, descripcion: b.cuadernos[id].descripcion } : null
       case 'hoja':
         return b.hojas[id] ? { titulo: b.hojas[id].titulo, hijos: b.hojas[id].caraIds } : null
       case 'cara':
@@ -75,6 +75,7 @@ function Nodo({ nivel, id, indice, total, profundidad }: { nivel: NivelNodo; id:
   const caraActiva = useStore((s) => s.ui.caraActivaId)
   const tipoCuaderno = useStore((s) => (nivel === 'cuaderno' ? s.biblioteca.cuadernos[id]?.tipo : undefined))
   const hojaDeActiva = useStore((s) => (s.ui.caraActivaId ? s.biblioteca.caras[s.ui.caraActivaId]?.hojaId : undefined))
+  const numerarTomos = useStore((s) => s.biblioteca.meta.numerarTomos !== false)
   const [abierto, setAbierto] = useState(nivel === 'tomo' || nivel === 'libro')
   const [editando, setEditando] = useState(false)
   const [dropAqui, setDropAqui] = useState<'antes' | 'dentro' | 'despues' | null>(null)
@@ -83,6 +84,10 @@ function Nodo({ nivel, id, indice, total, profundidad }: { nivel: NivelNodo; id:
   const hijo = HIJO[nivel]
   const esActivo = (nivel === 'cuaderno' && abiertoCuaderno === id) || (nivel === 'cara' && caraActiva === id) || (nivel === 'hoja' && hojaDeActiva === id)
   const titulo = nodo.titulo || (nivel === 'hoja' ? `Hoja ${indice + 1}` : 'Sin título')
+  // El número del tomo sale de su lugar en la Biblioteca: si se mueve, se renumera solo.
+  const rotulo = nivel === 'tomo' && numerarTomos ? `Tomo ${indice + 1} · ${titulo}` : titulo
+  const descripcion = 'descripcion' in nodo ? nodo.descripcion : undefined
+  const conDescripcion = nivel === 'tomo' || nivel === 'libro' || nivel === 'cuaderno'
   const st = getStore()
 
   const abrir = () => {
@@ -184,18 +189,22 @@ function Nodo({ nivel, id, indice, total, profundidad }: { nivel: NivelNodo; id:
             }}
           />
         ) : (
-          <button className="cv-nodo-titulo" onClick={abrir} onDoubleClick={() => setEditando(true)} title={titulo}>
-            {titulo}
+          <button className="cv-nodo-titulo" onClick={abrir} onDoubleClick={() => setEditando(true)} title={descripcion ? `${rotulo}\n\n${descripcion}` : rotulo}>
+            {rotulo}
           </button>
         )}
         {nivel === 'cuaderno' && tipoCuaderno && (
           <button
             className={`cv-insignia tipo-${tipoCuaderno}`}
-            title={tipoCuaderno === 'estructurado' ? 'Estructurado: referencia limpia (capítulos, normas). Clic para cambiar a sesión.' : 'Sesión: apuntes, protocolos y repreguntas. Clic para cambiar a estructurado.'}
+            title={
+              tipoCuaderno === 'estructurado'
+                ? 'Estructurado: temas en secuencia, uno tras otro (por ejemplo, una ley artículo por artículo). Clic para cambiar a exploratorio.'
+                : 'Exploratorio: temas independientes dentro de un mismo curso o programa (por ejemplo, Oracle). Clic para cambiar a estructurado.'
+            }
             onClick={() => st.setTipoCuaderno(id, tipoCuaderno === 'estructurado' ? 'sesion' : 'estructurado')}
           >
-            {tipoCuaderno === 'estructurado' ? <BookMarked size={11} /> : <NotebookPen size={11} />}
-            {tipoCuaderno === 'estructurado' ? 'Ref.' : 'Sesión'}
+            {tipoCuaderno === 'estructurado' ? <BookMarked size={11} /> : <Compass size={11} />}
+            {tipoCuaderno === 'estructurado' ? 'Estruct.' : 'Explor.'}
           </button>
         )}
         <span className="cv-acciones">
@@ -213,6 +222,7 @@ function Nodo({ nivel, id, indice, total, profundidad }: { nivel: NivelNodo; id:
             items={[
               { etiqueta: 'Abrir', icono: <Icono size={14} />, accion: abrir },
               { etiqueta: 'Renombrar', icono: <Pencil size={14} />, atajo: 'doble clic', accion: () => setEditando(true) },
+              ...(conDescripcion ? [{ etiqueta: 'Descripción…', icono: <Info size={14} />, accion: () => st.abrirDialogo('descripcion', { nivel, id }) }] : []),
               ...(hijo ? [{ etiqueta: `Nuevo ${NOMBRE[hijo]} dentro`, icono: <Plus size={14} />, accion: crearHijo }] : []),
               { separador: true },
               { etiqueta: 'Subir', icono: <ArrowUp size={14} />, deshabilitado: indice === 0, accion: () => st.mover(nivel, id, -1) },
@@ -226,6 +236,11 @@ function Nodo({ nivel, id, indice, total, profundidad }: { nivel: NivelNodo; id:
           />
         </span>
       </div>
+      {nivel === 'tomo' && abierto && descripcion && (
+        <p className="cv-nodo-desc" style={{ paddingLeft: 6 + profundidad * 14 + 40 }}>
+          {descripcion}
+        </p>
+      )}
       {hijo && abierto && nodo.hijos.length > 0 && (
         <ul role="group">
           {nodo.hijos.map((h, i) => (

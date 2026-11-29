@@ -95,7 +95,7 @@ function SelectorCuaderno() {
                             }}
                           >
                             <span>{c.titulo}</span>
-                            <small>{c.tipo === 'estructurado' ? 'Estructurado' : 'Sesión'}</small>
+                            <small>{c.tipo === 'estructurado' ? 'Estructurado' : 'Exploratorio'}</small>
                           </button>
                         ))}
                       </div>
@@ -245,7 +245,7 @@ export function Topbar() {
     { etiqueta: 'Nuevo cuaderno', icono: <FolderPlus size={15} />, accion: () => abrir('nuevoNodo', { nivel: 'cuaderno' }) },
     { etiqueta: 'Nueva hoja', icono: <FileStack size={15} />, accion: () => abrir('nuevaHoja', {}) },
     { etiqueta: 'Nueva cara', icono: <FilePlus2 size={15} />, accion: () => abrir('nuevaCara', { despuesDeCaraId: st().ui.caraActivaId ?? undefined, hojaId: st().ui.caraActivaId ? st().biblioteca.caras[st().ui.caraActivaId!]?.hojaId : undefined }) },
-    { etiqueta: 'Plantilla de 8 tomos…', icono: <LibraryBig size={15} />, accion: () => abrir('plantilla') },
+    { etiqueta: 'Plantilla de la Biblioteca…', icono: <LibraryBig size={15} />, accion: () => abrir('plantilla') },
     { separador: true },
     { etiqueta: 'Importar…', icono: <Upload size={15} />, accion: () => abrir('importar') },
     { etiqueta: 'Exportar…', icono: <Download size={15} />, accion: () => abrir('exportar') },

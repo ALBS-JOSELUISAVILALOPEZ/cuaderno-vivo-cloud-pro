@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, FilePlus2, FolderInput, LibraryBig, Trash2 } from 'lucide-react'
+import { AlertTriangle, FilePlus2, FolderInput, Info, LibraryBig, Trash2 } from 'lucide-react'
 import { Modal, Campo } from './Modal'
 import { useStore, getStore, carasDeCuaderno } from '../../store/useStore'
 import { contenidoDe } from '../panels/Biblioteca'
-import { faltantesPlantilla, PLANTILLA_8_TOMOS, TITULO_CARA_A, TITULO_CARA_B } from '../../lib/plantillaBiblioteca'
+import { faltantesPlantilla, PLANTILLA_BIBLIOTECA, tomosDeEjemplo } from '../../lib/plantillaBiblioteca'
 import { crearSnapshot } from '../../lib/storage'
 import { guardarAhora } from '../../store/persistencia'
 import type { ModoCara, NivelNodo, Orientacion, TipoCuaderno } from '../../types'
@@ -82,13 +82,13 @@ export function DialogoNuevoNodo({ nivel, padreId }: { nivel: 'tomo' | 'libro' |
             <label className="cv-check">
               <input type="radio" name="tipo" checked={tipo === 'sesion'} onChange={() => setTipo('sesion')} />
               <span>
-                <strong>Sesión</strong> — apuntes de clase, protocolos de 6 partes y repreguntas
+                <strong>Exploratorio</strong>: temas independientes dentro de un mismo curso o programa (por ejemplo, Oracle)
               </span>
             </label>
             <label className="cv-check">
               <input type="radio" name="tipo" checked={tipo === 'estructurado'} onChange={() => setTipo('estructurado')} />
               <span>
-                <strong>Estructurado</strong> — referencia limpia: capítulos, normas, artículos
+                <strong>Estructurado</strong>: temas en secuencia, uno tras otro (por ejemplo, una ley artículo por artículo)
               </span>
             </label>
           </fieldset>
@@ -325,21 +325,30 @@ export function DialogoMoverA({ nivel, id }: { nivel: NivelNodo; id: string }) {
   )
 }
 
-/** Añade los 8 tomos de la plantilla. Solo crea lo que falta; no toca lo que ya existe. */
+/**
+ * Aplica la plantilla de la Biblioteca: añade los tomos, libros y cuadernos que faltan y, si se marca,
+ * quita los tomos de ejemplo de la versión anterior. Antes guarda una versión; se deshace en un paso.
+ */
 export function DialogoPlantilla() {
   const b = useStore((s) => s.biblioteca)
-  const falta = useMemo(() => faltantesPlantilla(b, PLANTILLA_8_TOMOS), [b])
+  const falta = useMemo(() => faltantesPlantilla(b, PLANTILLA_BIBLIOTECA), [b])
+  const ejemplos = useMemo(() => tomosDeEjemplo(b).map((id) => ({ id, titulo: b.tomos[id].titulo, ...contenidoDe('tomo', id) })), [b])
+  const [quitar, setQuitar] = useState<Record<string, boolean>>(() => Object.fromEntries(tomosDeEjemplo(getStore().biblioteca).map((id) => [id, true])))
   const [trabajando, setTrabajando] = useState(false)
-  const nada = falta.tomos + falta.libros + falta.cuadernos === 0
+  const aQuitar = ejemplos.filter((e) => quitar[e.id]).map((e) => e.id)
+  const nada = falta.tomos + falta.libros + falta.cuadernos === 0 && aQuitar.length === 0
+  const conTexto = ejemplos.filter((e) => quitar[e.id]).reduce((n, e) => n + e.conTexto, 0)
   const aplicar = async () => {
     setTrabajando(true)
     try {
       await guardarAhora()
       const s = getStore()
-      await crearSnapshot('Antes de la plantilla de 8 tomos', s.biblioteca, s.contenidos, true)
-      const r = getStore().aplicarPlantilla(PLANTILLA_8_TOMOS)
+      await crearSnapshot('Antes de la plantilla de la Biblioteca', s.biblioteca, s.contenidos, true)
+      const r = getStore().aplicarPlantilla(PLANTILLA_BIBLIOTECA, aQuitar)
       getStore().cerrarDialogo()
-      getStore().avisar(`Plantilla aplicada: ${r.tomos} tomo(s), ${r.libros} libro(s) y ${r.cuadernos} cuaderno(s) nuevos. Lo que ya tenías no se tocó.`)
+      getStore().avisar(
+        `Plantilla aplicada: ${r.tomos} tomo(s), ${r.libros} libro(s) y ${r.cuadernos} cuaderno(s) nuevos${r.quitados ? `; ${r.quitados} tomo(s) de ejemplo quitados` : ''}. Hay una versión de antes en Versiones.`,
+      )
     } catch (e) {
       setTrabajando(false)
       getStore().avisar(`No se pudo aplicar la plantilla: ${e instanceof Error ? e.message : String(e)}`, 'error')
@@ -347,9 +356,9 @@ export function DialogoPlantilla() {
   }
   return (
     <Modal
-      titulo="Plantilla de 8 tomos"
+      titulo="Plantilla de la Biblioteca"
       icono={<LibraryBig size={18} />}
-      ancho={560}
+      ancho={580}
       pie={
         <>
           <button className="btn" onClick={() => getStore().cerrarDialogo()}>
@@ -357,29 +366,85 @@ export function DialogoPlantilla() {
           </button>
           {!nada && (
             <button className="btn primario" disabled={trabajando} onClick={() => void aplicar()}>
-              Añadir a la Biblioteca
+              Aplicar plantilla
             </button>
           )}
         </>
       }
     >
       {nada ? (
-        <p>Tu Biblioteca ya tiene todos los tomos, libros y cuadernos de la plantilla. No hay nada que añadir.</p>
+        <p>Tu Biblioteca ya tiene todos los tomos, libros y cuadernos de la plantilla. No hay nada que hacer.</p>
       ) : (
         <>
-          <p>
-            Se añadirán <strong>{falta.tomos} tomo(s)</strong>, <strong>{falta.libros} libro(s)</strong> y <strong>{falta.cuadernos} cuaderno(s)</strong>. Cada cuaderno nuevo trae una hoja vacía con «{TITULO_CARA_A}» y «{TITULO_CARA_B}».
-          </p>
-          <ul className="cv-lista-plantilla">
-            {PLANTILLA_8_TOMOS.map((t) => (
-              <li key={t.titulo}>{t.titulo}</li>
-            ))}
-          </ul>
+          {falta.tomos + falta.libros + falta.cuadernos > 0 && (
+            <>
+              <p>
+                Se añadirán <strong>{falta.tomos} tomo(s)</strong>, <strong>{falta.libros} libro(s)</strong> y <strong>{falta.cuadernos} cuaderno(s)</strong>. Cada cuaderno nuevo trae una hoja vacía (Cara A y Cara B).
+              </p>
+              <ol className="cv-lista-plantilla">
+                {PLANTILLA_BIBLIOTECA.map((t) => (
+                  <li key={t.titulo}>{t.titulo}</li>
+                ))}
+              </ol>
+            </>
+          )}
+          {ejemplos.length > 0 && (
+            <fieldset className="cv-plantilla-ejemplos">
+              <legend>Tomos de ejemplo de la versión anterior</legend>
+              {ejemplos.map((e) => (
+                <label key={e.id} className="cv-check">
+                  <input type="checkbox" checked={!!quitar[e.id]} onChange={(ev) => setQuitar({ ...quitar, [e.id]: ev.target.checked })} />
+                  <span>
+                    Quitar «{e.titulo}» <small>({e.conTexto ? `con contenido en ${e.conTexto} cara(s)` : 'sin contenido'})</small>
+                  </span>
+                </label>
+              ))}
+              {conTexto > 0 && (
+                <p className="cv-aviso">
+                  <AlertTriangle size={16} /> Lo que tengan escrito se guarda antes en Versiones y se puede deshacer desde la Biblioteca.
+                </p>
+              )}
+            </fieldset>
+          )}
           <p className="cv-ayuda">
-            Solo añade lo que falta: si ya hay un tomo, libro o cuaderno con el mismo nombre, no se repite. No borra, no renombra y no mueve nada tuyo. Antes se guarda una versión en Versiones y puedes deshacerlo desde la Biblioteca.
+            Solo añade lo que falta: si ya hay un tomo, libro o cuaderno con el mismo nombre, no se repite. Fuera de los tomos de ejemplo que marques, no borra, no renombra y no mueve nada tuyo. Antes se guarda una versión en Versiones y todo se deshace en un paso desde la Biblioteca.
           </p>
         </>
       )}
+    </Modal>
+  )
+}
+
+/** Prólogo de un tomo, libro o cuaderno: de qué trata, para distinguirlo de los demás. */
+export function DialogoDescripcion({ nivel, id }: { nivel: 'tomo' | 'libro' | 'cuaderno'; id: string }) {
+  const b = getStore().biblioteca
+  const nodo = nivel === 'tomo' ? b.tomos[id] : nivel === 'libro' ? b.libros[id] : b.cuadernos[id]
+  const [texto, setTexto] = useState(nodo?.descripcion ?? '')
+  const guardar = () => {
+    getStore().setDescripcion(nivel, id, texto)
+    getStore().cerrarDialogo()
+  }
+  return (
+    <Modal
+      titulo={`Descripción del ${NOMBRE[nivel]}`}
+      icono={<Info size={18} />}
+      pie={
+        <>
+          <button className="btn" onClick={() => getStore().cerrarDialogo()}>
+            Cancelar
+          </button>
+          <button className="btn primario" onClick={guardar}>
+            Guardar
+          </button>
+        </>
+      }
+    >
+      <p>
+        <strong>{nodo?.titulo}</strong>
+      </p>
+      <Campo etiqueta="De qué trata (prólogo). Se ve en la Biblioteca." id="desc-texto">
+        <textarea id="desc-texto" rows={5} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Por ejemplo: qué abarca, en qué se diferencia de los otros tomos…" />
+      </Campo>
     </Modal>
   )
 }

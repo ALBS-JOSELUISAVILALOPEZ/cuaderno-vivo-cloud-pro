@@ -1,7 +1,7 @@
 import { BookOpen } from 'lucide-react'
 import { useStore, getStore } from '../store/useStore'
 import { Modal } from './dialogs/Modal'
-import { DialogoEliminar, DialogoMoverA, DialogoNuevaCara, DialogoNuevaHoja, DialogoNuevoNodo, DialogoPlantilla } from './dialogs/DialogosEstructura'
+import { DialogoEliminar, DialogoMoverA, DialogoNuevaCara, DialogoNuevaHoja, DialogoNuevoNodo, DialogoPlantilla, DialogoDescripcion } from './dialogs/DialogosEstructura'
 import { DialogoAdjunto, DialogoComentario, DialogoEnlace, DialogoImagen, DialogoIndiceHoja, DialogoNota, DialogoProtocolo, DialogoRepregunta, DialogoTabla, DialogoVideo } from './dialogs/DialogosInsertar'
 import { DialogoCalculadoras } from './dialogs/DialogoCalculadoras'
 import { DialogoPropiedades } from './dialogs/DialogoPropiedades'
@@ -29,6 +29,8 @@ export function Dialogos() {
       return <DialogoEliminar key={k} nivel={x.nivel as NivelNodo} id={x.id ?? ''} />
     case 'plantilla':
       return <DialogoPlantilla key={k} />
+    case 'descripcion':
+      return <DialogoDescripcion key={k} nivel={(x.nivel as 'tomo' | 'libro' | 'cuaderno') ?? 'tomo'} id={x.id ?? ''} />
     case 'moverA':
       return <DialogoMoverA key={k} nivel={x.nivel as NivelNodo} id={x.id ?? ''} />
     case 'tabla':

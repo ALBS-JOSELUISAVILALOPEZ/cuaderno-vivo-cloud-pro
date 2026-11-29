@@ -1,102 +1,140 @@
 import { describe, expect, it } from 'vitest'
 import { bibliotecaVacia, getStore } from '../store/useStore'
-import { faltantesPlantilla, normalizarNombre, PLANTILLA_8_TOMOS, TITULO_CARA_A, TITULO_CARA_B } from './plantillaBiblioteca'
+import { cuadernoDe, faltantesPlantilla, normalizarNombre, PLANTILLA_BIBLIOTECA, tomosDeEjemplo } from './plantillaBiblioteca'
 import { sembrarBiblioteca } from './semilla'
+import { aFilas, deFilas } from './sync'
 
-const total = (k: 'libros' | 'cuadernos') =>
-  k === 'libros' ? PLANTILLA_8_TOMOS.reduce((n, t) => n + t.libros.length, 0) : PLANTILLA_8_TOMOS.reduce((n, t) => n + t.libros.reduce((m, l) => m + l.cuadernos.length, 0), 0)
+const DOC_VACIO = { type: 'doc', content: [{ type: 'paragraph' }] }
+const nLibros = PLANTILLA_BIBLIOTECA.reduce((n, t) => n + t.libros.length, 0)
+const nCuadernos = PLANTILLA_BIBLIOTECA.reduce((n, t) => n + t.libros.reduce((m, l) => m + l.cuadernos.length, 0), 0)
 
-describe('plantilla de 8 tomos', () => {
-  it('tiene 8 tomos, 30 libros y 78 cuadernos sin nombres repetidos dentro de un mismo libro', () => {
-    expect(PLANTILLA_8_TOMOS.length).toBe(8)
-    expect(total('libros')).toBe(30)
-    expect(total('cuadernos')).toBe(78)
-    for (const t of PLANTILLA_8_TOMOS) {
+/** La Biblioteca de ejemplo que sembraba la versión anterior, con algo escrito en CTS. */
+function bibliotecaDeEjemplo() {
+  getStore().cargar(bibliotecaVacia(), {})
+  const s = getStore()
+  const t1 = s.crearTomo('Legislación laboral y nóminas')
+  const c1 = s.crearCuaderno(s.crearLibro(t1, 'Beneficios sociales'), 'CTS', 'sesion')
+  s.crearCuaderno(s.crearLibro(s.crearTomo('Oracle Fusion HCM'), 'Fundamentos'), 'Sesión 1', 'sesion')
+  s.crearCuaderno(s.crearLibro(s.crearTomo('Análisis de datos RR. HH.'), 'SQL y Power BI'), 'Sesión 1', 'sesion')
+  const b = getStore().biblioteca
+  const cara = b.hojas[b.cuadernos[c1].hojaIds[0]].caraIds[0]
+  getStore().setContenido(cara, { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'apunte de prueba' }] }] })
+  return { cara }
+}
+
+describe('plantilla de la Biblioteca', () => {
+  it('tiene 9 tomos, 30 libros y 83 cuadernos, sin nombres repetidos dentro de un mismo padre', () => {
+    expect(PLANTILLA_BIBLIOTECA.length).toBe(9)
+    expect(nLibros).toBe(30)
+    expect(nCuadernos).toBe(83)
+    expect(new Set(PLANTILLA_BIBLIOTECA.map((t) => normalizarNombre(t.titulo))).size).toBe(9)
+    for (const t of PLANTILLA_BIBLIOTECA) {
       expect(new Set(t.libros.map((l) => normalizarNombre(l.titulo))).size).toBe(t.libros.length)
-      for (const l of t.libros) expect(new Set(l.cuadernos.map(normalizarNombre)).size).toBe(l.cuadernos.length)
+      for (const l of t.libros) expect(new Set(l.cuadernos.map((c) => normalizarNombre(cuadernoDe(c).titulo))).size).toBe(l.cuadernos.length)
     }
   })
 
-  it('en una biblioteca vacía crea todo, con hoja de Cara A · Teoría y Cara B · Práctica', () => {
+  it('en una biblioteca vacía crea todo con hojas vacías de Cara A y Cara B, tipo y descripciones', () => {
     getStore().cargar(bibliotecaVacia(), {})
-    const r = getStore().aplicarPlantilla(PLANTILLA_8_TOMOS)
-    expect(r).toEqual({ tomos: 8, libros: 30, cuadernos: 78 })
+    const r = getStore().aplicarPlantilla(PLANTILLA_BIBLIOTECA)
+    expect(r).toEqual({ tomos: 9, libros: 30, cuadernos: 83, quitados: 0 })
     const b = getStore().biblioteca
-    expect(b.tomoIds.map((id) => b.tomos[id].titulo)).toEqual(PLANTILLA_8_TOMOS.map((t) => t.titulo))
-    expect(Object.keys(b.hojas).length).toBe(78)
-    expect(Object.keys(b.caras).length).toBe(156)
+    expect(b.tomoIds.map((id) => b.tomos[id].titulo)).toEqual(PLANTILLA_BIBLIOTECA.map((t) => t.titulo))
+    expect(Object.keys(b.hojas).length).toBe(83)
+    expect(Object.keys(b.caras).length).toBe(166)
     for (const h of Object.values(b.hojas)) {
-      expect(h.caraIds.map((c) => b.caras[c].titulo)).toEqual([TITULO_CARA_A, TITULO_CARA_B])
-      expect(h.titulo).toBe('')
+      expect(h.caraIds.map((c) => b.caras[c].titulo)).toEqual(['Cara A', 'Cara B'])
+      expect(h.caraIds.every((c) => b.caras[c].temas.length === 0)).toBe(true)
     }
-    for (const id of Object.keys(b.caras)) expect(getStore().contenidos[id]).toEqual({ type: 'doc', content: [{ type: 'paragraph' }] })
+    for (const id of Object.keys(b.caras)) expect(getStore().contenidos[id]).toEqual(DOC_VACIO)
+    const t1 = b.tomos[b.tomoIds[0]]
+    expect(t1.descripcion).toBeTruthy()
+    const cuadernosT1 = t1.libroIds.flatMap((l) => b.libros[l].cuadernoIds)
+    expect(cuadernosT1.every((c) => b.cuadernos[c].tipo === 'estructurado')).toBe(true)
+    const otros = b.tomoIds.slice(1).flatMap((t) => b.tomos[t].libroIds.flatMap((l) => b.libros[l].cuadernoIds))
+    expect(otros.every((c) => b.cuadernos[c].tipo === 'sesion')).toBe(true)
+    const buc = Object.values(b.cuadernos).find((c) => c.titulo === 'BUC')!
+    expect(b.libros[buc.libroId].titulo).toBe('Contratación, jornada y regímenes especiales')
+    expect(buc.descripcion).toContain('Bonificación Unificada de Construcción')
     expect(faltantesPlantilla(b)).toEqual({ tomos: 0, libros: 0, cuadernos: 0 })
   })
 
   it('aplicarla otra vez no duplica nada ni apila un deshacer', () => {
     getStore().cargar(bibliotecaVacia(), {})
-    getStore().aplicarPlantilla(PLANTILLA_8_TOMOS)
+    getStore().aplicarPlantilla(PLANTILLA_BIBLIOTECA)
     const antes = JSON.stringify(getStore().biblioteca)
     const pasos = getStore().historial.length
-    expect(getStore().aplicarPlantilla(PLANTILLA_8_TOMOS)).toEqual({ tomos: 0, libros: 0, cuadernos: 0 })
+    expect(getStore().aplicarPlantilla(PLANTILLA_BIBLIOTECA)).toEqual({ tomos: 0, libros: 0, cuadernos: 0, quitados: 0 })
     expect(JSON.stringify(getStore().biblioteca)).toBe(antes)
     expect(getStore().historial.length).toBe(pasos)
   })
 
-  it('no toca lo que ya existe y completa un tomo con el mismo nombre', () => {
+  it('completa un tomo propio con el mismo nombre sin tocar lo que tiene', () => {
     getStore().cargar(bibliotecaVacia(), {})
     const st = getStore()
-    const viejo = st.crearTomo('Legislación laboral y nóminas')
-    const lv = st.crearLibro(viejo, 'Beneficios sociales')
-    const cv = st.crearCuaderno(lv, 'CTS', 'sesion')
-    const caraVieja = getStore().biblioteca.hojas[getStore().biblioteca.cuadernos[cv].hojaIds[0]].caraIds[0]
-    getStore().setContenido(caraVieja, { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'mis apuntes' }] }] })
-    // mismo nombre que el Tomo 2, escrito distinto, con un libro propio
     const t2 = st.crearTomo('  erps GRANDES ')
     const propio = st.crearLibro(t2, 'Mi libro')
-    const libroOracle = st.crearLibro(t2, 'Oracle Fusion HCM + APEX')
-    st.crearCuaderno(libroOracle, 'Oracle APEX', 'estructurado')
-    const fotoVieja = JSON.stringify({ t: getStore().biblioteca.tomos[viejo], l: getStore().biblioteca.libros[lv], c: getStore().biblioteca.cuadernos[cv] })
-
-    const r = getStore().aplicarPlantilla(PLANTILLA_8_TOMOS)
-    expect(r).toEqual({ tomos: 7, libros: 29, cuadernos: 77 })
+    const oracle = st.crearLibro(t2, 'Oracle Fusion')
+    st.crearCuaderno(oracle, 'Clientes', 'estructurado')
+    const r = getStore().aplicarPlantilla(PLANTILLA_BIBLIOTECA)
+    expect(r).toEqual({ tomos: 8, libros: 29, cuadernos: 82, quitados: 0 })
     const b = getStore().biblioteca
-    expect(JSON.stringify({ t: b.tomos[viejo], l: b.libros[lv], c: b.cuadernos[cv] })).toBe(fotoVieja)
-    expect(getStore().contenidos[caraVieja]).toEqual({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'mis apuntes' }] }] })
     expect(b.tomos[t2].titulo).toBe('  erps GRANDES ')
+    expect(b.tomos[t2].descripcion).toBeUndefined()
     expect(b.tomos[t2].libroIds[0]).toBe(propio)
-    expect(b.libros[libroOracle].cuadernoIds.map((id) => b.cuadernos[id].titulo)).toEqual(['Oracle APEX', 'Oracle Fusion HCM'])
-    // el tomo viejo sigue primero; los nuevos van al final
-    expect(b.tomoIds[0]).toBe(viejo)
-    expect(b.tomoIds.length).toBe(2 + 7)
+    const nombres = b.libros[oracle].cuadernoIds.map((id) => b.cuadernos[id].titulo)
+    expect(nombres[0]).toBe('Clientes')
+    expect(nombres.filter((n) => n === 'Clientes').length).toBe(1)
+    expect(b.cuadernos[b.libros[oracle].cuadernoIds[0]].tipo).toBe('estructurado')
+    expect(b.tomoIds[0]).toBe(t2)
   })
 
-  it('se deshace en un solo paso', () => {
-    getStore().cargar(bibliotecaVacia(), {})
-    getStore().crearTomo('Mío')
+  it('quita los tomos de ejemplo marcados y se deshace en un solo paso', () => {
+    const { cara } = bibliotecaDeEjemplo()
+    const ejemplos = tomosDeEjemplo(getStore().biblioteca)
+    expect(ejemplos.length).toBe(3)
     const antes = JSON.stringify(getStore().biblioteca.tomoIds)
-    getStore().aplicarPlantilla(PLANTILLA_8_TOMOS)
-    expect(getStore().historial.at(-1)?.etiqueta).toBe('Plantilla de 8 tomos')
+    const r = getStore().aplicarPlantilla(PLANTILLA_BIBLIOTECA, ejemplos)
+    expect(r.quitados).toBe(3)
+    const b = getStore().biblioteca
+    expect(b.tomoIds.map((id) => b.tomos[id].titulo)).toEqual(PLANTILLA_BIBLIOTECA.map((t) => t.titulo))
+    expect(b.caras[cara]).toBeUndefined()
+    expect(b.cuadernos[getStore().ui.cuadernoId ?? '']).toBeTruthy()
+    expect(getStore().historial.at(-1)?.etiqueta).toBe('Plantilla de la Biblioteca')
     getStore().deshacerEstructura()
     expect(JSON.stringify(getStore().biblioteca.tomoIds)).toBe(antes)
-    expect(Object.keys(getStore().biblioteca.caras).length).toBe(0)
+    expect(getStore().contenidos[cara]).toEqual({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'apunte de prueba' }] }] })
   })
 
-  it('al intercambiar caras cambia la letra y conserva el nombre', () => {
+  it('sin marcar, los tomos de ejemplo quedan intactos', () => {
+    bibliotecaDeEjemplo()
+    const r = getStore().aplicarPlantilla(PLANTILLA_BIBLIOTECA, [])
+    expect(r.quitados).toBe(0)
+    expect(getStore().biblioteca.tomoIds.length).toBe(3 + 9)
+  })
+
+  it('la descripción y el número de tomo viajan a la nube y vuelven', () => {
     getStore().cargar(bibliotecaVacia(), {})
-    getStore().aplicarPlantilla(PLANTILLA_8_TOMOS)
-    const b = getStore().biblioteca
-    const hoja = Object.values(b.hojas)[0]
-    getStore().intercambiarCaras(hoja.id)
-    const h = getStore().biblioteca.hojas[hoja.id]
-    expect(h.caraIds.map((c) => getStore().biblioteca.caras[c].titulo)).toEqual(['Cara A · Práctica', 'Cara B · Teoría'])
+    getStore().aplicarPlantilla(PLANTILLA_BIBLIOTECA)
+    const tomo = getStore().biblioteca.tomoIds[2]
+    getStore().setDescripcion('tomo', tomo, '  Plataformas que se usan en Perú y Chile  ')
+    getStore().setMeta({ numerarTomos: false })
+    const s = getStore()
+    const r = deFilas(aFilas(s.biblioteca, s.contenidos))
+    expect(r.biblioteca.tomos[tomo].descripcion).toBe('Plataformas que se usan en Perú y Chile')
+    expect(r.biblioteca.meta.numerarTomos).toBe(false)
+    const cu = Object.values(s.biblioteca.cuadernos).find((c) => c.titulo === 'Paso 6 · Payroll México 2026')!
+    expect(r.biblioteca.cuadernos[cu.id].descripcion).toBe(cu.descripcion)
+    expect(r.biblioteca.cuadernos[cu.id].tipo).toBe('sesion')
+    getStore().setDescripcion('tomo', tomo, '')
+    expect(getStore().biblioteca.tomos[tomo].descripcion).toBeUndefined()
   })
 
   it('la siembra inicial usa la plantilla y abre el primer cuaderno', () => {
     getStore().cargar(bibliotecaVacia(), {})
     sembrarBiblioteca()
     const s = getStore()
-    expect(s.biblioteca.tomoIds.length).toBe(8)
+    expect(s.biblioteca.tomoIds.length).toBe(9)
     expect(s.historial.length).toBe(0)
     expect(s.biblioteca.cuadernos[s.ui.cuadernoId ?? '']?.titulo).toBe('CTS')
   })

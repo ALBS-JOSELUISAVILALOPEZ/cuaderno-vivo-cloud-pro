@@ -40,6 +40,8 @@ export type TipoCuaderno = 'estructurado' | 'sesion'
 export interface Tomo {
   id: string
   titulo: string
+  /** De qué trata (prólogo). Opcional y editable. */
+  descripcion?: string
   libroIds: string[]
   creado: number
 }
@@ -48,6 +50,8 @@ export interface Libro {
   id: string
   tomoId: string
   titulo: string
+  /** De qué trata (prólogo). Opcional y editable. */
+  descripcion?: string
   cuadernoIds: string[]
   creado: number
 }
@@ -56,8 +60,13 @@ export interface Cuaderno {
   id: string
   libroId: string
   titulo: string
-  /** estructurado = referencia limpia (capítulos, normas). sesion = apuntes, protocolo, repreguntas. */
+  /**
+   * estructurado = temas en secuencia (p. ej. una ley, artículo por artículo).
+   * sesion = «Exploratorio» en pantalla: temas independientes dentro de un mismo curso o programa.
+   */
   tipo: TipoCuaderno
+  /** De qué trata (prólogo). Opcional y editable. */
+  descripcion?: string
   hojaIds: string[]
   creado: number
 }
@@ -125,7 +134,7 @@ export interface Cara {
 
 export interface Biblioteca {
   version: number
-  meta: { creado: number; actualizado: number; autor: string }
+  meta: { creado: number; actualizado: number; autor: string; /** false = la Biblioteca no antepone «Tomo N ·» */ numerarTomos?: boolean }
   tomoIds: string[]
   tomos: Record<string, Tomo>
   libros: Record<string, Libro>

@@ -22,7 +22,7 @@ import type {
 } from '../types'
 import { ahora, letraCara, uid } from '../lib/ids'
 import { PROPS_DEFECTO } from '../lib/paper'
-import { normalizarNombre, TITULO_CARA_A, TITULO_CARA_B, type PlantillaTomo, type ResumenPlantilla } from '../lib/plantillaBiblioteca'
+import { cuadernoDe, normalizarNombre, type PlantillaTomo, type ResumenPlantilla } from '../lib/plantillaBiblioteca'
 
 /** Celular o ventana angosta: el panel lateral se superpone a la hoja. */
 export const pantallaAngosta = () => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 980px)').matches === true
@@ -251,10 +251,15 @@ export interface Acciones {
   crearCuaderno: (libroId: string, titulo?: string, tipo?: TipoCuaderno) => string
   crearHoja: (o: OpcionesNuevaHoja) => { hojaId: string; caraIds: string[] }
   crearCara: (o: OpcionesNuevaCara) => string
-  /** Añade la estructura de la plantilla sin tocar lo que ya existe (un solo paso de deshacer). */
-  aplicarPlantilla: (plantilla: PlantillaTomo[]) => ResumenPlantilla
+  /**
+   * Añade la estructura de la plantilla sin tocar lo que ya existe y, si se indica, quita los tomos
+   * de ejemplo. Todo en un solo paso de deshacer.
+   */
+  aplicarPlantilla: (plantilla: PlantillaTomo[], quitarTomoIds?: string[]) => ResumenPlantilla & { quitados: number }
   renombrar: (nivel: NivelNodo, id: string, titulo: string) => void
   setTipoCuaderno: (id: string, tipo: TipoCuaderno) => void
+  /** Prólogo de un tomo, libro o cuaderno; vacío lo quita. */
+  setDescripcion: (nivel: 'tomo' | 'libro' | 'cuaderno', id: string, texto: string) => void
   mover: (nivel: NivelNodo, id: string, delta: -1 | 1) => void
   moverA: (nivel: NivelNodo, id: string, nuevoPadreId: string, indice?: number) => void
   eliminar: (nivel: NivelNodo, id: string) => void
@@ -369,9 +374,7 @@ function renumerarCaras(s: Estado, hojaId: string) {
   if (!h) return
   h.caraIds.forEach((cid, i) => {
     const c = s.biblioteca.caras[cid]
-    // «Cara A» o «Cara A · Teoría»: cambia solo la letra y conserva el nombre
-    const m = c?.titulo.match(/^Cara [A-Z]+( · .+)?$/)
-    if (c && m) c.titulo = `Cara ${letraCara(i)}${m[1] ?? ''}`
+    if (c && /^Cara [A-Z]+$/.test(c.titulo)) c.titulo = `Cara ${letraCara(i)}`
   })
 }
 
@@ -577,22 +580,31 @@ export const useStore = create<Store>()(
       return nuevaId
     },
 
-    aplicarPlantilla: (plantilla) => {
-      const r: ResumenPlantilla = { tomos: 0, libros: 0, cuadernos: 0 }
+    aplicarPlantilla: (plantilla, quitarTomoIds = []) => {
+      const r = { tomos: 0, libros: 0, cuadernos: 0, quitados: 0 }
       const igual = (a: string | undefined, b: string) => normalizarNombre(a) === normalizarNombre(b)
       set((s) => {
         const b = s.biblioteca
         let apilado = false
         const marcar = () => {
-          if (!apilado) apilar(s, 'Plantilla de 8 tomos')
+          if (!apilado) apilar(s, 'Plantilla de la Biblioteca')
           apilado = true
+        }
+        // Primero se quitan los tomos de ejemplo indicados (quedan en la foto para deshacer).
+        for (const id of quitarTomoIds) {
+          const i = b.tomoIds.indexOf(id)
+          if (i < 0) continue
+          marcar()
+          b.tomoIds.splice(i, 1)
+          borrarTomoRec(s, id)
+          r.quitados++
         }
         for (const pt of plantilla) {
           let tomo = b.tomoIds.map((id) => b.tomos[id]).find((t) => t && igual(t.titulo, pt.titulo))
           if (!tomo) {
             marcar()
             const id = uid('tomo')
-            b.tomos[id] = { id, titulo: pt.titulo, libroIds: [], creado: ahora() }
+            b.tomos[id] = { id, titulo: pt.titulo, libroIds: [], creado: ahora(), ...(pt.descripcion ? { descripcion: pt.descripcion } : {}) }
             b.tomoIds.push(id)
             tomo = b.tomos[id]
             r.tomos++
@@ -602,20 +614,20 @@ export const useStore = create<Store>()(
             if (!libro) {
               marcar()
               const id = uid('libro')
-              b.libros[id] = { id, tomoId: tomo.id, titulo: pl.titulo, cuadernoIds: [], creado: ahora() }
+              b.libros[id] = { id, tomoId: tomo.id, titulo: pl.titulo, cuadernoIds: [], creado: ahora(), ...(pl.descripcion ? { descripcion: pl.descripcion } : {}) }
               tomo.libroIds.push(id)
               libro = b.libros[id]
               r.libros++
             }
-            for (const nc of pl.cuadernos) {
-              if (libro.cuadernoIds.some((id) => igual(b.cuadernos[id]?.titulo, nc))) continue
+            for (const entrada of pl.cuadernos) {
+              const nc = cuadernoDe(entrada)
+              if (libro.cuadernoIds.some((id) => igual(b.cuadernos[id]?.titulo, nc.titulo))) continue
               marcar()
               const cid = uid('cuad')
               const hojaId = uid('hoja')
               const hoja: Hoja = { id: hojaId, cuadernoId: cid, titulo: '', caraIds: [], creado: ahora() }
-              ;[TITULO_CARA_A, TITULO_CARA_B].forEach((titulo, i) => {
+              ;[0, 1].forEach((i) => {
                 const cara = nuevaCaraObj(hojaId, i, PROPS_DEFECTO, 'paginado')
-                cara.titulo = titulo
                 if (i > 0) cara.enlazada = true
                 b.caras[cara.id] = cara
                 s.contenidos[cara.id] = clonar(DOC_VACIO)
@@ -624,12 +636,14 @@ export const useStore = create<Store>()(
                 hoja.caraIds.push(cara.id)
               })
               b.hojas[hojaId] = hoja
-              b.cuadernos[cid] = { id: cid, libroId: libro.id, titulo: nc, tipo: 'sesion', hojaIds: [hojaId], creado: ahora() }
+              b.cuadernos[cid] = { id: cid, libroId: libro.id, titulo: nc.titulo, tipo: pt.tipo, hojaIds: [hojaId], creado: ahora(), ...(nc.descripcion ? { descripcion: nc.descripcion } : {}) }
               libro.cuadernoIds.push(cid)
               r.cuadernos++
             }
           }
         }
+        if (!s.ui.cuadernoId || !b.cuadernos[s.ui.cuadernoId]) s.ui.cuadernoId = primerCuadernoDe(b)
+        if (!s.ui.caraActivaId || !b.caras[s.ui.caraActivaId]) s.ui.caraActivaId = s.ui.cuadernoId ? primeraCaraDeCuaderno(b, s.ui.cuadernoId) : null
         if (apilado) tocar(s)
       })
       return r
@@ -652,6 +666,19 @@ export const useStore = create<Store>()(
         apilar(s, 'Renombrar')
         nodo.titulo = titulo
         if (nivel === 'cara') s.sucios.add(id)
+        tocar(s)
+      }),
+
+    setDescripcion: (nivel, id, texto) =>
+      set((s) => {
+        const b = s.biblioteca
+        const nodo = nivel === 'tomo' ? b.tomos[id] : nivel === 'libro' ? b.libros[id] : b.cuadernos[id]
+        if (!nodo) return
+        const limpio = texto.trim()
+        if ((nodo.descripcion ?? '') === limpio) return
+        apilar(s, 'Descripción')
+        if (limpio) nodo.descripcion = limpio
+        else delete nodo.descripcion
         tocar(s)
       }),
 

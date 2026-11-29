@@ -113,13 +113,13 @@ export function aFilas(b: Biblioteca, c: Contenidos): Fila[] {
   const filas: Fila[] = [{ id: 'meta', kind: 'meta', parent_id: null, position: 0, title: 'meta', data: { ...b.meta, version: b.version }, content: null, deleted: false }]
   b.tomoIds.forEach((tid, i) => {
     const t = b.tomos[tid]
-    filas.push({ id: tid, kind: 'tomo', parent_id: null, position: i, title: t.titulo, data: { creado: t.creado }, content: null, deleted: false })
+    filas.push({ id: tid, kind: 'tomo', parent_id: null, position: i, title: t.titulo, data: { creado: t.creado, ...(t.descripcion ? { descripcion: t.descripcion } : {}) }, content: null, deleted: false })
     t.libroIds.forEach((lid, j) => {
       const l = b.libros[lid]
-      filas.push({ id: lid, kind: 'libro', parent_id: tid, position: j, title: l.titulo, data: { creado: l.creado }, content: null, deleted: false })
+      filas.push({ id: lid, kind: 'libro', parent_id: tid, position: j, title: l.titulo, data: { creado: l.creado, ...(l.descripcion ? { descripcion: l.descripcion } : {}) }, content: null, deleted: false })
       l.cuadernoIds.forEach((cid, k) => {
         const cu = b.cuadernos[cid]
-        filas.push({ id: cid, kind: 'cuaderno', parent_id: lid, position: k, title: cu.titulo, data: { tipo: cu.tipo, creado: cu.creado }, content: null, deleted: false })
+        filas.push({ id: cid, kind: 'cuaderno', parent_id: lid, position: k, title: cu.titulo, data: { tipo: cu.tipo, creado: cu.creado, ...(cu.descripcion ? { descripcion: cu.descripcion } : {}) }, content: null, deleted: false })
         cu.hojaIds.forEach((hid, m) => {
           const h = b.hojas[hid]
           filas.push({ id: hid, kind: 'hoja', parent_id: cid, position: m, title: h.titulo, data: { autoCreada: !!h.autoCreada, creado: h.creado }, content: null, deleted: false })
@@ -136,6 +136,8 @@ export function aFilas(b: Biblioteca, c: Contenidos): Fila[] {
   return filas
 }
 
+const desc = (f: Fila) => (typeof f.data.descripcion === 'string' && f.data.descripcion ? { descripcion: f.data.descripcion } : {})
+
 export function deFilas(filas: Fila[]): { biblioteca: Biblioteca; contenidos: Contenidos } {
   const b = bibliotecaVacia()
   const c: Contenidos = {}
@@ -144,13 +146,13 @@ export function deFilas(filas: Fila[]): { biblioteca: Biblioteca; contenidos: Co
   const meta = vivas.find((f) => f.kind === 'meta')
   if (meta) b.meta = { ...b.meta, ...(meta.data as Biblioteca['meta']) }
   for (const t of hijos('tomo', null)) {
-    b.tomos[t.id] = { id: t.id, titulo: t.title, libroIds: [], creado: Number(t.data.creado) || Date.now() }
+    b.tomos[t.id] = { id: t.id, titulo: t.title, libroIds: [], creado: Number(t.data.creado) || Date.now(), ...desc(t) }
     b.tomoIds.push(t.id)
     for (const l of hijos('libro', t.id)) {
-      b.libros[l.id] = { id: l.id, tomoId: t.id, titulo: l.title, cuadernoIds: [], creado: Number(l.data.creado) || Date.now() }
+      b.libros[l.id] = { id: l.id, tomoId: t.id, titulo: l.title, cuadernoIds: [], creado: Number(l.data.creado) || Date.now(), ...desc(l) }
       b.tomos[t.id].libroIds.push(l.id)
       for (const cu of hijos('cuaderno', l.id)) {
-        b.cuadernos[cu.id] = { id: cu.id, libroId: l.id, titulo: cu.title, tipo: cu.data.tipo === 'estructurado' ? 'estructurado' : 'sesion', hojaIds: [], creado: Number(cu.data.creado) || Date.now() }
+        b.cuadernos[cu.id] = { id: cu.id, libroId: l.id, titulo: cu.title, tipo: cu.data.tipo === 'estructurado' ? 'estructurado' : 'sesion', hojaIds: [], creado: Number(cu.data.creado) || Date.now(), ...desc(cu) }
         b.libros[l.id].cuadernoIds.push(cu.id)
         for (const h of hijos('hoja', cu.id)) {
           b.hojas[h.id] = { id: h.id, cuadernoId: cu.id, titulo: h.title, caraIds: [], autoCreada: h.data.autoCreada ? true : undefined, creado: Number(h.data.creado) || Date.now() }

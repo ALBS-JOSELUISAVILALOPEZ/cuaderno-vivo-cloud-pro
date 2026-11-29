@@ -1,13 +1,13 @@
 import { getStore, useStore } from '../store/useStore'
-import { PLANTILLA_8_TOMOS } from './plantillaBiblioteca'
+import { PLANTILLA_BIBLIOTECA } from './plantillaBiblioteca'
 
 /**
- * Estructura inicial (solo cuando el navegador no tiene ningún dato): los 8 tomos de la plantilla,
+ * Estructura inicial (solo cuando el navegador no tiene ningún dato): los tomos de la plantilla,
  * con hojas vacías. No lleva contenido de estudio; la guía está en Ayuda › Guía rápida.
  */
 export function sembrarBiblioteca() {
   const st = getStore()
-  st.aplicarPlantilla(PLANTILLA_8_TOMOS)
+  st.aplicarPlantilla(PLANTILLA_BIBLIOTECA)
   useStore.setState({ historial: [], rehacerPila: [] })
   const b = getStore().biblioteca
   const primero = b.tomos[b.tomoIds[0]]?.libroIds[0]
