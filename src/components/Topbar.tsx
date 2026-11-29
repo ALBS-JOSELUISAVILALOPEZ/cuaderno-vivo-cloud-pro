@@ -137,7 +137,11 @@ function EstadoNube() {
   if (n.estado === 'apagada') return null
   const hora = n.hora ? horaCorta(n.hora) : ''
   const [icono, texto, titulo] =
-    n.estado === 'al-dia'
+    n.estado === 'sin-sesion'
+      ? [<CloudOff size={14} />, 'Nube: entrar', 'No has entrado a tu cuenta en este navegador: lo que escribas solo queda aquí. Entra una vez y después se guarda solo.']
+      : n.estado === 'manual'
+        ? [<Cloud size={14} />, hora ? `Nube manual ${hora}` : 'Nube manual', 'La sincronización automática está apagada: pulsa Sincronizar al terminar.']
+        : n.estado === 'al-dia'
       ? [<CloudCheck size={14} />, `Nube ${hora}`, 'Todo está guardado en la nube.']
       : n.estado === 'pendiente' || n.estado === 'subiendo'
         ? [<CloudUpload size={14} />, n.estado === 'subiendo' ? 'Subiendo…' : 'Nube: por subir', 'Los cambios se suben solos en unos segundos.']

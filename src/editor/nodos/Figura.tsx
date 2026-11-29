@@ -3,6 +3,9 @@ import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from 
 import { useEffect, useRef, useState } from 'react'
 import { AlignCenter, AlignLeft, AlignRight, Crop, Lock, MapPin, MessageSquareText, Trash2, Unlock, X, Check, RotateCcw } from 'lucide-react'
 import { uid } from '../../lib/ids'
+import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state'
+import { comprimirImagen } from '../../lib/archivos'
+import { getStore } from '../../store/useStore'
 
 export interface Recorte {
   x: number
@@ -88,6 +91,66 @@ export const Figura = Node.create({
   },
   addNodeView() {
     return ReactNodeViewRenderer(VistaFigura)
+  },
+  /** Pegar (Ctrl+V) o arrastrar imágenes directo a la hoja: se reducen igual que desde Insertar › Imagen. */
+  addProseMirrorPlugins() {
+    const editor = this.editor
+    const nombre = this.name
+    const insertar = async (archivos: File[], pos: number | null) => {
+      if (archivos.length > 1) getStore().avisar(`Insertando ${archivos.length} imágenes…`, 'info')
+      const util = Math.max(160, (editor.view.dom as HTMLElement).clientWidth - 4 || 600)
+      let p = pos
+      for (const f of archivos) {
+        try {
+          const r = await comprimirImagen(f)
+          if (editor.isDestroyed) return
+          const alt = f.name && !/^image\.(png|jpe?g|gif|webp)$/i.test(f.name) ? f.name.replace(/\.[^.]+$/, '') : ''
+          const nodo = { type: nombre, attrs: { src: r.src, alt, ancho: Math.min(util, r.ancho), natW: r.ancho, natH: r.alto } }
+          if (p == null) editor.chain().focus().insertContent(nodo).run()
+          else editor.chain().focus().insertContentAt(Math.min(p, editor.state.doc.content.size), nodo).run()
+          // El cursor queda en la línea siguiente a la imagen (no sobre la imagen), para seguir escribiendo
+          // o pegar la próxima sin reemplazarla.
+          const sel = editor.state.selection
+          if (sel instanceof NodeSelection) {
+            const tras = sel.to
+            const siguiente = editor.state.doc.resolve(tras).nodeAfter
+            if (siguiente?.isTextblock) editor.commands.setTextSelection(tras + 1)
+            else editor.chain().insertContentAt(tras, { type: 'paragraph' }).setTextSelection(tras + 1).run()
+          }
+          if (p != null) p = editor.state.selection.from
+        } catch {
+          getStore().avisar(`No se pudo leer la imagen ${f.name || ''}.`, 'error')
+        }
+      }
+    }
+    const imagenes = (dt: DataTransfer | null) => (dt ? Array.from(dt.files).filter((f) => f.type.startsWith('image/')) : [])
+    return [
+      new Plugin({
+        key: new PluginKey('pegarImagenes'),
+        props: {
+          handlePaste: (view, event) => {
+            if (!view.editable) return false
+            const archivos = imagenes(event.clipboardData)
+            if (!archivos.length) return false
+            const texto = event.clipboardData?.getData('text/plain') ?? ''
+            const html = event.clipboardData?.getData('text/html') ?? ''
+            // Al copiar de Word o Excel llega el texto y además una foto de él: ahí manda el texto.
+            if (texto.trim() && !/<img/i.test(html)) return false
+            event.preventDefault()
+            void insertar(archivos, null)
+            return true
+          },
+          handleDrop: (view, event, _slice, movido) => {
+            if (movido || !view.editable) return false
+            const archivos = imagenes(event.dataTransfer)
+            if (!archivos.length) return false
+            event.preventDefault()
+            void insertar(archivos, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? null)
+            return true
+          },
+        },
+      }),
+    ]
   },
 })
 

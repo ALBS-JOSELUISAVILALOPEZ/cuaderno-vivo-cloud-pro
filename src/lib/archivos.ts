@@ -28,27 +28,40 @@ export function cargarImagen(src: string): Promise<HTMLImageElement> {
   })
 }
 
-/** Reduce imágenes grandes (lado mayor 1800 px) para que el cuaderno no pese demasiado. */
-export async function comprimirImagen(f: File, maxLado = 1800, calidad = 0.86): Promise<{ src: string; ancho: number; alto: number }> {
-  const original = await leerComoDataURL(f)
-  if (f.type === 'image/svg+xml' || f.type === 'image/gif') {
-    const img = await cargarImagen(original)
-    return { src: original, ancho: img.naturalWidth || 400, alto: img.naturalHeight || 300 }
+/** ¿La imagen tiene partes transparentes? (se mira una muestra de píxeles) */
+function tieneTransparencia(ctx: CanvasRenderingContext2D, w: number, h: number): boolean {
+  try {
+    const d = ctx.getImageData(0, 0, w, h).data
+    const paso = Math.max(4, Math.floor(d.length / 4 / 40000) * 4)
+    for (let i = 3; i < d.length; i += paso) if (d[i] < 250) return true
+  } catch {
+    /* lienzo protegido: se asume opaca */
   }
+  return false
+}
+
+/**
+ * Reduce las imágenes para que el cuaderno no pese demasiado: lado mayor 1800 px y formato WebP
+ * (3 a 5 veces más liviano que PNG en capturas y diapositivas, conserva transparencias).
+ * Si el navegador no sabe crear WebP, usa JPEG (o PNG si hay transparencia). Nunca devuelve algo más pesado.
+ */
+export async function comprimirImagen(f: Blob, maxLado = 1800, calidad = 0.82): Promise<{ src: string; ancho: number; alto: number }> {
+  const original = await leerComoDataURL(f)
   const img = await cargarImagen(original)
-  const w = img.naturalWidth
-  const h = img.naturalHeight
+  const w = img.naturalWidth || 400
+  const h = img.naturalHeight || 300
+  if (f.type === 'image/svg+xml' || f.type === 'image/gif') return { src: original, ancho: w, alto: h }
   const escala = Math.min(1, maxLado / Math.max(w, h))
-  if (escala === 1 && f.size < 600_000) return { src: original, ancho: w, alto: h }
+  if (escala === 1 && f.size < 120_000) return { src: original, ancho: w, alto: h }
   const c = document.createElement('canvas')
   c.width = Math.round(w * escala)
   c.height = Math.round(h * escala)
   const ctx = c.getContext('2d')
   if (!ctx) return { src: original, ancho: w, alto: h }
   ctx.drawImage(img, 0, 0, c.width, c.height)
-  const tipo = f.type === 'image/png' ? 'image/png' : 'image/jpeg'
-  const src = c.toDataURL(tipo, calidad)
-  return { src: src.length < original.length ? src : original, ancho: c.width, alto: c.height }
+  let src = c.toDataURL('image/webp', calidad)
+  if (!src.startsWith('data:image/webp')) src = f.type !== 'image/jpeg' && tieneTransparencia(ctx, c.width, c.height) ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', calidad)
+  return src.length < original.length ? { src, ancho: c.width, alto: c.height } : { src: original, ancho: w, alto: h }
 }
 
 /*
