@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  BookOpen, Calculator, ChevronDown, Cloud, Download, Eraser, FileStack, FilePlus2, FolderPlus, GraduationCap, Highlighter, History, Keyboard, Mic, MicOff, Moon,
+  BookOpen, Calculator, ChevronDown, Cloud, CloudAlert, CloudCheck, CloudOff, CloudUpload, Download, Eraser, FileStack, FilePlus2, FolderPlus, GraduationCap, Highlighter, History, Keyboard, Mic, MicOff, Moon,
   PanelLeft, Pencil, Presentation, Printer, Redo2, Save, Search, Settings, Sparkles, Sun, Undo2, Upload, Volume2, VolumeX, ZoomIn, ZoomOut, Eye, Globe, Columns2, Shapes,
   ListTree, SquareCode, SeparatorHorizontal, ListChecks, Minus, Table2, ImagePlus, Video, Paperclip, ClipboardList, MessageCircleQuestion, StickyNote, MessageSquarePlus, Link2, Settings2, Type,
 } from 'lucide-react'
@@ -10,7 +10,7 @@ import { Menu, type ItemMenu } from './Menu'
 import { editorDestino } from './dialogs/util'
 import { CALCULADORAS } from '../lib/calc/laboral'
 import { guardarAhora } from '../store/persistencia'
-import { formatoHora } from '../lib/ids'
+import { useNube } from '../lib/autosync'
 import { dictar, hayDictado, hayLectura, leerEnVoz, pararVoz } from '../lib/voz'
 import { textoPlano } from '../lib/indice'
 
@@ -120,12 +120,37 @@ function SelectorCuaderno() {
   )
 }
 
+const horaCorta = (t: number) => new Date(t).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })
+
 function EstadoGuardado() {
   const g = useStore((s) => s.ui.guardado)
-  const texto = g.estado === 'guardando' ? 'Guardando…' : g.estado === 'pendiente' ? 'Cambios sin guardar…' : g.estado === 'error' ? 'Error al guardar' : `Guardado ${formatoHora(g.hora)}`
+  const texto = g.estado === 'guardando' ? 'Guardando…' : g.estado === 'pendiente' ? 'Cambios sin guardar…' : g.estado === 'error' ? 'Error al guardar' : `Guardado ${horaCorta(g.hora)}`
   return (
-    <button className={`cv-estado-guardado ${g.estado}`} title={g.mensaje ?? 'Se guarda solo. Clic para guardar ahora (Ctrl+S).'} onClick={() => void guardarAhora().then(() => getStore().avisar('Guardado'))}>
+    <button className={`cv-estado-guardado ${g.estado}`} title={`${texto}. ${g.mensaje ?? 'Se guarda solo en este navegador. Clic para guardar ahora (Ctrl+S).'}`} onClick={() => void guardarAhora().then(() => getStore().avisar('Guardado'))}>
       <Save size={14} /> <span>{texto}</span>
+    </button>
+  )
+}
+
+function EstadoNube() {
+  const n = useNube()
+  if (n.estado === 'apagada') return null
+  const hora = n.hora ? horaCorta(n.hora) : ''
+  const [icono, texto, titulo] =
+    n.estado === 'al-dia'
+      ? [<CloudCheck size={14} />, `Nube ${hora}`, 'Todo está guardado en la nube.']
+      : n.estado === 'pendiente' || n.estado === 'subiendo'
+        ? [<CloudUpload size={14} />, n.estado === 'subiendo' ? 'Subiendo…' : 'Nube: por subir', 'Los cambios se suben solos en unos segundos.']
+        : n.estado === 'bajando'
+          ? [<Cloud size={14} />, 'Trayendo…', 'Trayendo cambios hechos en otro equipo.']
+          : n.estado === 'conflicto'
+            ? [<CloudAlert size={14} />, 'Nube: elige', 'Hay cambios aquí y en la nube. Clic para elegir cuál conservar.']
+            : n.estado === 'sin-conexion'
+              ? [<CloudOff size={14} />, 'Sin internet', 'Lo que escribas se guarda aquí y se sube solo al volver la conexión.']
+              : [<CloudAlert size={14} />, 'Nube: error', n.mensaje ? `No se pudo sincronizar: ${n.mensaje}. Se reintenta solo.` : 'No se pudo sincronizar. Se reintenta solo.']
+  return (
+    <button className={`cv-estado-guardado nube ${n.estado}`} title={`${texto}. ${titulo} Clic para ver la nube.`} onClick={() => getStore().abrirDialogo('ajustes', { pestana: 'nube' })}>
+      {icono} <span>{texto}</span>
     </button>
   )
 }
@@ -330,6 +355,7 @@ export function Topbar() {
           {ui.tema === 'oscuro' ? <Sun size={17} /> : <Moon size={17} />}
         </button>
         <EstadoGuardado />
+        <EstadoNube />
       </header>
       {ui.tinta && <BarraTinta />}
     </>

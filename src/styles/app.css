@@ -519,6 +519,17 @@ input[type='color'] {
 .cv-estado-guardado.error {
   color: var(--peligro);
 }
+.cv-estado-guardado.nube {
+  cursor: pointer;
+}
+.cv-estado-guardado.nube.bajando,
+.cv-estado-guardado.nube.sin-conexion {
+  color: var(--aviso);
+}
+.cv-estado-guardado.nube.conflicto {
+  color: var(--peligro);
+  border-color: var(--peligro);
+}
 
 /* Barra de dibujo */
 .cv-barra-tinta {
@@ -2873,6 +2884,22 @@ button.cv-color.on {
 }
 
 /* ───────── Pantallas pequeñas ───────── */
+/* Con pantallas medianas la barra superior no cabe entera: las pastillas de guardado
+   quedan solo con su icono (el texto sale al pasar el mouse) y el zoom pasa al menú Ver. */
+@media (max-width: 1280px) {
+  .cv-estado-guardado {
+    padding: 4px 8px;
+  }
+  .cv-estado-guardado span {
+    display: none;
+  }
+}
+@media (max-width: 1180px) {
+  .cv-logo-texto,
+  .cv-zoom {
+    display: none;
+  }
+}
 @media (max-width: 980px) {
   .cv-logo-texto,
   .cv-zoom {
