@@ -6,7 +6,7 @@ import { crearExtensiones } from '../../editor/extensiones'
 import { carasDeCuaderno, numeracion, rutaDeCara } from '../../store/useStore'
 import { dimensionesMm, pilaFuente } from '../paper'
 import { svgEsquemaTexto, type Forma } from '../../editor/nodos/Esquema'
-import { descargar, nombreSeguro } from '../archivos'
+import { nombreSeguro } from '../archivos'
 import { rutaTrazo } from '../../components/drawing/CapaTinta'
 import { MM } from '../paper'
 
@@ -255,14 +255,6 @@ export async function zipCompleto(b: Biblioteca, contenidos: Contenidos): Promis
 export function wordDeCuadernos(b: Biblioteca, contenidos: Contenidos, cuadernoIds: string[]): string {
   const html = htmlDeCuadernos(b, contenidos, { cuadernoIds, conIndice: true })
   return html.replace('<html lang="es">', '<html lang="es" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word">')
-}
-
-export function exportarArchivo(tipo: 'json' | 'md' | 'html' | 'doc', b: Biblioteca, contenidos: Contenidos, cuadernoIds: string[], nombre: string) {
-  const base = nombreSeguro(nombre)
-  if (tipo === 'json') descargar(`${base}.json`, JSON.stringify(respaldoJSON(b, contenidos), null, 2), 'application/json')
-  if (tipo === 'md') descargar(`${base}.md`, markdownDeCuadernos(b, contenidos, cuadernoIds), 'text/markdown')
-  if (tipo === 'html') descargar(`${base}.html`, htmlDeCuadernos(b, contenidos, { cuadernoIds, conTinta: true }), 'text/html')
-  if (tipo === 'doc') descargar(`${base}.doc`, wordDeCuadernos(b, contenidos, cuadernoIds), 'application/msword')
 }
 
 /** Ruta legible de una cara (para mensajes). */

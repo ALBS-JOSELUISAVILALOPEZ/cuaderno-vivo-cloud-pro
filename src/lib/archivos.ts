@@ -1,4 +1,5 @@
 /** Utilidades para archivos: leer, comprimir imágenes y descargar. */
+import { getStore } from '../store/useStore'
 
 export function leerComoDataURL(f: Blob): Promise<string> {
   return new Promise((ok, mal) => {
@@ -50,7 +51,67 @@ export async function comprimirImagen(f: File, maxLado = 1800, calidad = 0.86): 
   return { src: src.length < original.length ? src : original, ancho: c.width, alto: c.height }
 }
 
-export function descargar(nombre: string, contenido: Blob | string, tipo = 'application/octet-stream') {
+/*
+ * Dentro de la vista de Claude (la app publicada como artefacto) la página no puede descargar
+ * con un enlace: el archivo se ofrece con la capacidad `downloads`, que pide confirmación.
+ * Fuera de ella (archivo local, Vercel, etc.) se usa el enlace de descarga de siempre.
+ */
+interface CapacidadDescargas {
+  save(r: { filename: string; data: Blob | string }): Promise<{ status: string }>
+}
+type ClaudeVentana = { use?: (nombre: string) => Promise<unknown> }
+
+let capacidad: CapacidadDescargas | null | undefined
+let pidiendo: Promise<CapacidadDescargas | null> | null = null
+
+const claudeVentana = (): ClaudeVentana | undefined => (window as unknown as { claude?: ClaudeVentana }).claude
+
+/** ¿La app corre dentro del visor de Claude? (allí no hay impresión ni descargas directas) */
+export function dentroDeClaude(): boolean {
+  try {
+    return window.self !== window.top && typeof claudeVentana()?.use === 'function'
+  } catch {
+    return false
+  }
+}
+
+/** Pide la capacidad de descargas una sola vez; resuelve null si no existe (lo normal fuera de Claude). */
+export function prepararDescargas(): Promise<CapacidadDescargas | null> {
+  if (pidiendo) return pidiendo
+  const c = claudeVentana()
+  pidiendo =
+    typeof c?.use === 'function'
+      ? (c.use('downloads') as Promise<CapacidadDescargas | null>).then(
+          (d) => (capacidad = d ?? null),
+          () => (capacidad = null),
+        )
+      : Promise.resolve((capacidad = null))
+  return pidiendo
+}
+
+function mensajeError(codigo: string, nombre: string): string {
+  const ext = nombre.split('.').pop()?.toLowerCase() ?? ''
+  if (codigo === 'declined') return 'Descarga cancelada.'
+  if (codigo === 'rate_limited') return 'Ya hay una descarga esperando tu respuesta. Inténtalo en unos segundos.'
+  if (codigo === 'rejected_extension' || codigo === 'extension_not_enabled')
+    return `La vista de Claude no deja guardar archivos .${ext}. Elige HTML (Word también lo abre) o usa el archivo cuaderno-vivo.html en tu navegador.`
+  if (codigo === 'host_unavailable') return 'Esta app de Claude no puede guardar archivos. Abre la página en un navegador o en la computadora.'
+  return 'No se pudo guardar el archivo aquí. Abre cuaderno-vivo.html en tu navegador para exportar.'
+}
+
+/** Guarda un archivo en el equipo. Devuelve true si se entregó (o se lanzó la descarga normal). */
+export async function descargar(nombre: string, contenido: Blob | string, tipo = 'application/octet-stream'): Promise<boolean> {
+  const cap = capacidad !== undefined ? capacidad : await prepararDescargas()
+  if (cap) {
+    try {
+      await cap.save({ filename: nombre, data: contenido })
+      return true
+    } catch (e) {
+      const codigo = String((e as { code?: string })?.code ?? 'unavailable')
+      getStore().avisar(mensajeError(codigo, nombre), codigo === 'declined' ? 'info' : 'error')
+      return false
+    }
+  }
   const blob = typeof contenido === 'string' ? new Blob([contenido], { type: tipo }) : contenido
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -60,6 +121,12 @@ export function descargar(nombre: string, contenido: Blob | string, tipo = 'appl
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 4000)
+  return true
+}
+
+/** Convierte un data: URL en Blob (para guardar adjuntos). */
+export async function blobDeDataURL(datos: string): Promise<Blob> {
+  return (await fetch(datos)).blob()
 }
 
 export function elegirArchivo(accept: string, multiple = false): Promise<File[]> {

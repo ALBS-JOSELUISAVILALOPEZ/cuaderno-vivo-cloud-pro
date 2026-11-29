@@ -1,5 +1,9 @@
-/** Imprime (o guarda como PDF) un documento HTML usando un marco oculto, sin abrir ventanas. */
+import { dentroDeClaude } from '../archivos'
+
+/** Imprime (o guarda como PDF) un documento HTML usando un marco oculto, sin abrir ventanas.
+ *  Devuelve false si aquí no se puede imprimir (p. ej. dentro de la vista de Claude). */
 export async function imprimirHTML(html: string): Promise<boolean> {
+  if (dentroDeClaude()) return false
   const marco = document.createElement('iframe')
   marco.setAttribute('aria-hidden', 'true')
   marco.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none'

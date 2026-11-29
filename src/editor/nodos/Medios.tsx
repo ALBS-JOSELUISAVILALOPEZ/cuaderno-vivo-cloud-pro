@@ -4,7 +4,7 @@ import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
 import { common, createLowlight } from 'lowlight'
 import { useState } from 'react'
 import { Check, Copy, Download, FileText, Trash2, ExternalLink } from 'lucide-react'
-import { copiarAlPortapapeles, tamanoLegible } from '../../lib/archivos'
+import { blobDeDataURL, copiarAlPortapapeles, descargar, tamanoLegible } from '../../lib/archivos'
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -180,9 +180,9 @@ function VistaAdjunto({ node, selected, deleteNode, editor }: ReactNodeViewProps
             {a.mime || 'archivo'} · {tamanoLegible(a.tamano)}
           </small>
         </div>
-        <a className="btn-icono" href={a.datos} download={a.nombre} title="Descargar">
+        <button className="btn-icono" title="Descargar" aria-label={`Descargar ${a.nombre}`} onClick={async () => void descargar(a.nombre, await blobDeDataURL(a.datos), a.mime)}>
           <Download size={15} />
-        </a>
+        </button>
         {/^data:(application\/pdf|image\/|text\/)/.test(a.datos) && (
           <button className="btn-icono" title="Abrir" onClick={abrir}>
             <ExternalLink size={15} />

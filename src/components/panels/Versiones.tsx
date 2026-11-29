@@ -42,7 +42,7 @@ export function PanelVersiones() {
   const bajar = async (id: string) => {
     const snap = await leerSnapshot(id)
     if (!snap) return
-    descargar(`cuaderno-vivo_${nombreSeguro(snap.nombre)}.json`, JSON.stringify(respaldoJSON(snap.biblioteca, snap.contenidos), null, 2), 'application/json')
+    await descargar(`cuaderno-vivo_${nombreSeguro(snap.nombre)}.json`, JSON.stringify(respaldoJSON(snap.biblioteca, snap.contenidos), null, 2), 'application/json')
   }
 
   return (

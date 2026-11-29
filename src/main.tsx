@@ -8,8 +8,10 @@ import { guardarAhora, iniciarAutoguardado, registrarVolcado } from './store/per
 import { volcarPendientes, editorActivo, todosLosEditores } from './editor/registro'
 import { iniciarNube } from './lib/supabase'
 import { sembrarBiblioteca } from './lib/semilla'
+import { prepararDescargas } from './lib/archivos'
 
 async function arrancar() {
+  void prepararDescargas() // dentro de la vista de Claude, las descargas pasan por su permiso
   const motor = await iniciarAlmacen()
   const [datos, ui] = await Promise.all([cargarTodo().catch(() => null), leerClave<Partial<UIState>>('ui').catch(() => undefined)])
   const st = getStore()

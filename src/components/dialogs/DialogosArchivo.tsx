@@ -39,27 +39,29 @@ export function DialogoExportar({ formato: fInicial }: { formato?: Formato }) {
     const { biblioteca, contenidos } = alcance === 'global' ? { biblioteca: s.biblioteca, contenidos: s.contenidos } : recortarBiblioteca(s.biblioteca, s.contenidos, ids)
     setTrabajando(true)
     try {
+      let listo = true
       switch (formato) {
         case 'json':
-          descargar(`${nombreBase}.json`, JSON.stringify(respaldoJSON(biblioteca, contenidos), null, 2), 'application/json')
+          listo = await descargar(`${nombreBase}.json`, JSON.stringify(respaldoJSON(biblioteca, contenidos), null, 2), 'application/json')
           break
         case 'zip':
-          descargar(`${nombreBase}.zip`, await zipCompleto(biblioteca, contenidos), 'application/zip')
+          listo = await descargar(`${nombreBase}.zip`, await zipCompleto(biblioteca, contenidos), 'application/zip')
           break
         case 'md':
-          descargar(`${nombreBase}.md`, markdownDeCuadernos(biblioteca, contenidos, ids), 'text/markdown')
+          listo = await descargar(`${nombreBase}.md`, markdownDeCuadernos(biblioteca, contenidos, ids), 'text/markdown')
           break
         case 'html':
-          descargar(`${nombreBase}.html`, htmlDeCuadernos(biblioteca, contenidos, { cuadernoIds: ids, conTinta: true }), 'text/html')
+          listo = await descargar(`${nombreBase}.html`, htmlDeCuadernos(biblioteca, contenidos, { cuadernoIds: ids, conTinta: true }), 'text/html')
           break
         case 'doc':
-          descargar(`${nombreBase}.doc`, wordDeCuadernos(biblioteca, contenidos, ids), 'application/msword')
+          listo = await descargar(`${nombreBase}.doc`, wordDeCuadernos(biblioteca, contenidos, ids), 'application/msword')
           break
         case 'pdf': {
           const ok = await imprimirHTML(htmlParaImprimir(biblioteca, contenidos, ids))
           if (!ok) {
-            descargar(`${nombreBase}_imprimir.html`, htmlParaImprimir(biblioteca, contenidos, ids), 'text/html')
-            s.avisar('Este navegador no dejó imprimir aquí: se descargó un HTML listo para imprimir.', 'info')
+            listo = await descargar(`${nombreBase}_imprimir.html`, htmlParaImprimir(biblioteca, contenidos, ids), 'text/html')
+            if (listo) s.avisar('Aquí no se puede imprimir: se guardó un HTML listo. Ábrelo y usa Imprimir › Guardar como PDF.', 'info')
+            return
           }
           break
         }
@@ -70,7 +72,7 @@ export function DialogoExportar({ formato: fInicial }: { formato?: Formato }) {
           return
         }
       }
-      s.avisar('Exportación lista')
+      if (listo) s.avisar('Exportación lista')
     } catch (e) {
       s.avisar(`No se pudo exportar: ${e instanceof Error ? e.message : e}`, 'error')
     } finally {
