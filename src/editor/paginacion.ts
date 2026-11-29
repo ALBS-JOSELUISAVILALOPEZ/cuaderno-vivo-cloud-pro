@@ -327,6 +327,19 @@ function siguienteEnlazada(caraId: string): string | null {
   return null
 }
 
+/**
+ * true si un bloque partido sigue en la cara siguiente (esta cara tiene su primera mitad).
+ * La segunda mitad, que llegó por el flujo, ya no sigue: debajo de ella se puede escribir.
+ */
+export function sigueEnLaSiguiente(caraId: string, splitId: string): boolean {
+  const dest = siguienteEnlazada(caraId)
+  if (!dest) return false
+  const ed = editorDe(dest)
+  if (ed && !ed.isDestroyed) return ed.state.doc.firstChild?.attrs.splitId === splitId
+  const j = getStore().contenidos[dest]
+  return j?.content?.[0]?.attrs?.splitId === splitId
+}
+
 const parrafoVacio = (n: PMNode | null | undefined) => !!n && n.type.name === 'paragraph' && n.content.size === 0
 const docVacio = (d: PMNode) => d.childCount === 1 && parrafoVacio(d.firstChild)
 

@@ -1,7 +1,7 @@
 import type { TipoCuaderno } from '../types'
 
 /**
- * Plantilla de la Biblioteca acordada con José (29-11-2026): 9 tomos.
+ * Plantilla de la Biblioteca acordada con José (29-11-2026): 10 tomos (la ruta SAP se agregó el mismo día).
  * Solo estructura: cada cuaderno nace con una hoja vacía (Cara A y Cara B, sin papel fijo).
  * No lleva contenido de estudio. Los títulos van sin números: el número del tomo lo pone la app según el orden.
  */
@@ -116,6 +116,27 @@ export const PLANTILLA_BIBLIOTECA: PlantillaTomo[] = [
           { titulo: 'Paso 5 · Compensation 2026', descripcion: '22h49m.' },
           { titulo: 'Paso 6 · Payroll México 2026', descripcion: '17h13m.' },
           { titulo: 'Paso 7 · Core HR 2026 completo', descripcion: '53h49m.' },
+        ],
+      },
+    ],
+  },
+  {
+    titulo: 'Ruta de aprendizaje SAP',
+    descripcion: 'Aprender SAP enfocado en gestión de personas (SuccessFactors HCM), de básico a consultor, por niveles.',
+    tipo: 'sesion',
+    libros: [
+      {
+        titulo: 'Ruta SAP SuccessFactors HCM',
+        descripcion:
+          'Acceso como profesional independiente: suscripción individual a SAP Learning Hub (USD 1,452.00 al año), con acceso 24/7 a sistemas de práctica (como THR81), sesiones en directo con instructores y 4 intentos de examen de certificación al año.',
+        cuadernos: [
+          { titulo: 'Nivel inicial · HRSF1', descripcion: 'Fundamentos: arquitectura general de la plataforma SuccessFactors.' },
+          { titulo: 'Nivel inicial · THR80', descripcion: 'Fundamentos: arquitectura general de la plataforma SuccessFactors.' },
+          { titulo: 'Nivel núcleo · THR81 Employee Central', descripcion: 'Core de consultoría: el módulo obligatorio sobre el que se estructuran los datos de los empleados, puestos y organizaciones.' },
+          { titulo: 'Nivel especializado · THR79 Gestión de puestos y estructura' },
+          { titulo: 'Nivel especializado · THR94 Gestión del tiempo' },
+          { titulo: 'Nivel especializado · THR93 Beneficios globales' },
+          { titulo: 'Nivel especializado · THR97 / HR816 Incorporación de personal (onboarding)' },
         ],
       },
     ],

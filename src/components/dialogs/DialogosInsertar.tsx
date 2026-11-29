@@ -3,7 +3,7 @@ import { ClipboardList, ImagePlus, Link2, MessageCircleQuestion, MessageSquarePl
 import { Modal, Campo } from './Modal'
 import { anchoUtilPx, caraDestino, editorDestino, textoSeleccionado } from './util'
 import { getStore, useStore, carasDeCuaderno, numeracion } from '../../store/useStore'
-import { parsearProtocolo, PARTES_PROTOCOLO, type ContenidoProtocolo } from '../../lib/protocolo'
+import { defVersion, parsearProtocolo, rotuloParte, VERSIONES_PROTOCOLO, type ContenidoProtocolo, type VersionProtocolo } from '../../lib/protocolo'
 import { cargarImagen, comprimirImagen, leerComoDataURL, tamanoLegible } from '../../lib/archivos'
 import { analizarVideo } from '../../editor/nodos/Medios'
 import { ahora, uid } from '../../lib/ids'
@@ -249,39 +249,89 @@ export function DialogoAdjunto() {
 
 /* -------------------------------------------------------------- Protocolo */
 
+/** Las tres versiones del protocolo, como opciones. */
+function ElegirVersion({ valor, onCambio, nombre }: { valor: VersionProtocolo; onCambio: (v: VersionProtocolo) => void; nombre: string }) {
+  return (
+    <fieldset className="cv-opciones">
+      <legend>Versión del protocolo</legend>
+      {VERSIONES_PROTOCOLO.map((v) => (
+        <label key={v.id} className="cv-check">
+          <input type="radio" name={nombre} checked={valor === v.id} onChange={() => onCambio(v.id)} />
+          <span>
+            <strong>{v.nombre}</strong> — {v.detalle}
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  )
+}
+
 export function DialogoProtocolo() {
+  const guardada = useStore((s) => s.biblioteca.meta.versionProtocolo)
+  const [version, setVersion] = useState<VersionProtocolo>(defVersion(guardada).id)
+  const def = defVersion(version)
   const [titulo, setTitulo] = useState('')
+  // null = sin tocar: se incluye el punto 6 solo si el texto pegado lo trae
+  const [con6, setCon6] = useState<boolean | null>(null)
+  const [nPreg, setNPreg] = useState(3)
   const [pegar, setPegar] = useState(false)
   const [texto, setTexto] = useState('')
-  const analizado = useMemo<ContenidoProtocolo | null>(() => (pegar && texto.trim() ? parsearProtocolo(texto) : null), [pegar, texto])
-  const detectadas = analizado ? PARTES_PROTOCOLO.filter((p) => (analizado.partes[p.num]?.length ?? 0) > 0 || (p.num === '5' && Object.keys(analizado.matriz ?? {}).length > 0)) : []
+  const analizado = useMemo<ContenidoProtocolo | null>(() => (pegar && texto.trim() ? parsearProtocolo(texto, version) : null), [pegar, texto, version])
+  const trae6 = (analizado?.partes['6']?.length ?? 0) > 0
+  const incluir6 = con6 ?? trae6
+  const lista = incluir6 ? [...def.partes, def.pregunta] : def.partes
+  const detectadas = analizado
+    ? lista.filter((p) => (analizado.partes[p.num]?.length ?? 0) > 0 || (p.num === '5' && Object.keys(analizado.matriz ?? {}).length > 0))
+    : []
   const insertar = () => {
     const ed = editorDestino()
     if (!ed) return sinEditor()
-    const c: ContenidoProtocolo = analizado ? { ...analizado, titulo: titulo.trim() || analizado.titulo } : { titulo: titulo.trim(), partes: {}, matriz: {} }
+    const base: ContenidoProtocolo = analizado ? { ...analizado, titulo: titulo.trim() || analizado.titulo } : { titulo: titulo.trim(), partes: {}, matriz: {} }
+    const partes = { ...base.partes }
+    if (!incluir6) delete partes['6']
+    const c: ContenidoProtocolo = { ...base, partes, version, preguntas: incluir6 ? Math.max(1, Math.min(20, nPreg || 1)) : 0 }
     ed.chain().focus().insertarProtocolo(c, anchoUtilPx(caraDestino())).run()
+    if (guardada !== version) getStore().setMeta({ versionProtocolo: version })
     getStore().cerrarDialogo()
   }
   return (
-    <Modal titulo="Protocolo de 6 partes" icono={<ClipboardList size={18} />} ancho={600} pie={<Pie onAceptar={insertar} />}>
+    <Modal titulo="Protocolo de 6 partes" icono={<ClipboardList size={18} />} ancho={640} pie={<Pie onAceptar={insertar} />}>
+      <ElegirVersion valor={version} onCambio={setVersion} nombre="p-version" />
       <Campo etiqueta="Nombre del tema" id="p-titulo" ayuda="Es lo único obligatorio. Las partes quedan vacías para que tú las escribas.">
         <input id="p-titulo" value={titulo} placeholder="Ej. Compensación por Tiempo de Servicios" onChange={(e) => setTitulo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !pegar && insertar()} />
       </Campo>
       <ol className="cv-lista-partes">
-        {PARTES_PROTOCOLO.map((p) => (
+        {lista.map((p) => (
           <li key={p.num} className={detectadas.some((d) => d.num === p.num) ? 'detectada' : ''}>
-            <span aria-hidden>{p.icono}</span> {p.num} {p.titulo}
+            {p.grupo && <span className="cv-lista-grupo">{p.grupo}</span>}
+            {rotuloParte(p)}
           </li>
         ))}
       </ol>
       <label className="cv-check">
+        <input type="checkbox" checked={incluir6} onChange={(e) => setCon6(e.target.checked)} />
+        <span>Agregar el punto 6: preguntas de cierre y mis respuestas</span>
+      </label>
+      {incluir6 && !trae6 && (
+        <div className="cv-fila-campos">
+          <Campo etiqueta="¿Cuántas preguntas?" id="p-npreg" ayuda="Gemini suele hacer tres, pero pueden ser más. Después puedes agregar o quitar desde la barra del protocolo.">
+            <input id="p-npreg" type="number" min={1} max={20} value={nPreg} onChange={(e) => setNPreg(Number(e.target.value))} />
+          </Campo>
+        </div>
+      )}
+      <label className="cv-check">
         <input type="checkbox" checked={pegar} onChange={(e) => setPegar(e.target.checked)} />
-        <span>Pegar un contenido ya listo y repartirlo en las 6 partes</span>
+        <span>Pegar un contenido ya listo y repartirlo en las partes</span>
       </label>
       {pegar && (
         <>
           <textarea className="cv-area-texto" rows={9} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={'1.1 Explicación sencilla…\n1.2 La cereza del pastel…\n2 Explicación técnica…\n…\n5 Matriz de Implementación\nExcel: …\nSQL: …'} aria-label="Contenido a repartir" />
-          {analizado && <p className="cv-ayuda">Partes reconocidas: {detectadas.length ? detectadas.map((d) => d.num).join(', ') : 'ninguna todavía (usa los números 1.1, 1.2, 2… o los nombres de cada parte)'}.</p>}
+          {analizado && (
+            <p className="cv-ayuda">
+              Partes reconocidas: {detectadas.length ? detectadas.map((d) => d.num).join(', ') : 'ninguna todavía (usa los números 1.1, 1.2, 2… o los nombres de cada parte)'}.
+              {trae6 && !incluir6 ? ' El texto trae el punto 6; marca la casilla si quieres incluirlo.' : ''}
+            </p>
+          )}
         </>
       )}
     </Modal>
@@ -291,16 +341,18 @@ export function DialogoProtocolo() {
 /* ------------------------------------------------------------- Repregunta */
 
 export function DialogoRepregunta() {
+  const guardada = useStore((s) => s.biblioteca.meta.versionProtocolo)
   const [titulo, setTitulo] = useState('')
   const [tipo, setTipo] = useState<'libre' | 'protocolo'>('libre')
+  const [version, setVersion] = useState<VersionProtocolo>(defVersion(guardada).id)
   const insertar = () => {
     const ed = editorDestino()
     if (!ed) return sinEditor()
-    ed.chain().focus().insertarRepregunta(titulo.trim(), tipo, anchoUtilPx(caraDestino())).run()
+    ed.chain().focus().insertarRepregunta(titulo.trim(), tipo, anchoUtilPx(caraDestino()), version).run()
     getStore().cerrarDialogo()
   }
   return (
-    <Modal titulo="Repregunta" icono={<MessageCircleQuestion size={18} />} ancho={480} pie={<Pie onAceptar={insertar} />}>
+    <Modal titulo="Repregunta" icono={<MessageCircleQuestion size={18} />} ancho={560} pie={<Pie onAceptar={insertar} />}>
       <Campo etiqueta="Título (opcional)" id="r-titulo" ayuda="Puedes dejarlo vacío y escribirlo luego en la hoja.">
         <input id="r-titulo" value={titulo} placeholder="Ej. ¿Y si el trabajador renuncia antes de mayo?" onChange={(e) => setTitulo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && insertar()} />
       </Campo>
@@ -309,16 +361,17 @@ export function DialogoRepregunta() {
         <label className="cv-check">
           <input type="radio" name="rtipo" checked={tipo === 'libre'} onChange={() => setTipo('libre')} />
           <span>
-            <strong>Libre</strong> — un recuadro para responder a tu manera
+            <strong>Libre</strong> — un recuadro para responder a tu manera, sin estructura
           </span>
         </label>
         <label className="cv-check">
           <input type="radio" name="rtipo" checked={tipo === 'protocolo'} onChange={() => setTipo('protocolo')} />
           <span>
-            <strong>Con las 6 partes</strong> — la respuesta sigue el protocolo
+            <strong>Con la estructura del protocolo</strong> — la respuesta sigue la versión que elijas
           </span>
         </label>
       </fieldset>
+      {tipo === 'protocolo' && <ElegirVersion valor={version} onCambio={setVersion} nombre="r-version" />}
     </Modal>
   )
 }

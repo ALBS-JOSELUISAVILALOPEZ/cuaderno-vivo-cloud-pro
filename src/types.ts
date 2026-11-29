@@ -134,7 +134,7 @@ export interface Cara {
 
 export interface Biblioteca {
   version: number
-  meta: { creado: number; actualizado: number; autor: string; /** false = la Biblioteca no antepone «Tomo N ·» */ numerarTomos?: boolean }
+  meta: { creado: number; actualizado: number; autor: string; /** false = la Biblioteca no antepone «Tomo N ·» */ numerarTomos?: boolean; /** Última versión del protocolo elegida al insertar. */ versionProtocolo?: string }
   tomoIds: string[]
   tomos: Record<string, Tomo>
   libros: Record<string, Libro>

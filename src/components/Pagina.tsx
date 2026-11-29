@@ -7,7 +7,7 @@ import { ArrowLeftRight, ChevronsUpDown, Copy, Lock, MoreHorizontal, Plus, Trash
 import { useStore, getStore, numeracion, DOC_VACIO } from '../store/useStore'
 import { crearExtensiones } from '../editor/extensiones'
 import { registrarEditor, quitarEditor, setEditorActivo, tomarFoco, marcarPendiente, limpiarPendiente } from '../editor/registro'
-import { programarRevision } from '../editor/paginacion'
+import { programarRevision, sigueEnLaSiguiente } from '../editor/paginacion'
 import { dimensionesMm, MM, pilaFuente } from '../lib/paper'
 import type { Cara, Trama } from '../types'
 import { CapaTinta } from './drawing/CapaTinta'
@@ -315,7 +315,7 @@ function escribirDondeClic(view: EditorView, event: MouseEvent, caraId: string):
   if (lineas < 1) return false
   const ultimoNodo = doc.lastChild
   // si el último bloque está partido (sigue en la cara siguiente), escribir debajo lo cortaría en dos
-  if (ultimoNodo?.attrs.splitId && !(ultimoNodo.type.name === 'paragraph')) return false
+  if (ultimoNodo?.attrs.splitId && ultimoNodo.type.name !== 'paragraph' && sigueEnLaSiguiente(caraId, ultimoNodo.attrs.splitId as string)) return false
   event.preventDefault()
   const x = (event.clientX - r.left) / esc / MM
   const xMm = x > 8 ? Math.round(x / 5) * 5 : null

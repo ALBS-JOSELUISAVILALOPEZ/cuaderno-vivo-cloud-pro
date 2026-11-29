@@ -8,7 +8,7 @@ import Subscript from '@tiptap/extension-subscript'
 import Superscript from '@tiptap/extension-superscript'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { Placeholder } from '@tiptap/extensions'
-import { AtributosBloque } from './extensions/atributos'
+import { AtributosBloque, TeclasMargen } from './extensions/atributos'
 import { ListaNumerada, ListaVinetas } from './extensions/listas'
 import { CabeceraCV, CeldaCV, FilaCV, TablaCV, TablaExtras } from './extensions/tablas'
 import { Protocolo, ProtocoloParte, ProtocoloTitulo, Repregunta, RepreguntaTitulo } from './extensions/protocolo'
@@ -70,6 +70,7 @@ export function crearExtensiones(opciones: { placeholder?: string } = {}): AnyEx
     Esquema,
     IndiceCuaderno,
     AtributosBloque,
+    TeclasMargen,
     Placeholder.configure({
       includeChildren: true,
       showOnlyCurrent: false,

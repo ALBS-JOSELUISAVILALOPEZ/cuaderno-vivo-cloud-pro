@@ -2,7 +2,7 @@ import type { Node as PMNode } from '@tiptap/pm/model'
 import type { Biblioteca, Contenidos } from '../types'
 import { carasDeCuaderno } from '../store/useStore'
 import { docDesdeJSON } from './indice'
-import { infoParte, PREGUNTA_CIERRE } from './protocolo'
+import { infoParte, PREGUNTA_CIERRE, rotuloParte, ROTULO_RESPUESTA } from './protocolo'
 import { leerClave, escribirClave } from './storage'
 
 export type OrigenTarjeta = 'protocolo' | 'repregunta' | 'titulo' | 'propia'
@@ -26,6 +26,14 @@ export const INTERVALOS = [0, 0, 1, 3, 7, 14, 30]
 
 const texto = (n: PMNode) => n.textBetween(0, n.content.size, '\n', ' ').replace(/\n{3,}/g, '\n\n').trim()
 
+/** Texto real de una parte, sin los rótulos vacíos «Pregunta n:» / «Mi respuesta:» del punto 6. */
+const sinRotulos = (t: string) =>
+  t
+    .split('\n')
+    .map((l) => l.replace(/^\s*pregunta\s+\d+\s*:\s*/i, '').replace(new RegExp(`^\\s*${ROTULO_RESPUESTA.trim()}\\s*`, 'i'), '').trim())
+    .filter(Boolean)
+    .join('\n')
+
 /** Tarjetas a partir de protocolos, repreguntas y títulos de los cuadernos indicados. */
 export function tarjetasDeCuadernos(b: Biblioteca, contenidos: Contenidos, cuadernoIds: string[]): Tarjeta[] {
   const out: Tarjeta[] = []
@@ -47,9 +55,9 @@ export function tarjetasDeCuadernos(b: Biblioteca, contenidos: Contenidos, cuade
           n.forEach((p) => {
             if (p.type.name !== 'protocoloParte') return
             const cuerpo = texto(p)
-            if (!cuerpo || cuerpo === PREGUNTA_CIERRE) return
-            const info = infoParte(String(p.attrs.parte))
-            out.push({ id: `${cara.id}:p${i++}`, origen: 'protocolo', frente: `${tema}\n${info.icono} ${info.num} ${info.titulo}`, dorso: cuerpo, caraId: cara.id })
+            if (!cuerpo || cuerpo === PREGUNTA_CIERRE || !sinRotulos(cuerpo)) return
+            const info = infoParte(String(p.attrs.parte), p.attrs)
+            out.push({ id: `${cara.id}:p${i++}`, origen: 'protocolo', frente: `${tema}\n${rotuloParte(info)}`, dorso: cuerpo, caraId: cara.id })
           })
         } else if (t === 'repregunta') {
           const tit = n.firstChild?.type.name === 'repreguntaTitulo' ? n.firstChild.textContent.trim() : ''

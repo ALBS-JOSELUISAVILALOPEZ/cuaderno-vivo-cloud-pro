@@ -89,9 +89,9 @@ function DialogoGuia() {
           En <strong>paginado</strong> (lo normal) lo que no cabe pasa solo a la cara siguiente, y si no hay, se crea una hoja nueva con sus dos caras. En <strong>expandible</strong> la cara crece hacia abajo. Cambia el modo en la tira sobre cada cara. Al volver a paginado la cara conserva el alto que alcanzó.
         </p>
         <h3>Escribir</h3>
-        <p>Haz clic en cualquier parte de la hoja para escribir allí. El tamaño y tipo de letra de la barra se aplican solo a lo seleccionado o a lo que escribas a continuación. Tab y Shift+Tab cambian el nivel de las listas (1 → 1.1 → 1.1.1).</p>
+        <p>Haz clic en cualquier parte de la hoja para escribir allí. Para volver hacia el borde izquierdo usa Retroceso al inicio de la línea (o Supr y la flecha izquierda mientras la línea está vacía). El tamaño de letra se escribe en la casilla (Enter) o se elige de la lista; el tamaño y el tipo de letra se aplican solo a lo seleccionado o a lo que escribas a continuación. Tab y Shift+Tab cambian el nivel de las listas (1 → 1.1 → 1.1.1).</p>
         <h3>Estudiar</h3>
-        <p>Inserta un Protocolo de 6 partes (solo pide el nombre del tema) o pega un contenido ya listo para repartirlo. Las repreguntas, notas al margen y comentarios se anclan al texto. Repaso convierte tus protocolos y repreguntas en tarjetas.</p>
+        <p>Inserta un Protocolo de 6 partes en la versión que elijas (con íconos y Oracle HCM u otras ERP, con íconos y Oracle HCM, o la original con la implementación larga), con o sin el punto 6 de preguntas y respuestas, o pega un contenido ya listo para repartirlo. Con el cursor dentro de un protocolo, la barra «Protocolo» agrega una pregunta o quita una parte. Las repreguntas, notas al margen y comentarios se anclan al texto. Repaso convierte tus protocolos y repreguntas en tarjetas.</p>
         <h3>Biblioteca e Índice</h3>
         <p>La Biblioteca organiza (crear, renombrar, mover, duplicar, eliminar). El Índice temático reúne los temas del encabezado de cada cara, títulos, protocolos, tablas y figuras, y lleva a cada uno con un clic.</p>
         <h3>Tus datos</h3>

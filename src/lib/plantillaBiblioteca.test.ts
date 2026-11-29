@@ -23,11 +23,11 @@ function bibliotecaDeEjemplo() {
 }
 
 describe('plantilla de la Biblioteca', () => {
-  it('tiene 9 tomos, 30 libros y 83 cuadernos, sin nombres repetidos dentro de un mismo padre', () => {
-    expect(PLANTILLA_BIBLIOTECA.length).toBe(9)
-    expect(nLibros).toBe(30)
-    expect(nCuadernos).toBe(83)
-    expect(new Set(PLANTILLA_BIBLIOTECA.map((t) => normalizarNombre(t.titulo))).size).toBe(9)
+  it('tiene 10 tomos, 31 libros y 90 cuadernos, sin nombres repetidos dentro de un mismo padre', () => {
+    expect(PLANTILLA_BIBLIOTECA.length).toBe(10)
+    expect(nLibros).toBe(31)
+    expect(nCuadernos).toBe(90)
+    expect(new Set(PLANTILLA_BIBLIOTECA.map((t) => normalizarNombre(t.titulo))).size).toBe(10)
     for (const t of PLANTILLA_BIBLIOTECA) {
       expect(new Set(t.libros.map((l) => normalizarNombre(l.titulo))).size).toBe(t.libros.length)
       for (const l of t.libros) expect(new Set(l.cuadernos.map((c) => normalizarNombre(cuadernoDe(c).titulo))).size).toBe(l.cuadernos.length)
@@ -37,11 +37,11 @@ describe('plantilla de la Biblioteca', () => {
   it('en una biblioteca vacía crea todo con hojas vacías de Cara A y Cara B, tipo y descripciones', () => {
     getStore().cargar(bibliotecaVacia(), {})
     const r = getStore().aplicarPlantilla(PLANTILLA_BIBLIOTECA)
-    expect(r).toEqual({ tomos: 9, libros: 30, cuadernos: 83, quitados: 0 })
+    expect(r).toEqual({ tomos: 10, libros: 31, cuadernos: 90, quitados: 0 })
     const b = getStore().biblioteca
     expect(b.tomoIds.map((id) => b.tomos[id].titulo)).toEqual(PLANTILLA_BIBLIOTECA.map((t) => t.titulo))
-    expect(Object.keys(b.hojas).length).toBe(83)
-    expect(Object.keys(b.caras).length).toBe(166)
+    expect(Object.keys(b.hojas).length).toBe(90)
+    expect(Object.keys(b.caras).length).toBe(180)
     for (const h of Object.values(b.hojas)) {
       expect(h.caraIds.map((c) => b.caras[c].titulo)).toEqual(['Cara A', 'Cara B'])
       expect(h.caraIds.every((c) => b.caras[c].temas.length === 0)).toBe(true)
@@ -77,7 +77,7 @@ describe('plantilla de la Biblioteca', () => {
     const oracle = st.crearLibro(t2, 'Oracle Fusion')
     st.crearCuaderno(oracle, 'Clientes', 'estructurado')
     const r = getStore().aplicarPlantilla(PLANTILLA_BIBLIOTECA)
-    expect(r).toEqual({ tomos: 8, libros: 29, cuadernos: 82, quitados: 0 })
+    expect(r).toEqual({ tomos: 9, libros: 30, cuadernos: 89, quitados: 0 })
     const b = getStore().biblioteca
     expect(b.tomos[t2].titulo).toBe('  erps GRANDES ')
     expect(b.tomos[t2].descripcion).toBeUndefined()
@@ -110,7 +110,7 @@ describe('plantilla de la Biblioteca', () => {
     bibliotecaDeEjemplo()
     const r = getStore().aplicarPlantilla(PLANTILLA_BIBLIOTECA, [])
     expect(r.quitados).toBe(0)
-    expect(getStore().biblioteca.tomoIds.length).toBe(3 + 9)
+    expect(getStore().biblioteca.tomoIds.length).toBe(3 + 10)
   })
 
   it('la descripción y el número de tomo viajan a la nube y vuelven', () => {
@@ -134,7 +134,7 @@ describe('plantilla de la Biblioteca', () => {
     getStore().cargar(bibliotecaVacia(), {})
     sembrarBiblioteca()
     const s = getStore()
-    expect(s.biblioteca.tomoIds.length).toBe(9)
+    expect(s.biblioteca.tomoIds.length).toBe(10)
     expect(s.historial.length).toBe(0)
     expect(s.biblioteca.cuadernos[s.ui.cuadernoId ?? '']?.titulo).toBe('CTS')
   })

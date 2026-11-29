@@ -1,5 +1,7 @@
 import { Extension, type CommandProps } from '@tiptap/core'
 import { Selection, TextSelection } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
+import { MM } from '../../lib/paper'
 
 /** Tipos de bloque que pueden partirse entre caras o moverse por el paginado. */
 export const TIPOS_BLOQUE = [
@@ -163,6 +165,65 @@ export const AtributosBloque = Extension.create({
         if (enLista()) return false
         return this.editor.commands.reducirSangria()
       },
+    }
+  },
+})
+
+let lienzo: CanvasRenderingContext2D | null = null
+
+/** Ancho de un espacio con la letra de ese párrafo, en mm: lo que se corre cada vez a la izquierda. */
+function pasoEspacioMm(view: EditorView, pos: number): number {
+  try {
+    const el = view.nodeDOM(pos)
+    if (!el || el.nodeType !== 1) return 1.2
+    const cs = getComputedStyle(el as HTMLElement)
+    lienzo = lienzo ?? document.createElement('canvas').getContext('2d')
+    if (!lienzo) return 1.2
+    lienzo.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+    const mm = lienzo.measureText(' ').width / MM
+    return Number.isFinite(mm) && mm > 0 ? Math.min(5, Math.max(0.6, mm)) : 1.2
+  } catch {
+    return 1.2
+  }
+}
+
+/**
+ * Escribir en cualquier punto deja el cursor a la altura del clic (margen izquierdo del párrafo).
+ * Para volver hacia el borde izquierdo:
+ *  - Retroceso, al inicio del párrafo: corre el inicio un espacio a la izquierda (primero lo que puso Tab).
+ *    Si se mantiene pulsado, sigue hasta el borde y después borra como siempre.
+ *  - Supr y la flecha izquierda hacen lo mismo mientras la línea está vacía
+ *    (con texto, Supr borra la letra de la derecha y la flecha va a la línea anterior, como en Word).
+ */
+export const TeclasMargen = Extension.create({
+  name: 'teclasMargen',
+  priority: 1000,
+  addKeyboardShortcuts() {
+    const correr = (tecla: 'Backspace' | 'Delete' | 'ArrowLeft') => {
+      const { state, view } = this.editor
+      const sel = state.selection
+      if (!sel.empty || !(sel instanceof TextSelection)) return false
+      const $f = sel.$from
+      const par = $f.parent
+      if (!TIPOS_TEXTO.includes(par.type.name) || $f.parentOffset !== 0 || $f.depth < 1) return false
+      if (tecla !== 'Backspace' && par.content.size > 0) return false
+      const sangria = Number(par.attrs.sangria || 0)
+      const margen = Number(par.attrs.margenIzq || 0)
+      if (sangria <= 0 && margen <= 0) return false
+      const pos = $f.before()
+      let attrs: Record<string, unknown>
+      if (sangria > 0) attrs = { ...par.attrs, sangria: sangria - 1 }
+      else {
+        const resto = Math.round((margen - pasoEspacioMm(view, pos)) * 10) / 10
+        attrs = { ...par.attrs, margenIzq: resto >= 0.5 ? resto : null }
+      }
+      view.dispatch(state.tr.setNodeMarkup(pos, undefined, attrs).scrollIntoView())
+      return true
+    }
+    return {
+      Backspace: () => correr('Backspace'),
+      Delete: () => correr('Delete'),
+      ArrowLeft: () => correr('ArrowLeft'),
     }
   },
 })

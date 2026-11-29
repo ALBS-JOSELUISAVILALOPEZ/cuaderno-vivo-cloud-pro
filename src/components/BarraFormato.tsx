@@ -11,8 +11,9 @@ import { useStore, getStore } from '../store/useStore'
 import { FUENTES, pilaFuente } from '../lib/paper'
 import type { EstiloNumero, EstiloVineta } from '../editor/extensions/listas'
 import { BarraTabla } from './BarraTabla'
+import { BarraProtocolo } from './BarraProtocolo'
+import { SelectorTamano, MIN_TAM, MAX_TAM } from './SelectorTamano'
 
-const TAMANOS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32, 36, 40, 48, 56, 64, 72]
 const INTERLINEADOS = ['1', '1.15', '1.3', '1.5', '1.75', '2', '2.5', '3']
 const VINETAS: [EstiloVineta, string][] = [
   ['auto', 'Automática por nivel (● ○ ■ –)'],
@@ -81,6 +82,7 @@ export function BarraFormato() {
         ordered: e.isActive('orderedList'),
         task: e.isActive('taskList'),
         tabla: e.isActive('table'),
+        protocolo: e.isActive('protocolo'),
         align: (['left', 'center', 'right', 'justify'] as const).find((a) => e.isActive({ textAlign: a })) ?? 'left',
         nivel: nivel ?? 0,
         fontSize: ts.fontSize as string | undefined,
@@ -103,7 +105,7 @@ export function BarraFormato() {
   const tamActual = estado?.fontSize ? parseFloat(estado.fontSize) : base
   const setTam = (n: number) => {
     if (!editor) return
-    const v = Math.max(8, Math.min(72, Math.round(n)))
+    const v = Math.max(MIN_TAM, Math.min(MAX_TAM, Math.round(n * 2) / 2))
     cadena().setFontSize(`${v}px`).run()
   }
   const fuenteActual = primeraFuente(estado?.fontFamily) || caraActiva?.props.fuenteBase || 'Inter'
@@ -137,32 +139,7 @@ export function BarraFormato() {
         <BtnHerr titulo="Reducir tamaño" deshabilitado={sin} onClick={() => setTam(tamActual - 1)}>
           <Minus size={14} />
         </BtnHerr>
-        <input
-          className="cv-tam"
-          type="number"
-          min={8}
-          max={72}
-          list="cv-tamanos"
-          aria-label="Tamaño de letra (solo la selección o el cursor)"
-          title="Tamaño de letra: solo a lo seleccionado o a lo que escribas desde el cursor (8 a 72)"
-          disabled={sin}
-          value={Math.round(tamActual)}
-          onChange={(e) => {
-            const n = Number(e.target.value)
-            if (n >= 8 && n <= 72) setTam(n)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              setTam(Number((e.target as HTMLInputElement).value))
-            }
-          }}
-        />
-        <datalist id="cv-tamanos">
-          {TAMANOS.map((t) => (
-            <option key={t} value={t} />
-          ))}
-        </datalist>
+        <SelectorTamano valor={tamActual} deshabilitado={sin} onElegir={setTam} onSalir={() => editor?.commands.focus()} />
         <BtnHerr titulo="Aumentar tamaño" deshabilitado={sin} onClick={() => setTam(tamActual + 1)}>
           <Plus size={14} />
         </BtnHerr>
@@ -330,6 +307,7 @@ export function BarraFormato() {
           <MessageSquarePlus size={16} />
         </BtnHerr>
       </div>
+      {estado?.protocolo && !lectura && editor && <BarraProtocolo editor={editor} />}
       {estado?.tabla && !lectura && editor && <BarraTabla editor={editor} />}
     </div>
   )

@@ -6,7 +6,7 @@ import { getStore, useStore } from '../../store/useStore'
 import { cuadernosEnAlcance, textoPlano, type AlcanceIndice } from '../../lib/indice'
 import { calificar, guardarEstados, guardarPropias, leerEstados, leerPropias, ordenar, tarjetasDeCuadernos, type EstadoTarjeta, type Tarjeta } from '../../lib/repaso'
 import { ACCIONES_IA, instruccion, leerAjustesIA, parsearPreguntas, pedirAClaude, type AccionIA } from '../../lib/ia'
-import { parsearProtocolo } from '../../lib/protocolo'
+import { defVersion, parsearProtocolo } from '../../lib/protocolo'
 import { htmlAJSON, markdownAHTML } from '../../lib/import/importar'
 import { copiarAlPortapapeles } from '../../lib/archivos'
 import { uid } from '../../lib/ids'
@@ -212,7 +212,7 @@ export function DialogoIA({ accion: accionInicial }: { accion?: AccionIA }) {
     if (!e2) return getStore().avisar('Haz clic primero dentro de una hoja.', 'info')
     const ch = e2.chain().focus()
     if (accion === 'protocolo') {
-      const c = parsearProtocolo(respuesta)
+      const c = parsearProtocolo(respuesta, defVersion(getStore().biblioteca.meta.versionProtocolo).id)
       ;(reemplazar ? ch.deleteSelection() : ch).insertarProtocolo(c, anchoUtilPx(caraId)).run()
     } else {
       const json = htmlAJSON(markdownAHTML(respuesta))
