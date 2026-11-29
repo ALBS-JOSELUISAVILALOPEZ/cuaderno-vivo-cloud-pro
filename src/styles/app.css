@@ -1134,6 +1134,10 @@ input[type='color'] {
 .cv-pagina-env {
   position: relative;
 }
+/* Con la regla visible, la página baja para que la regla no tape la tira «Hoja · Cara · A4 · Paginado». */
+.cv-pagina-env.con-regla {
+  margin-top: 20px;
+}
 .cv-pagina {
   position: relative;
   transform-origin: top left;
@@ -2401,6 +2405,10 @@ input[type='color'] {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+/* Las secciones no se encogen: si no caben, el cuerpo hace scroll (antes se cortaban en pantallas bajas). */
+.cv-modal-cuerpo > * {
+  flex-shrink: 0;
 }
 .cv-modal-pie {
   display: flex;

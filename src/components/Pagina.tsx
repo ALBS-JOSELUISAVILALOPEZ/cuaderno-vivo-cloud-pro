@@ -1,6 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
 import { ArrowLeftRight, ChevronsUpDown, Copy, Lock, MoreHorizontal, Plus, Trash2, X, FileStack, Settings2 } from 'lucide-react'
 import { useStore, getStore, numeracion, DOC_VACIO } from '../store/useStore'
 import { crearExtensiones } from '../editor/extensiones'
@@ -128,7 +129,7 @@ export const Pagina = memo(function Pagina({ caraId, zoom }: Props) {
           )}
         </div>
       </div>
-      <div className="cv-pagina-env" ref={envoltura} style={{ width: wPx * zoom, minHeight: hPx * zoom }}>
+      <div className={`cv-pagina-env ${p.regla ? 'con-regla' : ''}`} ref={envoltura} style={{ width: wPx * zoom, minHeight: hPx * zoom }}>
         {p.regla && <Regla anchoMm={dim.w} altoMm={altoMm} zoom={zoom} margenes={p.margenes} />}
         <div
           ref={pagina}
@@ -294,6 +295,41 @@ function Encabezado({ cara, lectura }: { cara: Cara; lectura: boolean }) {
 
 // ───────────────────────── Editor de la cara ─────────────────────────
 
+/**
+ * Escribir en cualquier punto: un clic debajo del texto crea las líneas que faltan hasta ahí
+ * (y, si fue lejos del margen, la última empieza a esa altura horizontal).
+ * Devuelve false si no corresponde (clic a la altura de la última línea o cara que sigue en la siguiente).
+ */
+function escribirDondeClic(view: EditorView, event: MouseEvent, caraId: string): boolean {
+  const doc = view.state.doc
+  const ultimo = view.dom.lastElementChild as HTMLElement | null
+  if (!ultimo) return false
+  const r = view.dom.getBoundingClientRect()
+  const esc = r.width / ((view.dom as HTMLElement).offsetWidth || 1) || 1
+  const fondo = (ultimo.getBoundingClientRect().bottom - r.top) / esc
+  const y = (event.clientY - r.top) / esc
+  const cara = getStore().biblioteca.caras[caraId]
+  const linea = (cara?.props.tamanoBasePx ?? 15) * (cara?.props.interlineado ?? 1.5)
+  const lineas = Math.floor((y - fondo) / linea)
+  if (lineas < 1) return false
+  const ultimoNodo = doc.lastChild
+  // si el último bloque está partido (sigue en la cara siguiente), escribir debajo lo cortaría en dos
+  if (ultimoNodo?.attrs.splitId && !(ultimoNodo.type.name === 'paragraph')) return false
+  event.preventDefault()
+  const x = (event.clientX - r.left) / esc / MM
+  const xMm = x > 8 ? Math.round(x / 5) * 5 : null
+  const tipo = view.state.schema.nodes.paragraph
+  const tr = view.state.tr
+  const cuantas = ultimoNodo && ultimoNodo.type.name === 'paragraph' && ultimoNodo.content.size === 0 ? lineas - 1 : lineas
+  const nuevos = Array.from({ length: Math.max(0, cuantas) }, (_, i) => tipo.create(i === cuantas - 1 && xMm ? { margenIzq: xMm } : null))
+  if (nuevos.length) tr.insert(doc.content.size, nuevos)
+  else if (xMm && ultimoNodo) tr.setNodeMarkup(doc.content.size - ultimoNodo.nodeSize, undefined, { ...ultimoNodo.attrs, margenIzq: xMm })
+  tr.setSelection(TextSelection.atEnd(tr.doc))
+  view.dispatch(tr)
+  view.focus()
+  return true
+}
+
 function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.RefObject<HTMLDivElement | null>; lectura: boolean }) {
   const extensiones = useMemo(() => crearExtensiones(), [])
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -325,35 +361,8 @@ function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.Ref
       },
       handleDOMEvents: {
         mousedown(view, event) {
-          // Escribir en cualquier punto: clic debajo del texto crea las líneas que faltan.
           if (!view.editable || event.button !== 0 || event.target !== view.dom) return false
-          const doc = view.state.doc
-          const ultimo = view.dom.lastElementChild as HTMLElement | null
-          if (!ultimo) return false
-          const r = view.dom.getBoundingClientRect()
-          const esc = r.width / ((view.dom as HTMLElement).offsetWidth || 1) || 1
-          const fondo = (ultimo.getBoundingClientRect().bottom - r.top) / esc
-          const y = (event.clientY - r.top) / esc
-          const cara = getStore().biblioteca.caras[caraId]
-          const linea = (cara?.props.tamanoBasePx ?? 15) * (cara?.props.interlineado ?? 1.5)
-          const lineas = Math.floor((y - fondo) / linea)
-          if (lineas < 1) return false
-          event.preventDefault()
-          const x = (event.clientX - r.left) / esc / MM
-          const xMm = x > 8 ? Math.round(x / 5) * 5 : null
-          const tipo = view.state.schema.nodes.paragraph
-          const ultimoNodo = doc.lastChild
-          // si el último bloque está partido (sigue en la cara siguiente), escribir debajo lo cortaría en dos
-          if (ultimoNodo?.attrs.splitId && !(ultimoNodo.type.name === 'paragraph')) return false
-          const tr = view.state.tr
-          const cuantas = ultimoNodo && ultimoNodo.type.name === 'paragraph' && ultimoNodo.content.size === 0 ? lineas - 1 : lineas
-          const nuevos = Array.from({ length: Math.max(0, cuantas) }, (_, i) => tipo.create(i === cuantas - 1 && xMm ? { margenIzq: xMm } : null))
-          if (nuevos.length) tr.insert(doc.content.size, nuevos)
-          else if (xMm && ultimoNodo) tr.setNodeMarkup(doc.content.size - ultimoNodo.nodeSize, undefined, { ...ultimoNodo.attrs, margenIzq: xMm })
-          tr.setSelection(TextSelection.atEnd(tr.doc))
-          view.dispatch(tr)
-          view.focus()
-          return true
+          return escribirDondeClic(view, event, caraId)
         },
         mouseover(_view, event) {
           const el = (event.target as HTMLElement).closest('.cv-nota[data-nota]') as HTMLElement | null
@@ -400,6 +409,22 @@ function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.Ref
       if (temporizador.current) volcar.current()
     },
   })
+
+  // Clic en la hoja fuera del texto (el editor solo mide lo que ocupa su contenido):
+  // se escribe donde se tocó, igual que un clic debajo del texto.
+  useEffect(() => {
+    const el = area.current
+    if (!el || !editor || lectura) return
+    const alPulsar = (e: MouseEvent) => {
+      if (editor.isDestroyed || e.button !== 0) return
+      const t = e.target as HTMLElement
+      if (editor.view.dom.contains(t) || (t !== el && !t.classList.contains('cv-editor'))) return
+      e.preventDefault()
+      if (!escribirDondeClic(editor.view, e, caraId)) editor.commands.focus('end')
+    }
+    el.addEventListener('mousedown', alPulsar)
+    return () => el.removeEventListener('mousedown', alPulsar)
+  }, [editor, area, caraId, lectura])
 
   // registro y volcado pendiente al desmontar
   useEffect(() => {
