@@ -3002,3 +3002,21 @@ button.cv-color.on {
     print-color-adjust: exact;
   }
 }
+
+/* Plantilla de 8 tomos: lista de tomos en dos columnas */
+.cv-lista-plantilla {
+  margin: 8px 0 12px;
+  padding-left: 20px;
+  columns: 2;
+  column-gap: 24px;
+  font-size: 13px;
+}
+.cv-lista-plantilla li {
+  break-inside: avoid;
+  margin-bottom: 4px;
+}
+@media (max-width: 560px) {
+  .cv-lista-plantilla {
+    columns: 1;
+  }
+}

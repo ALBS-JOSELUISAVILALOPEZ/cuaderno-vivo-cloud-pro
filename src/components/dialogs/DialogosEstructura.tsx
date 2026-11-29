@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, FilePlus2, FolderInput, Trash2 } from 'lucide-react'
+import { AlertTriangle, FilePlus2, FolderInput, LibraryBig, Trash2 } from 'lucide-react'
 import { Modal, Campo } from './Modal'
 import { useStore, getStore, carasDeCuaderno } from '../../store/useStore'
 import { contenidoDe } from '../panels/Biblioteca'
+import { faltantesPlantilla, PLANTILLA_8_TOMOS, TITULO_CARA_A, TITULO_CARA_B } from '../../lib/plantillaBiblioteca'
+import { crearSnapshot } from '../../lib/storage'
+import { guardarAhora } from '../../store/persistencia'
 import type { ModoCara, NivelNodo, Orientacion, TipoCuaderno } from '../../types'
 
 const NOMBRE: Record<NivelNodo, string> = { tomo: 'tomo', libro: 'libro', cuaderno: 'cuaderno', hoja: 'hoja', cara: 'cara' }
@@ -318,6 +321,65 @@ export function DialogoMoverA({ nivel, id }: { nivel: NivelNodo; id: string }) {
           ))}
         </select>
       </Campo>
+    </Modal>
+  )
+}
+
+/** Añade los 8 tomos de la plantilla. Solo crea lo que falta; no toca lo que ya existe. */
+export function DialogoPlantilla() {
+  const b = useStore((s) => s.biblioteca)
+  const falta = useMemo(() => faltantesPlantilla(b, PLANTILLA_8_TOMOS), [b])
+  const [trabajando, setTrabajando] = useState(false)
+  const nada = falta.tomos + falta.libros + falta.cuadernos === 0
+  const aplicar = async () => {
+    setTrabajando(true)
+    try {
+      await guardarAhora()
+      const s = getStore()
+      await crearSnapshot('Antes de la plantilla de 8 tomos', s.biblioteca, s.contenidos, true)
+      const r = getStore().aplicarPlantilla(PLANTILLA_8_TOMOS)
+      getStore().cerrarDialogo()
+      getStore().avisar(`Plantilla aplicada: ${r.tomos} tomo(s), ${r.libros} libro(s) y ${r.cuadernos} cuaderno(s) nuevos. Lo que ya tenías no se tocó.`)
+    } catch (e) {
+      setTrabajando(false)
+      getStore().avisar(`No se pudo aplicar la plantilla: ${e instanceof Error ? e.message : String(e)}`, 'error')
+    }
+  }
+  return (
+    <Modal
+      titulo="Plantilla de 8 tomos"
+      icono={<LibraryBig size={18} />}
+      ancho={560}
+      pie={
+        <>
+          <button className="btn" onClick={() => getStore().cerrarDialogo()}>
+            {nada ? 'Cerrar' : 'Cancelar'}
+          </button>
+          {!nada && (
+            <button className="btn primario" disabled={trabajando} onClick={() => void aplicar()}>
+              Añadir a la Biblioteca
+            </button>
+          )}
+        </>
+      }
+    >
+      {nada ? (
+        <p>Tu Biblioteca ya tiene todos los tomos, libros y cuadernos de la plantilla. No hay nada que añadir.</p>
+      ) : (
+        <>
+          <p>
+            Se añadirán <strong>{falta.tomos} tomo(s)</strong>, <strong>{falta.libros} libro(s)</strong> y <strong>{falta.cuadernos} cuaderno(s)</strong>. Cada cuaderno nuevo trae una hoja vacía con «{TITULO_CARA_A}» y «{TITULO_CARA_B}».
+          </p>
+          <ul className="cv-lista-plantilla">
+            {PLANTILLA_8_TOMOS.map((t) => (
+              <li key={t.titulo}>{t.titulo}</li>
+            ))}
+          </ul>
+          <p className="cv-ayuda">
+            Solo añade lo que falta: si ya hay un tomo, libro o cuaderno con el mismo nombre, no se repite. No borra, no renombra y no mueve nada tuyo. Antes se guarda una versión en Versiones y puedes deshacerlo desde la Biblioteca.
+          </p>
+        </>
+      )}
     </Modal>
   )
 }
