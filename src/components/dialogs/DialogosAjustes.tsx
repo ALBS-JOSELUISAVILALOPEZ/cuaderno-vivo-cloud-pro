@@ -118,7 +118,7 @@ function Nube() {
         setEstado('Te envié un enlace al correo. Ábrelo en este mismo navegador.')
         return
       }
-      const r = modo === 'crear' ? await sb.auth.signUp({ email, password: pass }) : await sb.auth.signInWithPassword({ email, password: pass })
+      const r = modo === 'crear' ? await sb.auth.signUp({ email, password: pass, options: { emailRedirectTo: location.href.split('#')[0] } }) : await sb.auth.signInWithPassword({ email, password: pass })
       if (r.error) throw r.error
       setEstado(modo === 'crear' && !r.data.session ? 'Cuenta creada. Revisa tu correo para confirmarla.' : 'Sesión iniciada.')
     })
