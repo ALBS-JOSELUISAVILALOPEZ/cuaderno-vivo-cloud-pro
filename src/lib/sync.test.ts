@@ -37,3 +37,29 @@ describe('sincronización: filas y huellas', () => {
     expect(firma({ ...fila, position: fila.position + 1 })).not.toBe(firma(fila))
   })
 })
+
+describe('importar con «Agregar»', () => {
+  it('no duplica tomos ni libros con el mismo nombre', async () => {
+    const { fusionar } = await import('./import/importar')
+    const { b, c } = biblioteca()
+    const copia = JSON.parse(JSON.stringify({ biblioteca: b, contenidos: c }))
+    const r = fusionar(b, c, copia)
+    expect(r.biblioteca.tomoIds.length).toBe(b.tomoIds.length)
+    expect(Object.keys(r.biblioteca.libros).length).toBe(Object.keys(b.libros).length)
+    expect(Object.keys(r.biblioteca.cuadernos).length).toBe(Object.keys(b.cuadernos).length * 2)
+    expect(Object.values(r.biblioteca.cuadernos).filter((x) => x.titulo.endsWith('(importado)')).length).toBe(Object.keys(b.cuadernos).length)
+    expect(Object.keys(r.biblioteca.caras).length).toBe(Object.keys(b.caras).length * 2)
+  })
+})
+
+describe('huella completa', () => {
+  it('ignora la hora de actualizado si el contenido es el mismo', async () => {
+    const { firmaCompleta } = await import('./sync')
+    const { b, c } = biblioteca()
+    const fila = aFilas(b, c).find((f) => f.kind === 'cara')!
+    const otra = { ...fila, data: { ...fila.data, actualizado: 123 } }
+    expect(firma(otra)).not.toBe(firma(fila))
+    expect(firmaCompleta(otra)).toBe(firmaCompleta(fila))
+    expect(firmaCompleta({ ...fila, content: { type: 'doc', content: [] } })).not.toBe(firmaCompleta(fila))
+  })
+})

@@ -5,6 +5,7 @@ import { getStore, useStore } from '../../store/useStore'
 import { ajustesNube, configurar, nube } from '../../lib/supabase'
 import { enSerie, usuarioActual, yaSincronizo } from '../../lib/sync'
 import { leerClave, motorActual } from '../../lib/storage'
+import { estadoImagenes } from '../../lib/imagenesNube'
 import { fijarAutomatica, llevarALaNube, marcarAlDia, sincronizarAhora, traerDeLaNube, useNube, vigilarSesion } from '../../lib/autosync'
 import { guardarAjustesIA, leerAjustesIA } from '../../lib/ia'
 
@@ -213,6 +214,10 @@ function Nube() {
               : 'Sincronización manual: pulsa Sincronizar al terminar de estudiar.'}
           </p>
           {nubeInfo.automatica && textoNube[nubeInfo.estado] && <p className={nubeInfo.estado === 'error' ? 'cv-aviso' : 'cv-ayuda'}>{textoNube[nubeInfo.estado]}</p>}
+          {estadoImagenes().estado === 'en-storage' && <p className="cv-ayuda">Imágenes: se guardan aparte, en el almacén de archivos de Supabase.</p>}
+          {estadoImagenes().estado === 'dentro-de-la-base' && (
+            <p className="cv-aviso">Las imágenes se están guardando dentro de la base porque el almacén de imágenes no está listo (falta pegar en Supabase el SQL de imágenes). Detalle: {estadoImagenes().motivo}</p>
+          )}
           {conflicto && (
             <p className="cv-aviso">
               Hay cambios aquí y en la nube. Elige cuál conservar; lo otro queda guardado en Versiones.

@@ -1,7 +1,8 @@
 import type { Biblioteca, Cara, Contenidos } from '../types'
 import { nube } from './supabase'
 import { escribirClave, leerClave } from './storage'
-import { bibliotecaVacia } from '../store/useStore'
+import { bibliotecaVacia, getStore } from '../store/useStore'
+import { imagenesLocales, ponerImagenes, sacarImagenes } from './imagenesNube'
 
 /**
  * Sincronización con la tabla public.cv_nodes (migración 0003).
@@ -47,10 +48,57 @@ export function firma(f: Fila): string {
   return JSON.stringify([f.kind, f.parent_id, f.position, f.title, f.data])
 }
 
+/** Huella rápida y barata de un texto (FNV-1a doble); no es criptográfica. */
+function resumen(t: string): string {
+  let a = 0x811c9dc5
+  let b = 0x01000193 ^ t.length
+  for (let i = 0; i < t.length; i++) {
+    const c = t.charCodeAt(i)
+    a = Math.imul(a ^ c, 16777619)
+    b = Math.imul(b ^ c, 2246822519)
+  }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36)
+}
+
+/**
+ * Huella del contenido real de una cara (sin la hora de "actualizado"). Se usa cuando la huella
+ * rápida cambió: si la paginación movió texto y lo devolvió, el contenido es el mismo y no se sube.
+ */
+export function firmaCompleta(f: Fila): string {
+  if (f.kind !== 'cara') return firma(f)
+  const { actualizado: _a, ...resto } = f.data as { actualizado?: number }
+  void _a
+  return `${f.parent_id}|${f.position}|${f.title}|${resumen(JSON.stringify(resto))}|${resumen(JSON.stringify(f.content ?? null))}`
+}
+
+const SEP = '\u0001'
+
+/** Compara con lo que ya está en la nube y devuelve las filas a subir y las huellas nuevas. */
+function cambios(filas: Fila[], previas: Record<string, string> | undefined): { cambiadas: Fila[]; firmas: Record<string, string> } {
+  const firmas: Record<string, string> = {}
+  const cambiadas: Fila[] = []
+  for (const f of filas) {
+    const rapida = firma(f)
+    const prev = previas?.[f.id]
+    if (f.kind !== 'cara') {
+      firmas[f.id] = rapida
+      if (prev !== rapida) cambiadas.push(f)
+      continue
+    }
+    const [prevRapida, prevCompleta] = prev?.split(SEP) ?? []
+    if (prev && prevRapida === rapida) {
+      firmas[f.id] = prev
+      continue
+    }
+    const completa = firmaCompleta(f)
+    firmas[f.id] = rapida + SEP + completa
+    if (prevCompleta !== completa) cambiadas.push(f)
+  }
+  return { cambiadas, firmas }
+}
+
 function firmasDe(filas: Fila[]): Record<string, string> {
-  const r: Record<string, string> = {}
-  for (const f of filas) r[f.id] = firma(f)
-  return r
+  return cambios(filas, undefined).firmas
 }
 
 /* Las operaciones con la nube van de una en una (el botón y la sincronización automática comparten esta cola). */
@@ -146,11 +194,14 @@ export async function subir(b: Biblioteca, c: Contenidos, opciones: { soloCambio
   const est = await estado()
   const filas = aFilas(b, c)
   const actuales = new Set(filas.map((f) => f.id))
-  const firmas = firmasDe(filas)
   const previas = opciones.soloCambios && !opciones.reemplazar ? est.firmas : undefined
-  const cambiadas = previas ? filas.filter((f) => previas[f.id] !== firmas[f.id]) : filas
+  const r = cambios(filas, previas)
+  const firmas = r.firmas
+  const cambiadas = previas ? r.cambiadas : filas
   const ahoraIso = new Date().toISOString()
-  const lote = cambiadas.map((f) => ({ ...f, user_id: user.id, updated_at: ahoraIso }))
+  // Las imágenes de cada cara van aparte, a Supabase Storage; en la fila queda la referencia.
+  const lote = []
+  for (const f of cambiadas) lote.push({ ...f, content: f.kind === 'cara' ? await sacarImagenes(f.content, sb, user.id) : f.content, user_id: user.id, updated_at: ahoraIso })
   for (let i = 0; i < lote.length; i += 100) {
     const { error } = await sb.from('cv_nodes').upsert(lote.slice(i, i + 100), { onConflict: 'user_id,id' })
     if (error) throw new Error(error.message)
@@ -190,6 +241,13 @@ export async function leerNube(): Promise<{ biblioteca: Biblioteca; contenidos: 
     filas.push(...((data ?? []) as Fila[]))
     if (!data || data.length < 1000) break
   }
+  // Las referencias a imágenes se cambian por la imagen: la de este equipo si ya está, o se descarga.
+  const uid = (await sb.auth.getSession()).data.session?.user.id
+  if (uid) {
+    let locales: Promise<Map<string, string>> | null = null
+    const deEsteEquipo = () => (locales ??= imagenesLocales(getStore().contenidos))
+    for (const f of filas) if (f.kind === 'cara' && !f.deleted) f.content = await ponerImagenes(f.content, sb, uid, deEsteEquipo)
+  }
   return deFilas(filas)
 }
 
@@ -208,12 +266,18 @@ export async function bajar(): Promise<{ biblioteca: Biblioteca; contenidos: Con
 export type DecisionSync = 'nada' | 'subir' | 'bajar' | 'conflicto'
 
 /** ¿Qué hay que hacer? Compara los cambios de cada lado desde la última sincronización. */
-export async function decidir(b: Biblioteca): Promise<DecisionSync> {
+export async function decidir(b: Biblioteca, c: Contenidos = getStore().contenidos): Promise<DecisionSync> {
   const est = await estado()
   const remota = await ultimaRemota()
-  const cambioLocal = ultimoCambioLocal(b) > est.ultimaLocal
+  let cambioLocal = ultimoCambioLocal(b) > est.ultimaLocal
   const cambioRemoto = !!remota && remota !== est.ultimaRemota
   if (!remota) return 'subir'
+  // La hora cambió, pero ¿cambió algo de verdad? (p. ej. la paginación reacomodó y dejó todo igual)
+  if (cambioLocal && est.firmas) {
+    const filas = aFilas(b, c)
+    const ids = new Set(filas.map((f) => f.id))
+    if (!cambios(filas, est.firmas).cambiadas.length && !est.ids.some((id) => !ids.has(id))) cambioLocal = false
+  }
   if (cambioLocal && cambioRemoto) return 'conflicto'
   if (cambioLocal) return 'subir'
   if (cambioRemoto) return 'bajar'

@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'rea
 import { EditorContent, useEditor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
+import type { EditorState } from '@tiptap/pm/state'
 import { ArrowLeftRight, ChevronsUpDown, Copy, Lock, MoreHorizontal, Plus, Trash2, X, FileStack, Settings2 } from 'lucide-react'
 import { useStore, getStore, numeracion, DOC_VACIO } from '../store/useStore'
 import { crearExtensiones } from '../editor/extensiones'
@@ -334,6 +335,9 @@ function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.Ref
   const extensiones = useMemo(() => crearExtensiones(), [])
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null)
   const volcar = useRef<() => void>(() => {})
+  // Último documento que ya está en el store: si la paginación mueve texto y lo devuelve,
+  // el documento queda igual y no se marca como cambio (evita subidas a la nube sin cambios reales).
+  const base = useRef<EditorState['doc'] | null>(null)
 
   const editor = useEditor({
     extensions: extensiones,
@@ -372,6 +376,7 @@ function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.Ref
       },
     },
     onCreate({ editor: ed }) {
+      base.current = ed.state.doc
       if (area.current) registrarEditor(caraId, ed, area.current)
       const foco = tomarFoco(caraId)
       setTimeout(() => {
@@ -394,7 +399,10 @@ function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.Ref
           temporizador.current = null
         }
         limpiarPendiente(caraId)
-        if (!ed.isDestroyed) getStore().setContenido(caraId, ed.getJSON())
+        if (!ed.isDestroyed && !(base.current && ed.state.doc.eq(base.current))) {
+          getStore().setContenido(caraId, ed.getJSON())
+          base.current = ed.state.doc
+        }
         volcar.current = () => {}
       }
       marcarPendiente(caraId, () => volcar.current())
@@ -448,6 +456,7 @@ function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.Ref
     if (!editor || editor.isDestroyed) return
     const c = getStore().contenidos[caraId] ?? DOC_VACIO
     editor.commands.setContent(c, { emitUpdate: false })
+    base.current = editor.state.doc
     programarRevision(caraId)
   }, [version, editor, caraId])
 

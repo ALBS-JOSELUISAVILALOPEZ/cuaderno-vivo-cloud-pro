@@ -56,6 +56,8 @@ export function PanelBuscar() {
   const [soloCuaderno, setSoloCuaderno] = useState(false)
   const [actual, setActual] = useState(-1)
   const [reemplazo, setReemplazo] = useState('')
+  // Al cambiar lo que se busca, se vuelve a empezar desde el primer resultado.
+  useEffect(() => setActual(-1), [termino, soloCuaderno])
   // `contenidos` no se usa dentro, pero cada cambio del texto debe rehacer la búsqueda.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const resultados = useMemo(() => buscarEnBiblioteca(termino, soloCuaderno ? cuadernoId : null), [termino, soloCuaderno, cuadernoId, contenidos])
@@ -126,7 +128,7 @@ export function PanelBuscar() {
           }}
         />
         <div className="cv-fila-botones">
-          <span className="cv-contador">{termino.trim().length < 2 ? 'Escribe 2 letras o más' : `${resultados.length ? actual + 1 : 0} de ${resultados.length}`}</span>
+          <span className="cv-contador">{termino.trim().length < 2 ? 'Escribe 2 letras o más' : actual >= 0 && actual < resultados.length ? `${actual + 1} de ${resultados.length}` : resultados.length ? `${resultados.length} resultado${resultados.length === 1 ? '' : 's'} · Enter para ir` : 'Sin resultados'}</span>
           <button className="btn-icono" title="Anterior (Shift+Enter)" onClick={() => ir(actual - 1)} disabled={!resultados.length}>
             <ChevronUp size={15} />
           </button>

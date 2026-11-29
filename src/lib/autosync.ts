@@ -14,7 +14,9 @@ import { bajar, decidir, enSerie, leerNube, subir, yaSincronizo, type DecisionSy
  * - Si cambiaron los dos lados, no decide sola: avisa y espera a que elijas en Archivo › Nube.
  */
 
-export type EstadoNube = 'apagada' | 'al-dia' | 'pendiente' | 'subiendo' | 'bajando' | 'conflicto' | 'sin-conexion' | 'error'
+/** apagada = no hay nube configurada; sin-sesion = falta entrar; manual = la automática está apagada. */
+export type EstadoNube = 'apagada' | 'sin-sesion' | 'manual' | 'al-dia' | 'pendiente' | 'subiendo' | 'bajando' | 'conflicto' | 'sin-conexion' | 'error'
+const INACTIVOS: EstadoNube[] = ['apagada', 'sin-sesion', 'manual']
 
 interface InfoNube {
   estado: EstadoNube
@@ -72,7 +74,7 @@ export async function llevarALaNube(reemplazar: boolean): Promise<number> {
 
 /** Después de elegir en el diálogo qué conservar, la sincronización automática sigue. */
 export function marcarAlDia() {
-  poner('al-dia', { hora: Date.now() })
+  poner(useNube.getState().automatica ? 'al-dia' : 'manual', { hora: Date.now() })
 }
 
 /**
@@ -88,11 +90,11 @@ export function sincronizarAhora(manual = false): Promise<DecisionSync | 'sin-se
   return enSerie(async () => {
     const { automatica, estado } = useNube.getState()
     if (!(await haySesion().catch(() => false))) {
-      poner('apagada')
+      poner(nube() ? 'sin-sesion' : 'apagada')
       return 'sin-sesion' as const
     }
     if (!manual && !automatica) {
-      poner('apagada')
+      poner('manual')
       return 'apagada' as const
     }
     // Con un conflicto abierto solo se sigue cuando el usuario elige (o pulsa Sincronizar).
@@ -117,7 +119,7 @@ export function sincronizarAhora(manual = false): Promise<DecisionSync | 'sin-se
         if (!manual) getStore().avisar('Hay cambios aquí y en la nube. Abre Archivo › Nube (Supabase)… y elige cuál conservar.', 'error')
         return d
       }
-      poner('al-dia', { hora: Date.now() })
+      poner(useNube.getState().automatica ? 'al-dia' : 'manual', { hora: Date.now() })
       return d
     } catch (e) {
       const mensaje = e instanceof Error ? e.message : String(e)
@@ -131,7 +133,7 @@ export function sincronizarAhora(manual = false): Promise<DecisionSync | 'sin-se
 /** Tras cada guardado local: espera unos segundos de calma y sube. */
 function programar() {
   const { automatica, estado } = useNube.getState()
-  if (!automatica || estado === 'apagada' || estado === 'conflicto') return
+  if (!automatica || INACTIVOS.includes(estado) || estado === 'conflicto') return
   if (!primeraPendiente) primeraPendiente = Date.now()
   if (temporizador) clearTimeout(temporizador)
   if (estado === 'al-dia' || estado === 'error' || estado === 'sin-conexion') poner('pendiente', { hora: useNube.getState().hora })
@@ -153,7 +155,7 @@ export function vigilarSesion() {
   const { data } = sb.auth.onAuthStateChange((evento) => {
     // Las llamadas a Supabase no se hacen dentro de este aviso (lo recomienda supabase-js).
     if (evento === 'SIGNED_IN' || evento === 'INITIAL_SESSION') setTimeout(() => void sincronizarAhora(), 0)
-    if (evento === 'SIGNED_OUT') setTimeout(() => poner('apagada'), 0)
+    if (evento === 'SIGNED_OUT') setTimeout(() => poner('sin-sesion', { hora: null }), 0)
   })
   suscripcion = data.subscription
 }
@@ -165,7 +167,7 @@ export async function fijarAutomatica(v: boolean) {
   else {
     if (temporizador) clearTimeout(temporizador)
     temporizador = null
-    poner('apagada')
+    poner('manual')
   }
 }
 
@@ -181,10 +183,12 @@ export async function iniciarSincronizacion() {
   })
   document.addEventListener('visibilitychange', () => {
     // Al salir de la pestaña se sube lo pendiente; al volver se mira si otro equipo cambió algo.
-    if (useNube.getState().estado !== 'apagada') void sincronizarAhora()
+    if (!INACTIVOS.includes(useNube.getState().estado)) void sincronizarAhora()
   })
-  window.addEventListener('online', () => void sincronizarAhora())
+  window.addEventListener('online', () => {
+    if (!INACTIVOS.includes(useNube.getState().estado)) void sincronizarAhora()
+  })
   setInterval(() => {
-    if (document.visibilityState === 'visible' && useNube.getState().estado !== 'apagada') void sincronizarAhora()
+    if (document.visibilityState === 'visible' && !INACTIVOS.includes(useNube.getState().estado)) void sincronizarAhora()
   }, REVISION_MS)
 }

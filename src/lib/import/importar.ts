@@ -182,7 +182,12 @@ export function importarJSON(texto: string): ResultadoImport {
   throw new Error('No reconozco el formato. Usa un respaldo JSON de Cuaderno Vivo.')
 }
 
-/** Une una biblioteca importada con la actual sin pisar nada (ids nuevos si chocan). */
+/**
+ * Une una biblioteca importada con la actual sin pisar nada (ids nuevos si chocan).
+ * Un tomo con el mismo nombre que uno existente no se duplica: sus libros entran en él, y lo mismo
+ * con los libros del mismo nombre. Los cuadernos siempre se agregan; si ya hay uno con ese nombre
+ * en el mismo libro, el importado lleva «(importado)» para distinguirlo.
+ */
 export function fusionar(actual: Biblioteca, contActual: Contenidos, nueva: ResultadoImport): { biblioteca: Biblioteca; contenidos: Contenidos } {
   const b: Biblioteca = JSON.parse(JSON.stringify(actual))
   const c: Contenidos = { ...contActual }
@@ -192,20 +197,30 @@ export function fusionar(actual: Biblioteca, contActual: Contenidos, nueva: Resu
     if (!mapa.has(id)) mapa.set(id, choca(id) ? uid(pref) : id)
     return mapa.get(id)!
   }
+  const clave = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
   const n = nueva.biblioteca
   for (const tid of n.tomoIds) {
     const t = n.tomos[tid]
-    const ntid = nid(tid, 'tomo')
-    b.tomos[ntid] = { ...t, id: ntid, libroIds: t.libroIds.map((x) => nid(x, 'libro')) }
-    b.tomoIds.push(ntid)
+    const igual = b.tomoIds.find((x) => clave(b.tomos[x].titulo) === clave(t.titulo))
+    const ntid = igual ?? nid(tid, 'tomo')
+    if (!igual) {
+      b.tomos[ntid] = { ...t, id: ntid, libroIds: [] }
+      b.tomoIds.push(ntid)
+    }
     for (const lid of t.libroIds) {
       const l = n.libros[lid]
-      const nl = nid(lid, 'libro')
-      b.libros[nl] = { ...l, id: nl, tomoId: ntid, cuadernoIds: l.cuadernoIds.map((x) => nid(x, 'cuad')) }
+      const libroIgual = b.tomos[ntid].libroIds.find((x) => clave(b.libros[x].titulo) === clave(l.titulo))
+      const nl = libroIgual ?? nid(lid, 'libro')
+      if (!libroIgual) {
+        b.libros[nl] = { ...l, id: nl, tomoId: ntid, cuadernoIds: [] }
+        b.tomos[ntid].libroIds.push(nl)
+      }
       for (const cid of l.cuadernoIds) {
         const cu = n.cuadernos[cid]
         const nc = nid(cid, 'cuad')
-        b.cuadernos[nc] = { ...cu, id: nc, libroId: nl, hojaIds: cu.hojaIds.map((x) => nid(x, 'hoja')) }
+        const repetido = b.libros[nl].cuadernoIds.some((x) => clave(b.cuadernos[x].titulo) === clave(cu.titulo))
+        b.cuadernos[nc] = { ...cu, id: nc, libroId: nl, titulo: repetido ? `${cu.titulo} (importado)` : cu.titulo, hojaIds: cu.hojaIds.map((x) => nid(x, 'hoja')) }
+        b.libros[nl].cuadernoIds.push(nc)
         for (const hid of cu.hojaIds) {
           const h = n.hojas[hid]
           const nh = nid(hid, 'hoja')
