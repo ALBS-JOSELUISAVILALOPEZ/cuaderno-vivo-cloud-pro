@@ -1,0 +1,336 @@
+import { useState } from 'react'
+import { useEditorState } from '@tiptap/react'
+import type { Editor } from '@tiptap/core'
+import {
+  Undo2, Redo2, Bold, Italic, Underline, Strikethrough, Subscript, Superscript, AlignLeft, AlignCenter, AlignRight, AlignJustify,
+  List, ListOrdered, ListChecks, IndentDecrease, IndentIncrease, Quote, Code, SquareCode, Link2, Eraser, Highlighter, Baseline,
+  Table2, ImagePlus, ClipboardList, MessageCircleQuestion, StickyNote, MessageSquarePlus, Minus, Plus, ChevronDown,
+} from 'lucide-react'
+import { useEditorActivo } from '../editor/registro'
+import { useStore, getStore } from '../store/useStore'
+import { FUENTES, pilaFuente } from '../lib/paper'
+import type { EstiloNumero, EstiloVineta } from '../editor/extensions/listas'
+import { BarraTabla } from './BarraTabla'
+
+const TAMANOS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32, 36, 40, 48, 56, 64, 72]
+const INTERLINEADOS = ['1', '1.15', '1.3', '1.5', '1.75', '2', '2.5', '3']
+const VINETAS: [EstiloVineta, string][] = [
+  ['auto', 'Automática por nivel (● ○ ■ –)'],
+  ['disc', '● Círculo relleno'],
+  ['circle', '○ Círculo'],
+  ['square', '■ Cuadrado'],
+  ['guion', '– Guion'],
+  ['flecha', '➤ Flecha'],
+  ['check', '✓ Visto'],
+]
+const NUMEROS: [EstiloNumero, string][] = [
+  ['decimal', '1. 2. 3.'],
+  ['jerarquico', '1 → 1.1 → 1.1.1 (Tab / Shift+Tab)'],
+  ['lower-alpha', 'a. b. c.'],
+  ['upper-alpha', 'A. B. C.'],
+  ['lower-roman', 'i. ii. iii.'],
+  ['upper-roman', 'I. II. III.'],
+]
+
+function primeraFuente(ff: string | undefined): string {
+  if (!ff) return ''
+  return ff.split(',')[0].replace(/["']/g, '').trim()
+}
+
+/** Botón que no roba el foco al editor (la selección se conserva). */
+export function BtnHerr({ titulo, activo, deshabilitado, onClick, children, className }: { titulo: string; activo?: boolean; deshabilitado?: boolean; onClick: () => void; children: React.ReactNode; className?: string }) {
+  return (
+    <button
+      type="button"
+      className={`btn-herr ${activo ? 'on' : ''} ${className ?? ''}`}
+      title={titulo}
+      aria-label={titulo}
+      aria-pressed={activo}
+      disabled={deshabilitado}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  )
+}
+
+export function BarraFormato() {
+  const editor = useEditorActivo()
+  const caraActiva = useStore((s) => (s.ui.caraActivaId ? s.biblioteca.caras[s.ui.caraActivaId] : undefined))
+  const lectura = useStore((s) => s.ui.lectura)
+  const estado = useEditorState({
+    editor,
+    selector: ({ editor: e }) => {
+      if (!e) return null
+      const ts = e.getAttributes('textStyle')
+      const nivel = [1, 2, 3, 4].find((l) => e.isActive('heading', { level: l }))
+      const parrafo = e.getAttributes(nivel ? 'heading' : 'paragraph')
+      return {
+        bold: e.isActive('bold'),
+        italic: e.isActive('italic'),
+        underline: e.isActive('underline'),
+        strike: e.isActive('strike'),
+        sub: e.isActive('subscript'),
+        sup: e.isActive('superscript'),
+        code: e.isActive('code'),
+        codeBlock: e.isActive('codeBlock'),
+        quote: e.isActive('blockquote'),
+        link: e.isActive('link'),
+        bullet: e.isActive('bulletList'),
+        ordered: e.isActive('orderedList'),
+        task: e.isActive('taskList'),
+        tabla: e.isActive('table'),
+        align: (['left', 'center', 'right', 'justify'] as const).find((a) => e.isActive({ textAlign: a })) ?? 'left',
+        nivel: nivel ?? 0,
+        fontSize: ts.fontSize as string | undefined,
+        fontFamily: ts.fontFamily as string | undefined,
+        color: ts.color as string | undefined,
+        interlineado: (parrafo.interlineado as string | undefined) ?? '',
+        puedeDeshacer: e.can().undo(),
+        puedeRehacer: e.can().redo(),
+        vacia: e.state.selection.empty,
+      }
+    },
+  })
+  const [colorLetra, setColorLetra] = useState('#dc2626')
+  const [colorResaltado, setColorResaltado] = useState('#fde047')
+  const [menuLista, setMenuLista] = useState<'vin' | 'num' | null>(null)
+
+  const sin = !editor || !estado || lectura
+  const cadena = () => (editor as Editor).chain().focus()
+  const base = caraActiva?.props.tamanoBasePx ?? 15
+  const tamActual = estado?.fontSize ? parseFloat(estado.fontSize) : base
+  const setTam = (n: number) => {
+    if (!editor) return
+    const v = Math.max(8, Math.min(72, Math.round(n)))
+    cadena().setFontSize(`${v}px`).run()
+  }
+  const fuenteActual = primeraFuente(estado?.fontFamily) || caraActiva?.props.fuenteBase || 'Inter'
+
+  return (
+    <div className="cv-barra" role="toolbar" aria-label="Formato del texto">
+      <div className="cv-grupo">
+        <BtnHerr titulo="Deshacer (Ctrl+Z)" deshabilitado={sin || !estado?.puedeDeshacer} onClick={() => cadena().undo().run()}>
+          <Undo2 size={16} />
+        </BtnHerr>
+        <BtnHerr titulo="Rehacer (Ctrl+Y)" deshabilitado={sin || !estado?.puedeRehacer} onClick={() => cadena().redo().run()}>
+          <Redo2 size={16} />
+        </BtnHerr>
+      </div>
+      <div className="cv-grupo">
+        <select
+          className="cv-sel-fuente"
+          aria-label="Fuente (solo la selección o donde está el cursor)"
+          title="Fuente: se aplica solo a lo seleccionado o a lo que escribas desde el cursor"
+          disabled={sin}
+          value={fuenteActual}
+          onChange={(e) => editor && cadena().setFontFamily(pilaFuente(e.target.value)).run()}
+          style={{ fontFamily: pilaFuente(fuenteActual) }}
+        >
+          {FUENTES.map((f) => (
+            <option key={f} value={f} style={{ fontFamily: pilaFuente(f) }}>
+              {f}
+            </option>
+          ))}
+        </select>
+        <BtnHerr titulo="Reducir tamaño" deshabilitado={sin} onClick={() => setTam(tamActual - 1)}>
+          <Minus size={14} />
+        </BtnHerr>
+        <input
+          className="cv-tam"
+          type="number"
+          min={8}
+          max={72}
+          list="cv-tamanos"
+          aria-label="Tamaño de letra (solo la selección o el cursor)"
+          title="Tamaño de letra: solo a lo seleccionado o a lo que escribas desde el cursor (8 a 72)"
+          disabled={sin}
+          value={Math.round(tamActual)}
+          onChange={(e) => {
+            const n = Number(e.target.value)
+            if (n >= 8 && n <= 72) setTam(n)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              setTam(Number((e.target as HTMLInputElement).value))
+            }
+          }}
+        />
+        <datalist id="cv-tamanos">
+          {TAMANOS.map((t) => (
+            <option key={t} value={t} />
+          ))}
+        </datalist>
+        <BtnHerr titulo="Aumentar tamaño" deshabilitado={sin} onClick={() => setTam(tamActual + 1)}>
+          <Plus size={14} />
+        </BtnHerr>
+      </div>
+      <div className="cv-grupo">
+        <BtnHerr titulo="Negrita (Ctrl+B)" activo={estado?.bold} deshabilitado={sin} onClick={() => cadena().toggleBold().run()}>
+          <Bold size={16} />
+        </BtnHerr>
+        <BtnHerr titulo="Cursiva (Ctrl+I)" activo={estado?.italic} deshabilitado={sin} onClick={() => cadena().toggleItalic().run()}>
+          <Italic size={16} />
+        </BtnHerr>
+        <BtnHerr titulo="Subrayado (Ctrl+U)" activo={estado?.underline} deshabilitado={sin} onClick={() => cadena().toggleUnderline().run()}>
+          <Underline size={16} />
+        </BtnHerr>
+        <BtnHerr titulo="Tachado (Ctrl+Shift+S)" activo={estado?.strike} deshabilitado={sin} onClick={() => cadena().toggleStrike().run()}>
+          <Strikethrough size={16} />
+        </BtnHerr>
+        <BtnHerr titulo="Subíndice (Ctrl+,)" activo={estado?.sub} deshabilitado={sin} onClick={() => cadena().toggleSubscript().run()}>
+          <Subscript size={16} />
+        </BtnHerr>
+        <BtnHerr titulo="Superíndice (Ctrl+.)" activo={estado?.sup} deshabilitado={sin} onClick={() => cadena().toggleSuperscript().run()}>
+          <Superscript size={16} />
+        </BtnHerr>
+      </div>
+      <div className="cv-grupo cv-color" title="Color de letra">
+        <Baseline size={16} style={{ color: colorLetra }} />
+        <input type="color" aria-label="Elegir color de letra" value={colorLetra} onChange={(e) => setColorLetra(e.target.value)} />
+        <button className="btn-mini" disabled={sin} onMouseDown={(e) => e.preventDefault()} onClick={() => cadena().setColor(colorLetra).run()}>
+          Aplicar
+        </button>
+        <button className="btn-mini" disabled={sin} onMouseDown={(e) => e.preventDefault()} onClick={() => cadena().unsetColor().run()}>
+          Quitar
+        </button>
+      </div>
+      <div className="cv-grupo cv-color" title="Resaltador">
+        <Highlighter size={16} style={{ color: colorResaltado }} />
+        <input type="color" aria-label="Elegir color del resaltador" value={colorResaltado} onChange={(e) => setColorResaltado(e.target.value)} />
+        <button className="btn-mini" disabled={sin} onMouseDown={(e) => e.preventDefault()} onClick={() => cadena().setHighlight({ color: colorResaltado }).run()}>
+          Aplicar
+        </button>
+        <button className="btn-mini" disabled={sin} onMouseDown={(e) => e.preventDefault()} onClick={() => cadena().unsetHighlight().run()}>
+          Quitar
+        </button>
+      </div>
+      <div className="cv-grupo">
+        <select
+          aria-label="Estilo de párrafo"
+          title="Estilo de párrafo"
+          disabled={sin}
+          value={estado?.nivel ?? 0}
+          onChange={(e) => {
+            const n = Number(e.target.value)
+            if (n === 0) cadena().setParagraph().run()
+            else cadena().setHeading({ level: n as 1 | 2 | 3 | 4 }).run()
+          }}
+        >
+          <option value={0}>Normal</option>
+          <option value={1}>Título 1</option>
+          <option value={2}>Título 2</option>
+          <option value={3}>Título 3</option>
+          <option value={4}>Título 4</option>
+        </select>
+        <BtnHerr titulo="Alinear a la izquierda (Ctrl+Shift+L)" activo={estado?.align === 'left'} deshabilitado={sin} onClick={() => cadena().setTextAlign('left').run()}>
+          <AlignLeft size={16} />
+        </BtnHerr>
+        <BtnHerr titulo="Centrar (Ctrl+Shift+E)" activo={estado?.align === 'center'} deshabilitado={sin} onClick={() => cadena().setTextAlign('center').run()}>
+          <AlignCenter size={16} />
+        </BtnHerr>
+        <BtnHerr titulo="Alinear a la derecha (Ctrl+Shift+R)" activo={estado?.align === 'right'} deshabilitado={sin} onClick={() => cadena().setTextAlign('right').run()}>
+          <AlignRight size={16} />
+        </BtnHerr>
+        <BtnHerr titulo="Justificar (Ctrl+Shift+J)" activo={estado?.align === 'justify'} deshabilitado={sin} onClick={() => cadena().setTextAlign('justify').run()}>
+          <AlignJustify size={16} />
+        </BtnHerr>
+        <select
+          aria-label="Interlineado"
+          title="Interlineado del párrafo"
+          disabled={sin}
+          value={estado?.interlineado ?? ''}
+          onChange={(e) => cadena().setInterlineado(e.target.value || null).run()}
+        >
+          <option value="">Interl. base</option>
+          {INTERLINEADOS.map((v) => (
+            <option key={v} value={v}>
+              {v.replace('.', ',')}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="cv-grupo cv-listas">
+        <BtnHerr titulo="Viñetas" activo={estado?.bullet} deshabilitado={sin} onClick={() => cadena().toggleBulletList().run()}>
+          <List size={16} />
+        </BtnHerr>
+        <BtnHerr titulo="Estilo de viñetas" deshabilitado={sin} className="flecha" onClick={() => setMenuLista(menuLista === 'vin' ? null : 'vin')}>
+          <ChevronDown size={12} />
+        </BtnHerr>
+        <BtnHerr titulo="Numeración" activo={estado?.ordered} deshabilitado={sin} onClick={() => cadena().toggleOrderedList().run()}>
+          <ListOrdered size={16} />
+        </BtnHerr>
+        <BtnHerr titulo="Estilo de numeración" deshabilitado={sin} className="flecha" onClick={() => setMenuLista(menuLista === 'num' ? null : 'num')}>
+          <ChevronDown size={12} />
+        </BtnHerr>
+        <BtnHerr titulo="Lista de tareas" activo={estado?.task} deshabilitado={sin} onClick={() => cadena().toggleTaskList().run()}>
+          <ListChecks size={16} />
+        </BtnHerr>
+        {menuLista && (
+          <div className="cv-menu cv-menu-listas" role="menu" onMouseLeave={() => setMenuLista(null)}>
+            {(menuLista === 'vin' ? VINETAS : NUMEROS).map(([v, et]) => (
+              <button
+                key={v}
+                role="menuitem"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  if (menuLista === 'vin') cadena().setEstiloVinetas(v as EstiloVineta).run()
+                  else cadena().setEstiloNumeros(v as EstiloNumero).run()
+                  setMenuLista(null)
+                }}
+              >
+                {et}
+              </button>
+            ))}
+          </div>
+        )}
+        <BtnHerr titulo="Reducir sangría / subir nivel (Shift+Tab)" deshabilitado={sin} onClick={() => (estado?.bullet || estado?.ordered ? cadena().liftListItem('listItem').run() : estado?.task ? cadena().liftListItem('taskItem').run() : cadena().reducirSangria().run())}>
+          <IndentDecrease size={16} />
+        </BtnHerr>
+        <BtnHerr titulo="Aumentar sangría / bajar nivel (Tab)" deshabilitado={sin} onClick={() => (estado?.bullet || estado?.ordered ? cadena().sinkListItem('listItem').run() : estado?.task ? cadena().sinkListItem('taskItem').run() : cadena().aumentarSangria().run())}>
+          <IndentIncrease size={16} />
+        </BtnHerr>
+      </div>
+      <div className="cv-grupo">
+        <BtnHerr titulo="Cita" activo={estado?.quote} deshabilitado={sin} onClick={() => cadena().toggleBlockquote().run()}>
+          <Quote size={16} />
+        </BtnHerr>
+        <BtnHerr titulo="Código en línea (Ctrl+E)" activo={estado?.code} deshabilitado={sin} onClick={() => cadena().toggleCode().run()}>
+          <Code size={16} />
+        </BtnHerr>
+        <BtnHerr titulo="Bloque de código (Ctrl+Alt+C)" activo={estado?.codeBlock} deshabilitado={sin} onClick={() => cadena().toggleCodeBlock().run()}>
+          <SquareCode size={16} />
+        </BtnHerr>
+        <BtnHerr titulo="Enlace (Ctrl+K)" activo={estado?.link} deshabilitado={sin} onClick={() => getStore().abrirDialogo('enlace')}>
+          <Link2 size={16} />
+        </BtnHerr>
+        <BtnHerr titulo="Quitar formato" deshabilitado={sin} onClick={() => cadena().unsetAllMarks().setInterlineado(null).run()}>
+          <Eraser size={16} />
+        </BtnHerr>
+      </div>
+      <div className="cv-grupo">
+        <BtnHerr titulo="Insertar tabla" deshabilitado={sin} onClick={() => getStore().abrirDialogo('tabla')}>
+          <Table2 size={16} />
+        </BtnHerr>
+        <BtnHerr titulo="Insertar imagen" deshabilitado={sin} onClick={() => getStore().abrirDialogo('imagen')}>
+          <ImagePlus size={16} />
+        </BtnHerr>
+        <BtnHerr titulo="Protocolo de 6 partes" deshabilitado={sin} onClick={() => getStore().abrirDialogo('protocolo')}>
+          <ClipboardList size={16} />
+        </BtnHerr>
+        <BtnHerr titulo="Repregunta" deshabilitado={sin} onClick={() => getStore().abrirDialogo('repregunta')}>
+          <MessageCircleQuestion size={16} />
+        </BtnHerr>
+        <BtnHerr titulo="Nota al margen (sobre el texto seleccionado)" deshabilitado={sin} onClick={() => getStore().abrirDialogo('nota')}>
+          <StickyNote size={16} />
+        </BtnHerr>
+        <BtnHerr titulo="Comentario anclado (sobre el texto seleccionado)" deshabilitado={sin} onClick={() => getStore().abrirDialogo('comentario')}>
+          <MessageSquarePlus size={16} />
+        </BtnHerr>
+      </div>
+      {estado?.tabla && !lectura && editor && <BarraTabla editor={editor} />}
+    </div>
+  )
+}

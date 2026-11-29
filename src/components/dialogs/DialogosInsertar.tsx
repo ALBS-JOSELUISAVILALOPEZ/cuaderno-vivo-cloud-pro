@@ -1,0 +1,512 @@
+import { useMemo, useState } from 'react'
+import { ClipboardList, ImagePlus, Link2, MessageCircleQuestion, MessageSquarePlus, Paperclip, StickyNote, Table2, Video as IconoVideo } from 'lucide-react'
+import { Modal, Campo } from './Modal'
+import { anchoUtilPx, caraDestino, editorDestino, textoSeleccionado } from './util'
+import { getStore, useStore, carasDeCuaderno, numeracion } from '../../store/useStore'
+import { parsearProtocolo, PARTES_PROTOCOLO, type ContenidoProtocolo } from '../../lib/protocolo'
+import { cargarImagen, comprimirImagen, leerComoDataURL, tamanoLegible } from '../../lib/archivos'
+import { analizarVideo } from '../../editor/nodos/Medios'
+import { ahora, uid } from '../../lib/ids'
+
+const COLORES_NOTA = ['#f59e0b', '#ef4444', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899']
+
+function sinEditor() {
+  getStore().avisar('Haz clic primero dentro de una hoja para elegir dónde insertar.', 'info')
+  getStore().cerrarDialogo()
+}
+
+function Pie({ onAceptar, texto = 'Insertar', deshabilitado }: { onAceptar: () => void; texto?: string; deshabilitado?: boolean }) {
+  return (
+    <>
+      <button className="btn" onClick={() => getStore().cerrarDialogo()}>
+        Cancelar
+      </button>
+      <button className="btn primario" disabled={deshabilitado} onClick={onAceptar}>
+        {texto}
+      </button>
+    </>
+  )
+}
+
+/* ------------------------------------------------------------------ Tabla */
+
+export function DialogoTabla() {
+  const [filas, setFilas] = useState(3)
+  const [columnas, setColumnas] = useState(3)
+  const [cabecera, setCabecera] = useState(true)
+  const [ancho, setAncho] = useState<'completo' | 'tres' | 'mitad'>('completo')
+  const insertar = () => {
+    const ed = editorDestino()
+    if (!ed) return sinEditor()
+    const util = anchoUtilPx(caraDestino())
+    const anchoPx = Math.round(ancho === 'completo' ? util : ancho === 'tres' ? util * 0.75 : util * 0.5)
+    ed.chain().focus().insertarTabla({ filas: Math.max(1, Math.min(60, filas)), columnas: Math.max(1, Math.min(20, columnas)), cabecera, anchoPx }).run()
+    getStore().cerrarDialogo()
+  }
+  return (
+    <Modal titulo="Insertar tabla" icono={<Table2 size={18} />} ancho={420} pie={<Pie onAceptar={insertar} />}>
+      <div className="cv-fila-campos">
+        <Campo etiqueta="Filas" id="t-filas">
+          <input id="t-filas" type="number" min={1} max={60} value={filas} onChange={(e) => setFilas(Number(e.target.value) || 1)} />
+        </Campo>
+        <Campo etiqueta="Columnas" id="t-cols">
+          <input id="t-cols" type="number" min={1} max={20} value={columnas} onChange={(e) => setColumnas(Number(e.target.value) || 1)} />
+        </Campo>
+      </div>
+      <Campo etiqueta="Ancho" id="t-ancho">
+        <select id="t-ancho" value={ancho} onChange={(e) => setAncho(e.target.value as typeof ancho)}>
+          <option value="completo">Todo el ancho de la hoja</option>
+          <option value="tres">Tres cuartos</option>
+          <option value="mitad">Mitad</option>
+        </select>
+      </Campo>
+      <label className="cv-check">
+        <input type="checkbox" checked={cabecera} onChange={(e) => setCabecera(e.target.checked)} />
+        <span>Primera fila como encabezado (se repite si la tabla pasa a otra cara)</span>
+      </label>
+      <p className="cv-ayuda">Después puedes arrastrar el borde de cada columna o fila. Al ensanchar una columna las demás no se encogen.</p>
+    </Modal>
+  )
+}
+
+/* ----------------------------------------------------------------- Imagen */
+
+export function DialogoImagen() {
+  const [pestana, setPestana] = useState<'archivo' | 'url'>('archivo')
+  const [src, setSrc] = useState('')
+  const [url, setUrl] = useState('')
+  const [alt, setAlt] = useState('')
+  const [dim, setDim] = useState<{ w: number; h: number } | null>(null)
+  const [error, setError] = useState('')
+  const [cargando, setCargando] = useState(false)
+
+  const elegir = async (f: File | undefined) => {
+    if (!f) return
+    if (!f.type.startsWith('image/')) return setError('El archivo no es una imagen.')
+    setCargando(true)
+    setError('')
+    try {
+      const r = f.type === 'image/svg+xml' || f.type === 'image/gif' ? { src: await leerComoDataURL(f), ...(await medir(await leerComoDataURL(f))) } : await comprimirImagen(f)
+      setSrc(r.src)
+      setDim({ w: r.ancho, h: r.alto })
+      if (!alt) setAlt(f.name.replace(/\.[^.]+$/, ''))
+    } catch {
+      setError('No se pudo leer la imagen.')
+    } finally {
+      setCargando(false)
+    }
+  }
+  const medir = async (s: string) => {
+    const img = await cargarImagen(s)
+    return { ancho: img.naturalWidth || 600, alto: img.naturalHeight || 400 }
+  }
+  const probarUrl = async () => {
+    if (!url.trim()) return
+    setCargando(true)
+    setError('')
+    try {
+      const m = await medir(url.trim())
+      setSrc(url.trim())
+      setDim({ w: m.ancho, h: m.alto })
+    } catch {
+      setSrc(url.trim())
+      setDim(null)
+      setError('No pude previsualizarla (puede que el sitio no lo permita). Se insertará igual.')
+    } finally {
+      setCargando(false)
+    }
+  }
+  const insertar = () => {
+    const ed = editorDestino()
+    if (!ed) return sinEditor()
+    const util = anchoUtilPx(caraDestino())
+    const ancho = Math.min(util, dim?.w ?? util)
+    ed.chain().focus().insertarFigura({ src, alt, ancho, natW: dim?.w, natH: dim?.h }).run()
+    getStore().cerrarDialogo()
+  }
+  return (
+    <Modal titulo="Insertar imagen" icono={<ImagePlus size={18} />} pie={<Pie onAceptar={insertar} deshabilitado={!src || cargando} />}>
+      <div className="cv-pestanas" role="tablist">
+        <button role="tab" aria-selected={pestana === 'archivo'} className={pestana === 'archivo' ? 'on' : ''} onClick={() => setPestana('archivo')}>
+          Desde tu equipo
+        </button>
+        <button role="tab" aria-selected={pestana === 'url'} className={pestana === 'url' ? 'on' : ''} onClick={() => setPestana('url')}>
+          Desde una dirección web
+        </button>
+      </div>
+      {pestana === 'archivo' ? (
+        <label
+          className="cv-soltar"
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault()
+            void elegir(e.dataTransfer.files[0])
+          }}
+        >
+          <input type="file" accept="image/*" onChange={(e) => void elegir(e.target.files?.[0])} />
+          <span>Arrastra una imagen aquí o haz clic para elegirla. También puedes pegarla con Ctrl+V directamente en la hoja.</span>
+        </label>
+      ) : (
+        <div className="cv-fila-botones">
+          <input className="cv-filtro" placeholder="https://…/imagen.png" value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && probarUrl()} aria-label="Dirección de la imagen" />
+          <button className="btn" onClick={probarUrl}>
+            Ver
+          </button>
+        </div>
+      )}
+      {cargando && <p className="cv-ayuda">Cargando…</p>}
+      {error && <p className="cv-aviso">{error}</p>}
+      {src && (
+        <div className="cv-vista-previa">
+          <img src={src} alt={alt} />
+          {dim && (
+            <small>
+              {dim.w} × {dim.h} px
+            </small>
+          )}
+        </div>
+      )}
+      <Campo etiqueta="Texto alternativo (describe la imagen)" id="img-alt">
+        <input id="img-alt" value={alt} onChange={(e) => setAlt(e.target.value)} />
+      </Campo>
+      <p className="cv-ayuda">Ya en la hoja: arrastra las esquinas para cambiar el tamaño, recorta, alinea, agrega leyenda y anotaciones numeradas.</p>
+    </Modal>
+  )
+}
+
+/* ------------------------------------------------------------------ Video */
+
+export function DialogoVideo() {
+  const [url, setUrl] = useState('')
+  const [archivo, setArchivo] = useState<{ datos: string; nombre: string; tamano: number } | null>(null)
+  const info = analizarVideo(archivo?.datos ?? url)
+  const insertar = () => {
+    const ed = editorDestino()
+    if (!ed) return sinEditor()
+    ed.chain().focus().insertarVideo(archivo?.datos ?? url.trim()).run()
+    getStore().cerrarDialogo()
+  }
+  return (
+    <Modal titulo="Insertar video" icono={<IconoVideo size={18} />} pie={<Pie onAceptar={insertar} deshabilitado={!info} />}>
+      <Campo etiqueta="Enlace de YouTube, Vimeo o archivo .mp4/.webm" id="v-url">
+        <input id="v-url" placeholder="https://www.youtube.com/watch?v=…" value={url} onChange={(e) => { setUrl(e.target.value); setArchivo(null) }} />
+      </Campo>
+      <p className="cv-ayuda">O sube un video corto de tu equipo (hasta 40 MB; se guarda dentro del cuaderno):</p>
+      <input
+        type="file"
+        accept="video/mp4,video/webm,video/ogg"
+        aria-label="Archivo de video"
+        onChange={async (e) => {
+          const f = e.target.files?.[0]
+          if (!f) return
+          if (f.size > 40 * 1024 * 1024) return getStore().avisar('El video pesa más de 40 MB. Súbelo a YouTube y pega el enlace.', 'error')
+          setArchivo({ datos: await leerComoDataURL(f), nombre: f.name, tamano: f.size })
+        }}
+      />
+      {archivo && (
+        <p className="cv-ayuda">
+          {archivo.nombre} · {tamanoLegible(archivo.tamano)}
+        </p>
+      )}
+      {(url || archivo) && !info && <p className="cv-aviso">No reconozco ese enlace como video.</p>}
+      {info && info.tipo !== 'archivo' && (
+        <div className="cv-vista-previa video">
+          <iframe src={info.src} title="Vista previa del video" allowFullScreen />
+        </div>
+      )}
+    </Modal>
+  )
+}
+
+/* ---------------------------------------------------------------- Adjunto */
+
+export function DialogoAdjunto() {
+  const [f, setF] = useState<{ nombre: string; mime: string; tamano: number; datos: string } | null>(null)
+  const insertar = () => {
+    const ed = editorDestino()
+    if (!ed || !f) return sinEditor()
+    ed.chain().focus().insertarAdjunto(f).run()
+    getStore().cerrarDialogo()
+  }
+  return (
+    <Modal titulo="Adjuntar archivo" icono={<Paperclip size={18} />} ancho={460} pie={<Pie onAceptar={insertar} deshabilitado={!f} />}>
+      <label className="cv-soltar">
+        <input
+          type="file"
+          onChange={async (e) => {
+            const a = e.target.files?.[0]
+            if (!a) return
+            if (a.size > 20 * 1024 * 1024) return getStore().avisar('El archivo pesa más de 20 MB.', 'error')
+            setF({ nombre: a.name, mime: a.type || 'application/octet-stream', tamano: a.size, datos: await leerComoDataURL(a) })
+          }}
+        />
+        <span>{f ? `${f.nombre} · ${tamanoLegible(f.tamano)}` : 'Elige un PDF, Excel, Word o cualquier archivo (hasta 20 MB).'}</span>
+      </label>
+      <p className="cv-ayuda">Queda como una ficha en la hoja: clic para abrir o descargar.</p>
+    </Modal>
+  )
+}
+
+/* -------------------------------------------------------------- Protocolo */
+
+export function DialogoProtocolo() {
+  const [titulo, setTitulo] = useState('')
+  const [pegar, setPegar] = useState(false)
+  const [texto, setTexto] = useState('')
+  const analizado = useMemo<ContenidoProtocolo | null>(() => (pegar && texto.trim() ? parsearProtocolo(texto) : null), [pegar, texto])
+  const detectadas = analizado ? PARTES_PROTOCOLO.filter((p) => (analizado.partes[p.num]?.length ?? 0) > 0 || (p.num === '5' && Object.keys(analizado.matriz ?? {}).length > 0)) : []
+  const insertar = () => {
+    const ed = editorDestino()
+    if (!ed) return sinEditor()
+    const c: ContenidoProtocolo = analizado ? { ...analizado, titulo: titulo.trim() || analizado.titulo } : { titulo: titulo.trim(), partes: {}, matriz: {} }
+    ed.chain().focus().insertarProtocolo(c, anchoUtilPx(caraDestino())).run()
+    getStore().cerrarDialogo()
+  }
+  return (
+    <Modal titulo="Protocolo de 6 partes" icono={<ClipboardList size={18} />} ancho={600} pie={<Pie onAceptar={insertar} />}>
+      <Campo etiqueta="Nombre del tema" id="p-titulo" ayuda="Es lo único obligatorio. Las partes quedan vacías para que tú las escribas.">
+        <input id="p-titulo" value={titulo} placeholder="Ej. Compensación por Tiempo de Servicios" onChange={(e) => setTitulo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !pegar && insertar()} />
+      </Campo>
+      <ol className="cv-lista-partes">
+        {PARTES_PROTOCOLO.map((p) => (
+          <li key={p.num} className={detectadas.some((d) => d.num === p.num) ? 'detectada' : ''}>
+            <span aria-hidden>{p.icono}</span> {p.num} {p.titulo}
+          </li>
+        ))}
+      </ol>
+      <label className="cv-check">
+        <input type="checkbox" checked={pegar} onChange={(e) => setPegar(e.target.checked)} />
+        <span>Pegar un contenido ya listo y repartirlo en las 6 partes</span>
+      </label>
+      {pegar && (
+        <>
+          <textarea className="cv-area-texto" rows={9} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={'1.1 Explicación sencilla…\n1.2 La cereza del pastel…\n2 Explicación técnica…\n…\n5 Matriz de Implementación\nExcel: …\nSQL: …'} aria-label="Contenido a repartir" />
+          {analizado && <p className="cv-ayuda">Partes reconocidas: {detectadas.length ? detectadas.map((d) => d.num).join(', ') : 'ninguna todavía (usa los números 1.1, 1.2, 2… o los nombres de cada parte)'}.</p>}
+        </>
+      )}
+    </Modal>
+  )
+}
+
+/* ------------------------------------------------------------- Repregunta */
+
+export function DialogoRepregunta() {
+  const [titulo, setTitulo] = useState('')
+  const [tipo, setTipo] = useState<'libre' | 'protocolo'>('libre')
+  const insertar = () => {
+    const ed = editorDestino()
+    if (!ed) return sinEditor()
+    ed.chain().focus().insertarRepregunta(titulo.trim(), tipo, anchoUtilPx(caraDestino())).run()
+    getStore().cerrarDialogo()
+  }
+  return (
+    <Modal titulo="Repregunta" icono={<MessageCircleQuestion size={18} />} ancho={480} pie={<Pie onAceptar={insertar} />}>
+      <Campo etiqueta="Título (opcional)" id="r-titulo" ayuda="Puedes dejarlo vacío y escribirlo luego en la hoja.">
+        <input id="r-titulo" value={titulo} placeholder="Ej. ¿Y si el trabajador renuncia antes de mayo?" onChange={(e) => setTitulo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && insertar()} />
+      </Campo>
+      <fieldset className="cv-opciones">
+        <legend>Formato</legend>
+        <label className="cv-check">
+          <input type="radio" name="rtipo" checked={tipo === 'libre'} onChange={() => setTipo('libre')} />
+          <span>
+            <strong>Libre</strong> — un recuadro para responder a tu manera
+          </span>
+        </label>
+        <label className="cv-check">
+          <input type="radio" name="rtipo" checked={tipo === 'protocolo'} onChange={() => setTipo('protocolo')} />
+          <span>
+            <strong>Con las 6 partes</strong> — la respuesta sigue el protocolo
+          </span>
+        </label>
+      </fieldset>
+    </Modal>
+  )
+}
+
+/* ----------------------------------------------------------------- Enlace */
+
+export function DialogoEnlace() {
+  const ed = editorDestino()
+  const actual = (ed?.getAttributes('link').href as string | undefined) ?? ''
+  const b = useStore((s) => s.biblioteca)
+  const cuadernoUI = useStore((s) => s.ui.cuadernoId)
+  const [pestana, setPestana] = useState<'web' | 'interno'>(actual.startsWith('#cara:') ? 'interno' : 'web')
+  const [url, setUrl] = useState(actual.startsWith('#cara:') ? '' : actual)
+  const [destino, setDestino] = useState(actual.startsWith('#cara:') ? actual.slice(6) : '')
+  const [filtro, setFiltro] = useState('')
+  const [texto, setTexto] = useState('')
+  const haySeleccion = !!ed && !ed.state.selection.empty
+  const enLink = !!actual
+
+  const opciones = useMemo(() => {
+    const out: { id: string; etiqueta: string; grupo: string }[] = []
+    const ordenCuadernos = [cuadernoUI, ...Object.keys(b.cuadernos).filter((c) => c !== cuadernoUI)].filter(Boolean) as string[]
+    for (const cid of ordenCuadernos) {
+      const cu = b.cuadernos[cid]
+      if (!cu) continue
+      for (const cara of carasDeCuaderno(b, cid)) {
+        const n = numeracion(b, cara.id)
+        const temas = cara.temas.filter(Boolean).join(' · ')
+        out.push({ id: cara.id, grupo: cu.titulo, etiqueta: `Hoja ${n.hoja} · ${cara.titulo}${temas ? ` — ${temas}` : ''}` })
+      }
+    }
+    const f = filtro.trim().toLowerCase()
+    return f ? out.filter((o) => `${o.grupo} ${o.etiqueta}`.toLowerCase().includes(f)) : out
+  }, [b, cuadernoUI, filtro])
+
+  const aplicar = () => {
+    if (!ed) return sinEditor()
+    let href = pestana === 'interno' ? (destino ? `#cara:${destino}` : '') : url.trim()
+    if (!href) return
+    if (pestana === 'web' && !/^(https?:|mailto:|tel:|#)/i.test(href)) href = `https://${href}`
+    const ch = ed.chain().focus()
+    if (haySeleccion || enLink) ch.extendMarkRange('link').setLink({ href }).run()
+    else {
+      const t = texto.trim() || (pestana === 'interno' ? opciones.find((o) => o.id === destino)?.etiqueta ?? 'Ir a la cara' : href)
+      ch.insertContent({ type: 'text', text: t, marks: [{ type: 'link', attrs: { href } }] }).run()
+    }
+    getStore().cerrarDialogo()
+  }
+  const quitar = () => {
+    ed?.chain().focus().extendMarkRange('link').unsetLink().run()
+    getStore().cerrarDialogo()
+  }
+  return (
+    <Modal
+      titulo={enLink ? 'Editar enlace' : 'Insertar enlace'}
+      icono={<Link2 size={18} />}
+      pie={
+        <>
+          {enLink && (
+            <button className="btn peligro" onClick={quitar}>
+              Quitar enlace
+            </button>
+          )}
+          <span className="cv-espaciador" />
+          <Pie onAceptar={aplicar} texto="Aplicar" deshabilitado={pestana === 'interno' ? !destino : !url.trim()} />
+        </>
+      }
+    >
+      <div className="cv-pestanas" role="tablist">
+        <button role="tab" aria-selected={pestana === 'web'} className={pestana === 'web' ? 'on' : ''} onClick={() => setPestana('web')}>
+          Página web
+        </button>
+        <button role="tab" aria-selected={pestana === 'interno'} className={pestana === 'interno' ? 'on' : ''} onClick={() => setPestana('interno')}>
+          Otra cara del cuaderno
+        </button>
+      </div>
+      {pestana === 'web' ? (
+        <Campo etiqueta="Dirección" id="l-url" ayuda="Para abrir un enlace web dentro de la hoja usa Ctrl+clic.">
+          <input id="l-url" value={url} placeholder="https://www.gob.pe/…" onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && aplicar()} />
+        </Campo>
+      ) : (
+        <>
+          <input className="cv-filtro" placeholder="Filtrar por cuaderno, hoja o tema…" value={filtro} onChange={(e) => setFiltro(e.target.value)} aria-label="Filtrar caras" />
+          <select className="cv-lista-select" size={8} value={destino} onChange={(e) => setDestino(e.target.value)} aria-label="Cara de destino">
+            {opciones.slice(0, 400).map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.grupo} › {o.etiqueta}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
+      {!haySeleccion && !enLink && (
+        <Campo etiqueta="Texto que se mostrará" id="l-texto">
+          <input id="l-texto" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Si lo dejas vacío se usa la dirección" />
+        </Campo>
+      )}
+    </Modal>
+  )
+}
+
+/* ------------------------------------------------------------ Nota margen */
+
+export function DialogoNota({ id: idEditar, caraId: caraEditar }: { id?: string; caraId?: string }) {
+  const caraId = caraEditar ?? caraDestino()
+  const existente = useStore((s) => (idEditar && caraId ? s.biblioteca.caras[caraId]?.notas[idEditar] : undefined))
+  const [texto, setTexto] = useState(existente?.texto ?? '')
+  const [color, setColor] = useState(existente?.color ?? COLORES_NOTA[0])
+  const ed = editorDestino()
+  const citado = idEditar ? '' : textoSeleccionado(ed)
+  const guardar = () => {
+    if (!caraId) return sinEditor()
+    const st = getStore()
+    if (existente) {
+      st.guardarNota(caraId, { ...existente, texto: texto.trim(), color })
+      st.cerrarDialogo()
+      return
+    }
+    if (!ed || !citado) return
+    const id = uid('nota')
+    ed.chain().focus().setNotaMarginal(id, color).run()
+    st.guardarNota(caraId, { id, texto: texto.trim(), color, creado: ahora() })
+    st.cerrarDialogo()
+    st.avisar('Nota guardada. Pasa el ratón sobre el texto marcado para verla.')
+  }
+  return (
+    <Modal titulo={existente ? 'Editar nota al margen' : 'Nota al margen'} icono={<StickyNote size={18} />} ancho={460} pie={<Pie onAceptar={guardar} texto="Guardar" deshabilitado={!texto.trim() || (!existente && !citado)} />}>
+      {!existente && (citado ? <blockquote className="cv-citado">{citado.slice(0, 240)}</blockquote> : <p className="cv-aviso">Primero selecciona en la hoja el texto al que quieres ponerle la nota.</p>)}
+      <Campo etiqueta="Nota" id="n-texto">
+        <textarea id="n-texto" className="cv-area-texto" rows={4} value={texto} onChange={(e) => setTexto(e.target.value)} />
+      </Campo>
+      <div className="cv-colores" role="radiogroup" aria-label="Color">
+        {COLORES_NOTA.map((c) => (
+          <button key={c} role="radio" aria-checked={c === color} aria-label={c} className={`cv-color ${c === color ? 'on' : ''}`} style={{ background: c }} onClick={() => setColor(c)} />
+        ))}
+      </div>
+    </Modal>
+  )
+}
+
+/* ------------------------------------------------------------- Comentario */
+
+export function DialogoComentario() {
+  const ed = editorDestino()
+  const caraId = caraDestino()
+  const autor = useStore((s) => s.biblioteca.meta.autor)
+  const [texto, setTexto] = useState('')
+  const citado = textoSeleccionado(ed)
+  const guardar = () => {
+    if (!ed || !caraId || !citado) return
+    const st = getStore()
+    const hiloId = uid('hilo')
+    ed.chain().focus().setComentario(hiloId).run()
+    st.guardarHilo(caraId, { id: hiloId, citado: citado.slice(0, 300), mensajes: [{ id: uid('m'), autor, texto: texto.trim(), fecha: ahora() }], resuelto: false })
+    st.cerrarDialogo()
+    st.setUI({ panel: 'comentarios', sidebarAbierto: true })
+  }
+  return (
+    <Modal titulo="Comentario anclado" icono={<MessageSquarePlus size={18} />} ancho={460} pie={<Pie onAceptar={guardar} texto="Comentar" deshabilitado={!texto.trim() || !citado} />}>
+      {citado ? <blockquote className="cv-citado">{citado.slice(0, 240)}</blockquote> : <p className="cv-aviso">Primero selecciona en la hoja el texto que quieres comentar.</p>}
+      <Campo etiqueta="Comentario" id="c-texto">
+        <textarea id="c-texto" className="cv-area-texto" rows={4} value={texto} onChange={(e) => setTexto(e.target.value)} />
+      </Campo>
+    </Modal>
+  )
+}
+
+/* ------------------------------------------------ Índice dentro de la hoja */
+
+export function DialogoIndiceHoja() {
+  const [alcance, setAlcance] = useState<'cuaderno' | 'libro' | 'tomo' | 'global'>('cuaderno')
+  const insertar = () => {
+    const ed = editorDestino()
+    if (!ed) return sinEditor()
+    ed.chain().focus().insertarIndice(alcance).run()
+    getStore().cerrarDialogo()
+  }
+  return (
+    <Modal titulo="Insertar índice en la hoja" ancho={420} pie={<Pie onAceptar={insertar} />}>
+      <Campo etiqueta="Qué abarca" id="ih-alc">
+        <select id="ih-alc" value={alcance} onChange={(e) => setAlcance(e.target.value as typeof alcance)}>
+          <option value="cuaderno">Este cuaderno</option>
+          <option value="libro">Todo el libro</option>
+          <option value="tomo">Todo el tomo</option>
+          <option value="global">Toda la biblioteca</option>
+        </select>
+      </Campo>
+      <p className="cv-ayuda">El índice se actualiza solo y cada entrada lleva a su cara con un clic.</p>
+    </Modal>
+  )
+}

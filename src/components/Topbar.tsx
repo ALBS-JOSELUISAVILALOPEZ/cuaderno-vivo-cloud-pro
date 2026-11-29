@@ -1,0 +1,337 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  BookOpen, Calculator, ChevronDown, Cloud, Download, Eraser, FileStack, FilePlus2, FolderPlus, GraduationCap, Highlighter, History, Keyboard, Mic, MicOff, Moon,
+  PanelLeft, Pencil, Presentation, Printer, Redo2, Save, Search, Settings, Sparkles, Sun, Undo2, Upload, Volume2, VolumeX, ZoomIn, ZoomOut, Eye, Globe, Columns2, Shapes,
+  ListTree, SquareCode, SeparatorHorizontal, ListChecks, Minus, Table2, ImagePlus, Video, Paperclip, ClipboardList, MessageCircleQuestion, StickyNote, MessageSquarePlus, Link2, Settings2, Type,
+} from 'lucide-react'
+import { useShallow } from 'zustand/react/shallow'
+import { useStore, getStore } from '../store/useStore'
+import { Menu, type ItemMenu } from './Menu'
+import { editorDestino } from './dialogs/util'
+import { CALCULADORAS } from '../lib/calc/laboral'
+import { guardarAhora } from '../store/persistencia'
+import { formatoHora } from '../lib/ids'
+import { dictar, hayDictado, hayLectura, leerEnVoz, pararVoz } from '../lib/voz'
+import { textoPlano } from '../lib/indice'
+
+const COLORES_TINTA = ['#1d4ed8', '#dc2626', '#16a34a', '#0f172a', '#f59e0b', '#9333ea']
+
+function conEditor(f: (ed: NonNullable<ReturnType<typeof editorDestino>>) => void) {
+  const ed = editorDestino()
+  if (!ed) return getStore().avisar('Haz clic primero dentro de una hoja.', 'info')
+  f(ed)
+}
+
+/** Selector de cuaderno: el nombre nunca se sale de su caja (se recorta con «…»). */
+function SelectorCuaderno() {
+  const b = useStore((s) => s.biblioteca)
+  const cuadernoId = useStore((s) => s.ui.cuadernoId)
+  const [abierto, setAbierto] = useState(false)
+  const [filtro, setFiltro] = useState('')
+  const caja = useRef<HTMLDivElement>(null)
+  const cu = cuadernoId ? b.cuadernos[cuadernoId] : undefined
+  const lib = cu ? b.libros[cu.libroId] : undefined
+  const tomo = lib ? b.tomos[lib.tomoId] : undefined
+  useEffect(() => {
+    if (!abierto) return
+    const fuera = (e: MouseEvent) => !caja.current?.contains(e.target as Node) && setAbierto(false)
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setAbierto(false)
+    document.addEventListener('mousedown', fuera)
+    window.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('mousedown', fuera)
+      window.removeEventListener('keydown', esc)
+    }
+  }, [abierto])
+  const grupos = useMemo(() => {
+    const f = filtro.trim().toLowerCase()
+    return b.tomoIds.map((tid) => ({
+      tomo: b.tomos[tid],
+      libros: (b.tomos[tid]?.libroIds ?? []).map((lid) => ({
+        libro: b.libros[lid],
+        cuadernos: (b.libros[lid]?.cuadernoIds ?? []).map((c) => b.cuadernos[c]).filter((c) => c && (!f || `${b.tomos[tid].titulo} ${b.libros[lid].titulo} ${c.titulo}`.toLowerCase().includes(f))),
+      })),
+    }))
+  }, [b, filtro])
+  return (
+    <div className="cv-selector" ref={caja}>
+      <button className="cv-selector-boton" aria-haspopup="listbox" aria-expanded={abierto} onClick={() => setAbierto(!abierto)} title={cu ? `${tomo?.titulo} › ${lib?.titulo} › ${cu.titulo}` : 'Elegir cuaderno'}>
+        <BookOpen size={15} />
+        <span className="cv-selector-texto">
+          {cu ? (
+            <>
+              <small>
+                {tomo?.titulo} › {lib?.titulo}
+              </small>
+              <strong>{cu.titulo}</strong>
+            </>
+          ) : (
+            <strong>Elegir cuaderno</strong>
+          )}
+        </span>
+        <ChevronDown size={14} />
+      </button>
+      {abierto && (
+        <div className="cv-selector-lista" role="listbox" aria-label="Cuadernos">
+          <input className="cv-filtro" autoFocus placeholder="Filtrar cuadernos…" value={filtro} onChange={(e) => setFiltro(e.target.value)} aria-label="Filtrar cuadernos" />
+          <div className="cv-selector-scroll">
+            {grupos.map((g) =>
+              g.tomo ? (
+                <div key={g.tomo.id} className="cv-selector-tomo">
+                  <div className="cv-selector-tomo-t">{g.tomo.titulo}</div>
+                  {g.libros.map((l) =>
+                    l.libro && l.cuadernos.length ? (
+                      <div key={l.libro.id}>
+                        <div className="cv-selector-libro-t">{l.libro.titulo}</div>
+                        {l.cuadernos.map((c) => (
+                          <button
+                            key={c.id}
+                            role="option"
+                            aria-selected={c.id === cuadernoId}
+                            className={c.id === cuadernoId ? 'on' : ''}
+                            onClick={() => {
+                              getStore().abrirCuaderno(c.id)
+                              setAbierto(false)
+                            }}
+                          >
+                            <span>{c.titulo}</span>
+                            <small>{c.tipo === 'estructurado' ? 'Estructurado' : 'Sesión'}</small>
+                          </button>
+                        ))}
+                      </div>
+                    ) : null,
+                  )}
+                </div>
+              ) : null,
+            )}
+          </div>
+          <button
+            className="btn btn-sm"
+            onClick={() => {
+              setAbierto(false)
+              getStore().abrirDialogo('nuevoNodo', { nivel: 'cuaderno', padreId: cu?.libroId })
+            }}
+          >
+            <FolderPlus size={14} /> Nuevo cuaderno
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function EstadoGuardado() {
+  const g = useStore((s) => s.ui.guardado)
+  const texto = g.estado === 'guardando' ? 'Guardando…' : g.estado === 'pendiente' ? 'Cambios sin guardar…' : g.estado === 'error' ? 'Error al guardar' : `Guardado ${formatoHora(g.hora)}`
+  return (
+    <button className={`cv-estado-guardado ${g.estado}`} title={g.mensaje ?? 'Se guarda solo. Clic para guardar ahora (Ctrl+S).'} onClick={() => void guardarAhora().then(() => getStore().avisar('Guardado'))}>
+      <Save size={14} /> <span>{texto}</span>
+    </button>
+  )
+}
+
+function BarraTinta() {
+  const tinta = useStore((s) => s.ui.tinta)
+  const caraId = useStore((s) => s.ui.caraActivaId)
+  const set = (p: Partial<typeof tinta>) => getStore().setUI({ tinta: { ...tinta, ...p } })
+  return (
+    <div className="cv-barra-tinta" role="toolbar" aria-label="Dibujo">
+      <button className={`btn-herr ${tinta.herramienta === 'lapiz' ? 'on' : ''}`} title="Lápiz" aria-label="Lápiz" onClick={() => set({ herramienta: 'lapiz' })}>
+        <Pencil size={16} />
+      </button>
+      <button className={`btn-herr ${tinta.herramienta === 'resaltador' ? 'on' : ''}`} title="Resaltador" aria-label="Resaltador" onClick={() => set({ herramienta: 'resaltador' })}>
+        <Highlighter size={16} />
+      </button>
+      <button className={`btn-herr ${tinta.herramienta === 'borrador' ? 'on' : ''}`} title="Borrador (borra trazos)" aria-label="Borrador" onClick={() => set({ herramienta: 'borrador' })}>
+        <Eraser size={16} />
+      </button>
+      {COLORES_TINTA.map((c) => (
+        <button key={c} className={`cv-color ${tinta.color === c ? 'on' : ''}`} style={{ background: c }} aria-label={`Color ${c}`} onClick={() => set({ color: c })} />
+      ))}
+      <select value={tinta.grosor} onChange={(e) => set({ grosor: Number(e.target.value) })} aria-label="Grosor">
+        {[1, 2, 3, 5, 8].map((g) => (
+          <option key={g} value={g}>
+            {g} px
+          </option>
+        ))}
+      </select>
+      <button className="btn btn-sm" disabled={!caraId} onClick={() => caraId && getStore().borrarTrazos(caraId)}>
+        Borrar dibujo de la cara
+      </button>
+      <button className="btn btn-sm primario" onClick={() => set({ activa: false })}>
+        Terminar dibujo
+      </button>
+    </div>
+  )
+}
+
+export function Topbar() {
+  const ui = useStore(useShallow((s) => ({ tema: s.ui.tema, zoom: s.ui.zoom, vista: s.ui.vista, lectura: s.ui.lectura, sidebar: s.ui.sidebarAbierto, tinta: s.ui.tinta.activa })))
+  const barraMovil = useStore((s) => s.ui.barraMovil)
+  const historial = useStore((s) => s.historial.length)
+  const rehacer = useStore((s) => s.rehacerPila.length)
+  const [dictando, setDictando] = useState(false)
+  const [leyendo, setLeyendo] = useState(false)
+  const parar = useRef<(() => void) | null>(null)
+  const st = getStore
+  const abrir = (tipo: string, datos?: Record<string, unknown>) => st().abrirDialogo(tipo, datos)
+  const zoom = (z: number) => st().setUI({ zoom: Math.max(0.3, Math.min(3, Math.round(z * 10) / 10)) })
+
+  const alternarDictado = () => {
+    if (dictando) {
+      parar.current?.()
+      setDictando(false)
+      return
+    }
+    if (!editorDestino()) return st().avisar('Haz clic primero dentro de una hoja donde dictar.', 'info')
+    const p = dictar(
+      (t) => editorDestino()?.chain().focus().insertContent(t + ' ').run(),
+      (err) => {
+        setDictando(false)
+        if (err) st().avisar(err, 'error')
+      },
+    )
+    if (!p) return st().avisar('Este navegador no tiene dictado por voz (prueba con Chrome o Edge).', 'error')
+    parar.current = p
+    setDictando(true)
+    st().avisar('Dictando… habla y el texto aparece donde está el cursor.', 'info')
+  }
+  const alternarLectura = () => {
+    if (leyendo) {
+      pararVoz()
+      setLeyendo(false)
+      return
+    }
+    const ed = editorDestino()
+    const sel = ed && !ed.state.selection.empty ? ed.state.doc.textBetween(ed.state.selection.from, ed.state.selection.to, ' ') : ''
+    const id = st().ui.caraActivaId
+    const texto = sel || (id ? textoPlano(st().contenidos[id]) : '')
+    if (!leerEnVoz(texto, () => setLeyendo(false))) return st().avisar('No hay texto para leer o el navegador no puede leer en voz alta.', 'info')
+    setLeyendo(true)
+  }
+
+  const archivo: ItemMenu[] = [
+    { etiqueta: 'Nuevo tomo', icono: <FolderPlus size={15} />, accion: () => abrir('nuevoNodo', { nivel: 'tomo' }) },
+    { etiqueta: 'Nuevo libro', icono: <FolderPlus size={15} />, accion: () => abrir('nuevoNodo', { nivel: 'libro' }) },
+    { etiqueta: 'Nuevo cuaderno', icono: <FolderPlus size={15} />, accion: () => abrir('nuevoNodo', { nivel: 'cuaderno' }) },
+    { etiqueta: 'Nueva hoja', icono: <FileStack size={15} />, accion: () => abrir('nuevaHoja', {}) },
+    { etiqueta: 'Nueva cara', icono: <FilePlus2 size={15} />, accion: () => abrir('nuevaCara', { despuesDeCaraId: st().ui.caraActivaId ?? undefined, hojaId: st().ui.caraActivaId ? st().biblioteca.caras[st().ui.caraActivaId!]?.hojaId : undefined }) },
+    { separador: true },
+    { etiqueta: 'Importar…', icono: <Upload size={15} />, accion: () => abrir('importar') },
+    { etiqueta: 'Exportar…', icono: <Download size={15} />, accion: () => abrir('exportar') },
+    { etiqueta: 'Imprimir / PDF', icono: <Printer size={15} />, atajo: 'Ctrl+P', accion: () => abrir('exportar', { formato: 'pdf' }) },
+    { etiqueta: 'Google Sites', icono: <Globe size={15} />, accion: () => abrir('exportar', { formato: 'sites' }) },
+    { separador: true },
+    { etiqueta: 'Guardar ahora', icono: <Save size={15} />, atajo: 'Ctrl+S', accion: () => void guardarAhora().then(() => st().avisar('Guardado')) },
+    { etiqueta: 'Versiones…', icono: <History size={15} />, accion: () => st().setUI({ panel: 'versiones', sidebarAbierto: true }) },
+    { etiqueta: 'Nube (Supabase)…', icono: <Cloud size={15} />, accion: () => abrir('ajustes', { pestana: 'nube' }) },
+  ]
+  const insertar: ItemMenu[] = [
+    { etiqueta: 'Tabla', icono: <Table2 size={15} />, accion: () => abrir('tabla') },
+    { etiqueta: 'Imagen', icono: <ImagePlus size={15} />, accion: () => abrir('imagen') },
+    { etiqueta: 'Video', icono: <Video size={15} />, accion: () => abrir('video') },
+    { etiqueta: 'Archivo adjunto', icono: <Paperclip size={15} />, accion: () => abrir('adjunto') },
+    { etiqueta: 'Enlace', icono: <Link2 size={15} />, atajo: 'Ctrl+K', accion: () => abrir('enlace') },
+    { separador: true, etiqueta: 'Estudio' },
+    { etiqueta: 'Protocolo de 6 partes', icono: <ClipboardList size={15} />, accion: () => abrir('protocolo') },
+    { etiqueta: 'Repregunta', icono: <MessageCircleQuestion size={15} />, accion: () => abrir('repregunta') },
+    { etiqueta: 'Nota al margen', icono: <StickyNote size={15} />, accion: () => abrir('nota') },
+    { etiqueta: 'Comentario', icono: <MessageSquarePlus size={15} />, accion: () => abrir('comentario') },
+    { etiqueta: 'Esquema / diagrama', icono: <Shapes size={15} />, accion: () => conEditor((ed) => ed.chain().focus().insertarEsquema().run()) },
+    { etiqueta: 'Índice dentro de la hoja', icono: <ListTree size={15} />, accion: () => abrir('indiceHoja') },
+    { separador: true, etiqueta: 'Calculadora en la hoja' },
+    ...CALCULADORAS.map((c) => ({ etiqueta: c.corto, icono: <Calculator size={15} />, accion: () => conEditor((ed) => ed.chain().focus().insertarCalculadora(c.id).run()) })),
+    { separador: true },
+    { etiqueta: 'Bloque de código', icono: <SquareCode size={15} />, atajo: 'Ctrl+Alt+C', accion: () => conEditor((ed) => ed.chain().focus().toggleCodeBlock().run()) },
+    { etiqueta: 'Lista de tareas', icono: <ListChecks size={15} />, accion: () => conEditor((ed) => ed.chain().focus().toggleTaskList().run()) },
+    { etiqueta: 'Línea horizontal', icono: <Minus size={15} />, accion: () => conEditor((ed) => ed.chain().focus().setHorizontalRule().run()) },
+    { etiqueta: 'Salto a la cara siguiente', icono: <SeparatorHorizontal size={15} />, atajo: 'Ctrl+Enter', accion: () => conEditor((ed) => ed.chain().focus().insertarSaltoCara().run()) },
+  ]
+  const herramientas: ItemMenu[] = [
+    { etiqueta: 'Calculadoras laborales', icono: <Calculator size={15} />, accion: () => abrir('calculadoras') },
+    { etiqueta: 'Repaso con tarjetas', icono: <GraduationCap size={15} />, accion: () => abrir('repaso') },
+    { etiqueta: 'Asistente IA (experimental)', icono: <Sparkles size={15} />, accion: () => abrir('ia') },
+    { separador: true },
+    { etiqueta: ui.tinta ? 'Terminar dibujo' : 'Dibujar a mano', icono: <Pencil size={15} />, activo: ui.tinta, accion: () => st().setUI({ tinta: { ...st().ui.tinta, activa: !st().ui.tinta.activa } }) },
+    { etiqueta: dictando ? 'Parar dictado' : 'Dictar por voz', icono: dictando ? <MicOff size={15} /> : <Mic size={15} />, deshabilitado: !hayDictado(), titulo: hayDictado() ? undefined : 'Disponible en Chrome y Edge', accion: alternarDictado },
+    { etiqueta: leyendo ? 'Parar lectura' : 'Leer en voz alta', icono: leyendo ? <VolumeX size={15} /> : <Volume2 size={15} />, deshabilitado: !hayLectura(), accion: alternarLectura },
+    { separador: true },
+    { etiqueta: 'Buscar y reemplazar', icono: <Search size={15} />, atajo: 'Ctrl+F', accion: () => st().setUI({ panel: 'buscar', sidebarAbierto: true }) },
+    { etiqueta: 'Propiedades de la cara', icono: <Settings2 size={15} />, accion: () => abrir('propiedades') },
+    { etiqueta: 'Ajustes', icono: <Settings size={15} />, accion: () => abrir('ajustes') },
+  ]
+  const ver: ItemMenu[] = [
+    { etiqueta: 'Panel lateral', icono: <PanelLeft size={15} />, activo: ui.sidebar, accion: () => st().setUI({ sidebarAbierto: !st().ui.sidebarAbierto }) },
+    { etiqueta: 'Vista continua', icono: <FileStack size={15} />, activo: ui.vista === 'continua', accion: () => st().setUI({ vista: 'continua' }) },
+    { etiqueta: 'Vista doble (Cara A y B lado a lado)', icono: <Columns2 size={15} />, activo: ui.vista === 'doble', accion: () => st().setUI({ vista: 'doble' }) },
+    { etiqueta: 'Modo lectura (sin editar)', icono: <Eye size={15} />, activo: ui.lectura, accion: () => st().setUI({ lectura: !st().ui.lectura }) },
+    { etiqueta: 'Presentación', icono: <Presentation size={15} />, accion: () => st().setUI({ presentacion: true }) },
+    { separador: true },
+    { etiqueta: 'Acercar', icono: <ZoomIn size={15} />, accion: () => zoom(st().ui.zoom + 0.1) },
+    { etiqueta: 'Alejar', icono: <ZoomOut size={15} />, accion: () => zoom(st().ui.zoom - 0.1) },
+    { etiqueta: 'Tamaño real (100 %)', accion: () => zoom(1) },
+    { separador: true },
+    { etiqueta: ui.tema === 'oscuro' ? 'Tema claro (rojo/naranja)' : 'Tema oscuro (azul)', icono: ui.tema === 'oscuro' ? <Sun size={15} /> : <Moon size={15} />, accion: () => st().setUI({ tema: st().ui.tema === 'oscuro' ? 'claro' : 'oscuro' }) },
+  ]
+  const ayuda: ItemMenu[] = [
+    { etiqueta: 'Atajos de teclado', icono: <Keyboard size={15} />, accion: () => abrir('atajos') },
+    { etiqueta: 'Guía rápida', icono: <BookOpen size={15} />, accion: () => abrir('guia') },
+  ]
+
+  return (
+    <>
+      <header className="cv-topbar no-imprimir">
+        <button className="btn-icono" title="Mostrar u ocultar el panel lateral" aria-label="Panel lateral" onClick={() => st().setUI({ sidebarAbierto: !st().ui.sidebarAbierto })}>
+          <PanelLeft size={18} />
+        </button>
+        <div className="cv-logo" aria-label="Cuaderno Vivo">
+          <span className="cv-logo-marca">CV</span>
+          <span className="cv-logo-texto">Cuaderno Vivo</span>
+        </div>
+        <SelectorCuaderno />
+        <nav className="cv-menus" aria-label="Menú principal">
+          <Menu fijo etiqueta="Archivo" items={archivo} />
+          <Menu fijo etiqueta="Insertar" items={insertar} />
+          <Menu fijo etiqueta="Herramientas" items={herramientas} />
+          <Menu fijo etiqueta="Ver" items={ver} />
+          <Menu fijo etiqueta="Ayuda" items={ayuda} />
+        </nav>
+        <span className="flex" />
+        <button className="btn-icono" title="Deshacer cambio de la biblioteca" aria-label="Deshacer cambio de la biblioteca" disabled={!historial} onClick={() => st().deshacerEstructura()}>
+          <Undo2 size={17} />
+        </button>
+        <button className="btn-icono" title="Rehacer cambio de la biblioteca" aria-label="Rehacer cambio de la biblioteca" disabled={!rehacer} onClick={() => st().rehacerEstructura()}>
+          <Redo2 size={17} />
+        </button>
+        <div className="cv-zoom" role="group" aria-label="Zoom">
+          <button className="btn-icono" aria-label="Alejar" onClick={() => zoom(ui.zoom - 0.1)}>
+            <ZoomOut size={16} />
+          </button>
+          <button className="cv-zoom-valor" title="Volver al 100 %" onClick={() => zoom(1)}>
+            {Math.round(ui.zoom * 100)} %
+          </button>
+          <button className="btn-icono" aria-label="Acercar" onClick={() => zoom(ui.zoom + 0.1)}>
+            <ZoomIn size={16} />
+          </button>
+        </div>
+        <button className={`btn-icono solo-movil ${barraMovil ? 'on' : ''}`} title="Mostrar u ocultar la barra de formato" aria-label="Barra de formato" aria-pressed={barraMovil} onClick={() => st().setUI({ barraMovil: !st().ui.barraMovil })}>
+          <Type size={17} />
+        </button>
+        <button className={`btn-icono ${ui.tinta ? 'on' : ''}`} title="Dibujar a mano" aria-label="Dibujar a mano" aria-pressed={ui.tinta} onClick={() => st().setUI({ tinta: { ...st().ui.tinta, activa: !st().ui.tinta.activa } })}>
+          <Pencil size={17} />
+        </button>
+        <button className={`btn-icono ${dictando ? 'on grabando' : ''}`} title={dictando ? 'Parar dictado' : 'Dictar por voz'} aria-label="Dictar por voz" aria-pressed={dictando} disabled={!hayDictado()} onClick={alternarDictado}>
+          {dictando ? <MicOff size={17} /> : <Mic size={17} />}
+        </button>
+        <button className="btn-icono" title="Calculadoras laborales" aria-label="Calculadoras laborales" onClick={() => abrir('calculadoras')}>
+          <Calculator size={17} />
+        </button>
+        <button className="btn-icono" title={ui.tema === 'oscuro' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'} aria-label="Cambiar tema" onClick={() => st().setUI({ tema: ui.tema === 'oscuro' ? 'claro' : 'oscuro' })}>
+          {ui.tema === 'oscuro' ? <Sun size={17} /> : <Moon size={17} />}
+        </button>
+        <EstadoGuardado />
+      </header>
+      {ui.tinta && <BarraTinta />}
+    </>
+  )
+}

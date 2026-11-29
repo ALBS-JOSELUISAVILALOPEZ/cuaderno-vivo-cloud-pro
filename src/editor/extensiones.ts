@@ -1,0 +1,91 @@
+import type { AnyExtension } from '@tiptap/core'
+import { getSchema } from '@tiptap/core'
+import StarterKit from '@tiptap/starter-kit'
+import { TextStyleKit } from '@tiptap/extension-text-style'
+import TextAlign from '@tiptap/extension-text-align'
+import Highlight from '@tiptap/extension-highlight'
+import Subscript from '@tiptap/extension-subscript'
+import Superscript from '@tiptap/extension-superscript'
+import { TaskItem, TaskList } from '@tiptap/extension-list'
+import { Placeholder } from '@tiptap/extensions'
+import { AtributosBloque } from './extensions/atributos'
+import { ListaNumerada, ListaVinetas } from './extensions/listas'
+import { CabeceraCV, CeldaCV, FilaCV, TablaCV, TablaExtras } from './extensions/tablas'
+import { Protocolo, ProtocoloParte, ProtocoloTitulo, Repregunta, RepreguntaTitulo } from './extensions/protocolo'
+import { Comentario, NotaMarginal, ResaltadosCV, SaltoCara } from './extensions/marcas'
+import { Figura } from './nodos/Figura'
+import { Adjunto, BloqueCodigo, Video } from './nodos/Medios'
+import { CalculadoraNodo } from './nodos/Calculadora'
+import { Esquema } from './nodos/Esquema'
+import { IndiceCuaderno } from './nodos/IndiceCuaderno'
+
+/** Todas las extensiones del editor de una cara (el mismo esquema para todas). */
+export function crearExtensiones(opciones: { placeholder?: string } = {}): AnyExtension[] {
+  return [
+    StarterKit.configure({
+      bulletList: false,
+      orderedList: false,
+      codeBlock: false,
+      trailingNode: false,
+      heading: { levels: [1, 2, 3, 4] },
+      link: {
+        openOnClick: false,
+        autolink: true,
+        linkOnPaste: true,
+        defaultProtocol: 'https',
+        HTMLAttributes: { rel: 'noopener noreferrer', target: null },
+        isAllowedUri: (url, ctx) => url.startsWith('#cara:') || ctx.defaultValidate(url),
+      },
+      dropcursor: { color: '#3b82f6', width: 2 },
+      undoRedo: { depth: 300 },
+    }),
+    ListaVinetas,
+    ListaNumerada,
+    TaskList,
+    TaskItem.configure({ nested: true }),
+    TextStyleKit.configure({ lineHeight: false }),
+    TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right', 'justify'] }),
+    Highlight.configure({ multicolor: true }),
+    Subscript,
+    Superscript,
+    TablaCV,
+    FilaCV,
+    CeldaCV,
+    CabeceraCV,
+    TablaExtras,
+    ProtocoloTitulo,
+    Protocolo,
+    ProtocoloParte,
+    RepreguntaTitulo,
+    Repregunta,
+    NotaMarginal,
+    Comentario,
+    ResaltadosCV,
+    SaltoCara,
+    Figura,
+    Video,
+    Adjunto,
+    BloqueCodigo,
+    CalculadoraNodo,
+    Esquema,
+    IndiceCuaderno,
+    AtributosBloque,
+    Placeholder.configure({
+      includeChildren: true,
+      showOnlyCurrent: false,
+      placeholder: ({ node, editor }) => {
+        if (node.type.name === 'protocoloTitulo') return 'Título del protocolo…'
+        if (node.type.name === 'repreguntaTitulo') return 'Escribe la repregunta…'
+        if (node.type.name === 'paragraph' && editor.isEmpty) return opciones.placeholder ?? 'Haz clic y escribe…'
+        return ''
+      },
+    }),
+  ]
+}
+
+let _schema: ReturnType<typeof getSchema> | null = null
+/** Esquema de ProseMirror para trabajar con contenidos sin editor montado (índice, exportar). */
+export function esquemaCV() {
+  if (!_schema) _schema = getSchema(crearExtensiones())
+  return _schema
+}

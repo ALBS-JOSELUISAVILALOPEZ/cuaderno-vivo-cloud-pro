@@ -1,0 +1,469 @@
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { EditorContent, useEditor } from '@tiptap/react'
+import { TextSelection } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
+import { ArrowLeftRight, ChevronsUpDown, Copy, Lock, MoreHorizontal, Plus, Trash2, X, FileStack, Settings2 } from 'lucide-react'
+import { useStore, getStore, numeracion, DOC_VACIO } from '../store/useStore'
+import { crearExtensiones } from '../editor/extensiones'
+import { registrarEditor, quitarEditor, setEditorActivo, tomarFoco, marcarPendiente, limpiarPendiente } from '../editor/registro'
+import { programarRevision } from '../editor/paginacion'
+import { dimensionesMm, MM, pilaFuente } from '../lib/paper'
+import type { Cara, Trama } from '../types'
+import { CapaTinta } from './drawing/CapaTinta'
+import { Regla } from './Regla'
+
+const NOMBRE_TRAMA: Record<Trama, string> = { liso: 'Liso', rayado: 'Rayado', cuadriculado: 'Cuadriculado', punteado: 'Punteado' }
+
+export function esOscuro(hex: string): boolean {
+  const h = hex.replace('#', '')
+  if (h.length < 6) return false
+  const r = parseInt(h.slice(0, 2), 16)
+  const g = parseInt(h.slice(2, 4), 16)
+  const b = parseInt(h.slice(4, 6), 16)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 110
+}
+
+export function fondoTrama(t: Trama, mm: number, color: string): React.CSSProperties {
+  const p = mm * MM
+  if (t === 'rayado') return { backgroundImage: `linear-gradient(to bottom, transparent ${p - 1}px, ${color} ${p - 1}px, ${color} ${p}px)`, backgroundSize: `100% ${p}px` }
+  if (t === 'cuadriculado')
+    return {
+      backgroundImage: `linear-gradient(to right, ${color}66 1px, transparent 1px), linear-gradient(to bottom, ${color}66 1px, transparent 1px)`,
+      backgroundSize: `${p}px ${p}px`,
+    }
+  if (t === 'punteado') return { backgroundImage: `radial-gradient(circle, ${color} 1px, transparent 1.4px)`, backgroundSize: `${p}px ${p}px`, backgroundPosition: `${p / 2}px ${p / 2}px` }
+  return {}
+}
+
+interface Props {
+  caraId: string
+  zoom: number
+}
+
+/** Una cara: encabezado con temas, área de escritura (editor), pie "Cara N · Hoja M" y tinta. */
+export const Pagina = memo(function Pagina({ caraId, zoom }: Props) {
+  const cara = useStore((s) => s.biblioteca.caras[caraId]) as Cara | undefined
+  const numHoja = useStore((s) => numeracion(s.biblioteca, caraId).hoja)
+  const numCara = useStore((s) => numeracion(s.biblioteca, caraId).cara)
+  const num = { hoja: numHoja, cara: numCara }
+  const nCarasHoja = useStore((s) => (cara ? (s.biblioteca.hojas[cara.hojaId]?.caraIds.length ?? 0) : 0))
+  const activa = useStore((s) => s.ui.caraActivaId === caraId)
+  const lectura = useStore((s) => s.ui.lectura)
+  const tintaActiva = useStore((s) => s.ui.tinta.activa)
+  const pagina = useRef<HTMLDivElement>(null)
+  const envoltura = useRef<HTMLDivElement>(null)
+  const area = useRef<HTMLDivElement>(null)
+  const [menu, setMenu] = useState(false)
+
+  if (!cara) return null
+  const p = cara.props
+  const dim = dimensionesMm(p)
+  const altoMm = cara.modo === 'paginado' && cara.altoBloqueadoMm ? Math.max(dim.h, cara.altoBloqueadoMm) : dim.h
+  const wPx = dim.w * MM
+  const hPx = altoMm * MM
+  const oscuro = esOscuro(p.colorHoja)
+  const nombreTam = p.tamano === 'custom' ? `${Math.round(dim.w)}×${Math.round(dim.h)} mm` : p.tamano
+
+  return (
+    <div className={`cv-cara-bloque ${activa ? 'activa' : ''}`} id={`cara-${caraId}`} data-cara-bloque={caraId}>
+      <div className="cv-cara-tira no-imprimir" style={{ width: wPx * zoom }}>
+        <span className="cv-tira-info" title="Ubicación de esta cara">
+          Hoja {num.hoja} · {cara.titulo} · {nombreTam} {p.orientacion === 'horizontal' ? '↔' : ''} ·{' '}
+          <button
+            className={`cv-tira-modo ${cara.modo}`}
+            title={cara.modo === 'paginado' ? 'Paginado: lo que no cabe pasa a la cara siguiente. Clic para expandible.' : 'Expandible: la cara crece. Clic para paginado (conserva el alto alcanzado).'}
+            onClick={() => cambiarModo(caraId, pagina.current)}
+          >
+            {cara.modo === 'paginado' ? (
+              <>
+                <Lock size={11} /> Paginado
+              </>
+            ) : (
+              <>
+                <ChevronsUpDown size={11} /> Expandible
+              </>
+            )}
+          </button>
+        </span>
+        <span className="flex" />
+        <select
+          className="cv-tira-select"
+          value={p.trama}
+          aria-label="Trama de la cara"
+          title="Trama de la cara"
+          onChange={(e) => getStore().aplicarProps(caraId, { trama: e.target.value as Trama }, 'cara')}
+        >
+          {(Object.keys(NOMBRE_TRAMA) as Trama[]).map((t) => (
+            <option key={t} value={t}>
+              {NOMBRE_TRAMA[t]}
+            </option>
+          ))}
+        </select>
+        <div className="cv-tira-menu">
+          <button className="btn-icono" title="Más acciones de la cara" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+            <MoreHorizontal size={15} />
+          </button>
+          {menu && (
+            <div className="cv-menu" role="menu" onMouseLeave={() => setMenu(false)}>
+              <button role="menuitem" onClick={() => { setMenu(false); getStore().abrirDialogo('nuevaCara', { hojaId: cara.hojaId, despuesDeCaraId: caraId }) }}>
+                <Plus size={14} /> Nueva cara después de esta
+              </button>
+              <button role="menuitem" onClick={() => { setMenu(false); getStore().abrirDialogo('nuevaHoja', { despuesDeCaraId: caraId }) }}>
+                <FileStack size={14} /> Nueva hoja después de esta
+              </button>
+              <button role="menuitem" onClick={() => { setMenu(false); getStore().duplicar('cara', caraId) }}>
+                <Copy size={14} /> Duplicar cara
+              </button>
+              {nCarasHoja >= 2 && (
+                <button role="menuitem" onClick={() => { setMenu(false); getStore().intercambiarCaras(cara.hojaId) }}>
+                  <ArrowLeftRight size={14} /> Intercambiar Cara A ↔ Cara B
+                </button>
+              )}
+              <button role="menuitem" onClick={() => { setMenu(false); getStore().setUI({ caraActivaId: caraId }); getStore().abrirDialogo('propiedades') }}>
+                <Settings2 size={14} /> Propiedades de la cara…
+              </button>
+              <button role="menuitem" className="peligro" onClick={() => { setMenu(false); getStore().abrirDialogo('eliminar', { nivel: 'cara', id: caraId }) }}>
+                <Trash2 size={14} /> Eliminar cara
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+      <div className={`cv-pagina-env ${p.regla ? 'con-regla' : ''}`} ref={envoltura} style={{ width: wPx * zoom, minHeight: hPx * zoom }}>
+        {p.regla && <Regla anchoMm={dim.w} altoMm={altoMm} zoom={zoom} margenes={p.margenes} />}
+        <div
+          ref={pagina}
+          className={`cv-pagina modo-${cara.modo} ${oscuro ? 'oscura' : ''}`}
+          data-cara-id={caraId}
+          style={{
+            width: wPx,
+            height: cara.modo === 'paginado' ? hPx : undefined,
+            minHeight: hPx,
+            transform: zoom !== 1 ? `scale(${zoom})` : undefined,
+            background: p.colorHoja,
+            paddingTop: p.margenes.top * MM,
+            paddingRight: p.margenes.right * MM,
+            paddingBottom: p.margenes.bottom * MM,
+            paddingLeft: p.margenes.left * MM,
+            ['--cv-tam' as string]: `${p.tamanoBasePx}px`,
+          }}
+        >
+          <Encabezado cara={cara} lectura={lectura} />
+          <div
+            ref={area}
+            className="cv-area"
+            style={{
+              fontFamily: pilaFuente(p.fuenteBase),
+              fontSize: p.tamanoBasePx,
+              lineHeight: p.interlineado,
+              ...fondoTrama(p.trama, p.tramaMm, p.tramaColor),
+            }}
+          >
+            <EditorCara caraId={caraId} area={area} lectura={lectura} />
+          </div>
+          <div className="cv-pie" style={{ bottom: Math.max(3, p.margenes.bottom / 2 - 2.5) * MM }}>
+            {cara.titulo} · Hoja {num.hoja} · Cara {num.cara}
+          </div>
+          <CapaTinta caraId={caraId} anchoMm={dim.w} activa={tintaActiva && !lectura} pagina={pagina} />
+        </div>
+      </div>
+      <AjusteAltura envoltura={envoltura} pagina={pagina} zoom={zoom} />
+    </div>
+  )
+})
+
+/** Con zoom (transform) el contenedor necesita el alto real de la página escalada. */
+function AjusteAltura({ envoltura, pagina, zoom }: { envoltura: React.RefObject<HTMLDivElement | null>; pagina: React.RefObject<HTMLDivElement | null>; zoom: number }) {
+  useLayoutEffect(() => {
+    const p = pagina.current
+    const e = envoltura.current
+    if (!p || !e) return
+    const ajustar = () => {
+      e.style.height = `${p.offsetHeight * zoom}px`
+    }
+    ajustar()
+    const ro = new ResizeObserver(ajustar)
+    ro.observe(p)
+    return () => ro.disconnect()
+  }, [envoltura, pagina, zoom])
+  return null
+}
+
+/** Cambia la cara entre paginado y expandible (al paginar conserva el alto alcanzado). */
+export function cambiarModo(caraId: string, paginaEl?: HTMLDivElement | null) {
+  const pagina = paginaEl ?? document.querySelector<HTMLDivElement>(`.cv-pagina[data-cara-id="${caraId}"]`)
+  const st = getStore()
+  const cara = st.biblioteca.caras[caraId]
+  if (!cara) return
+  if (cara.modo === 'expandible') {
+    // Al pasar a paginado se conserva el alto alcanzado; lo nuevo que no quepa pasa a la cara siguiente.
+    const base = dimensionesMm(cara.props).h
+    const altoMm = pagina ? pagina.offsetHeight / MM : base
+    st.setModo(caraId, 'paginado', altoMm > base + 1 ? Math.ceil(altoMm) : undefined)
+    st.avisar(altoMm > base + 1 ? `Paginado: la cara conserva su alto (${Math.ceil(altoMm)} mm). Lo que siga pasará a la cara siguiente.` : 'Paginado: lo que no quepa pasará a la cara siguiente.', 'info')
+  } else {
+    st.setModo(caraId, 'expandible')
+    st.avisar('Expandible: la cara crecerá hacia abajo según escribas.', 'info')
+  }
+  setTimeout(() => programarRevision(caraId), 50)
+}
+
+// ───────────────────────── Encabezado con temas (subtítulos) ─────────────────────────
+
+function Encabezado({ cara, lectura }: { cara: Cara; lectura: boolean }) {
+  const actualizar = useStore((s) => s.actualizarCara)
+  const renombrar = useStore((s) => s.renombrar)
+  const [titulo, setTitulo] = useState(cara.titulo)
+  useEffect(() => setTitulo(cara.titulo), [cara.titulo])
+  const refs = useRef<(HTMLInputElement | null)[]>([])
+  const [enfocar, setEnfocar] = useState<number | null>(null)
+  useEffect(() => {
+    if (enfocar != null) {
+      refs.current[enfocar]?.focus()
+      setEnfocar(null)
+    }
+  }, [enfocar, cara.temas.length])
+
+  const setTema = (i: number, v: string) => {
+    const t = [...cara.temas]
+    t[i] = v
+    actualizar(cara.id, { temas: t })
+  }
+  const agregar = (despues = cara.temas.length - 1) => {
+    const t = [...cara.temas]
+    t.splice(despues + 1, 0, '')
+    actualizar(cara.id, { temas: t })
+    setEnfocar(despues + 1)
+  }
+  const quitar = (i: number) => {
+    const t = cara.temas.filter((_, k) => k !== i)
+    actualizar(cara.id, { temas: t })
+  }
+  return (
+    <header className="cv-cab">
+      <input
+        className="cv-cab-titulo"
+        value={titulo}
+        readOnly={lectura}
+        aria-label="Nombre de la cara"
+        onChange={(e) => setTitulo(e.target.value)}
+        onBlur={() => titulo.trim() && titulo !== cara.titulo && renombrar('cara', cara.id, titulo.trim())}
+        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+      />
+      <div className="cv-cab-temas">
+        {cara.temas.map((t, i) => (
+          <span key={i} className="cv-tema">
+            <input
+              ref={(el) => {
+                refs.current[i] = el
+              }}
+              value={t}
+              placeholder="Subtítulo / tema"
+              readOnly={lectura}
+              aria-label={`Tema ${i + 1}`}
+              size={Math.max(8, t.length + 1)}
+              onChange={(e) => setTema(i, e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  agregar(i)
+                }
+                if (e.key === 'Backspace' && !t) {
+                  e.preventDefault()
+                  quitar(i)
+                  setEnfocar(Math.max(0, i - 1))
+                }
+              }}
+              onBlur={() => !t.trim() && quitar(i)}
+            />
+            {!lectura && (
+              <button className="cv-tema-x no-imprimir" title="Quitar tema" onClick={() => quitar(i)} tabIndex={-1}>
+                <X size={11} />
+              </button>
+            )}
+          </span>
+        ))}
+        {!lectura && (
+          <button className="cv-tema-mas no-imprimir" onClick={() => agregar()} title="Agregar subtítulo (aparece en el Índice temático)">
+            <Plus size={12} /> tema
+          </button>
+        )}
+      </div>
+    </header>
+  )
+}
+
+// ───────────────────────── Editor de la cara ─────────────────────────
+
+/**
+ * Escribir en cualquier punto: un clic debajo del texto crea las líneas que faltan hasta ahí
+ * (y, si fue lejos del margen, la última empieza a esa altura horizontal).
+ * Devuelve false si no corresponde (clic a la altura de la última línea o cara que sigue en la siguiente).
+ */
+function escribirDondeClic(view: EditorView, event: MouseEvent, caraId: string): boolean {
+  const doc = view.state.doc
+  const ultimo = view.dom.lastElementChild as HTMLElement | null
+  if (!ultimo) return false
+  const r = view.dom.getBoundingClientRect()
+  const esc = r.width / ((view.dom as HTMLElement).offsetWidth || 1) || 1
+  const fondo = (ultimo.getBoundingClientRect().bottom - r.top) / esc
+  const y = (event.clientY - r.top) / esc
+  const cara = getStore().biblioteca.caras[caraId]
+  const linea = (cara?.props.tamanoBasePx ?? 15) * (cara?.props.interlineado ?? 1.5)
+  const lineas = Math.floor((y - fondo) / linea)
+  if (lineas < 1) return false
+  const ultimoNodo = doc.lastChild
+  // si el último bloque está partido (sigue en la cara siguiente), escribir debajo lo cortaría en dos
+  if (ultimoNodo?.attrs.splitId && !(ultimoNodo.type.name === 'paragraph')) return false
+  event.preventDefault()
+  const x = (event.clientX - r.left) / esc / MM
+  const xMm = x > 8 ? Math.round(x / 5) * 5 : null
+  const tipo = view.state.schema.nodes.paragraph
+  const tr = view.state.tr
+  const cuantas = ultimoNodo && ultimoNodo.type.name === 'paragraph' && ultimoNodo.content.size === 0 ? lineas - 1 : lineas
+  const nuevos = Array.from({ length: Math.max(0, cuantas) }, (_, i) => tipo.create(i === cuantas - 1 && xMm ? { margenIzq: xMm } : null))
+  if (nuevos.length) tr.insert(doc.content.size, nuevos)
+  else if (xMm && ultimoNodo) tr.setNodeMarkup(doc.content.size - ultimoNodo.nodeSize, undefined, { ...ultimoNodo.attrs, margenIzq: xMm })
+  tr.setSelection(TextSelection.atEnd(tr.doc))
+  view.dispatch(tr)
+  view.focus()
+  return true
+}
+
+function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.RefObject<HTMLDivElement | null>; lectura: boolean }) {
+  const extensiones = useMemo(() => crearExtensiones(), [])
+  const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const volcar = useRef<() => void>(() => {})
+
+  const editor = useEditor({
+    extensions: extensiones,
+    content: getStore().contenidos[caraId] ?? DOC_VACIO,
+    editable: !lectura,
+    immediatelyRender: true,
+    shouldRerenderOnTransaction: false,
+    editorProps: {
+      attributes: { class: 'cv-pm', spellcheck: 'true', lang: 'es', 'data-cara': caraId },
+      handleClick(view, _pos, event) {
+        const a = (event.target as HTMLElement).closest('a[href]') as HTMLAnchorElement | null
+        if (!a || a.closest('.cv-indice-nodo') || a.hasAttribute('data-adjunto')) return false
+        const href = a.getAttribute('href') || ''
+        if (href.startsWith('#cara:')) {
+          event.preventDefault()
+          getStore().irA(href.slice(6))
+          return true
+        }
+        if (event.ctrlKey || event.metaKey || !view.editable) {
+          window.open(href, '_blank', 'noopener')
+          return true
+        }
+        getStore().avisar('Ctrl + clic para abrir el enlace', 'info')
+        return false
+      },
+      handleDOMEvents: {
+        mousedown(view, event) {
+          if (!view.editable || event.button !== 0 || event.target !== view.dom) return false
+          return escribirDondeClic(view, event, caraId)
+        },
+        mouseover(_view, event) {
+          const el = (event.target as HTMLElement).closest('.cv-nota[data-nota]') as HTMLElement | null
+          if (el) window.dispatchEvent(new CustomEvent('cv-nota-hover', { detail: { caraId, id: el.dataset.nota, el } }))
+          return false
+        },
+      },
+    },
+    onCreate({ editor: ed }) {
+      if (area.current) registrarEditor(caraId, ed, area.current)
+      const foco = tomarFoco(caraId)
+      setTimeout(() => {
+        programarRevision(caraId)
+        if (foco != null && !ed.isDestroyed) {
+          try {
+            ed.chain().setTextSelection(Math.min(foco, ed.state.doc.content.size)).focus().run()
+            ed.view.dom.closest('[data-cara-bloque]')?.scrollIntoView({ block: 'nearest' })
+          } catch {
+            /* nada */
+          }
+        }
+      }, 30)
+    },
+    onUpdate({ editor: ed, transaction }) {
+      if (temporizador.current) clearTimeout(temporizador.current)
+      volcar.current = () => {
+        if (temporizador.current) {
+          clearTimeout(temporizador.current)
+          temporizador.current = null
+        }
+        limpiarPendiente(caraId)
+        if (!ed.isDestroyed) getStore().setContenido(caraId, ed.getJSON())
+        volcar.current = () => {}
+      }
+      marcarPendiente(caraId, () => volcar.current())
+      temporizador.current = setTimeout(() => volcar.current(), transaction.getMeta('paginacion') ? 60 : 350)
+      programarRevision(caraId)
+    },
+    onFocus() {
+      setEditorActivo(caraId)
+      if (getStore().ui.caraActivaId !== caraId) getStore().setUI({ caraActivaId: caraId })
+    },
+    onBlur() {
+      if (temporizador.current) volcar.current()
+    },
+  })
+
+  // Clic en la hoja fuera del texto (el editor solo mide lo que ocupa su contenido):
+  // se escribe donde se tocó, igual que un clic debajo del texto.
+  useEffect(() => {
+    const el = area.current
+    if (!el || !editor || lectura) return
+    const alPulsar = (e: MouseEvent) => {
+      if (editor.isDestroyed || e.button !== 0) return
+      const t = e.target as HTMLElement
+      if (editor.view.dom.contains(t) || (t !== el && !t.classList.contains('cv-editor'))) return
+      e.preventDefault()
+      if (!escribirDondeClic(editor.view, e, caraId)) editor.commands.focus('end')
+    }
+    el.addEventListener('mousedown', alPulsar)
+    return () => el.removeEventListener('mousedown', alPulsar)
+  }, [editor, area, caraId, lectura])
+
+  // registro y volcado pendiente al desmontar
+  useEffect(() => {
+    if (!editor) return
+    if (area.current) registrarEditor(caraId, editor, area.current)
+    const ed = editor
+    return () => {
+      if (temporizador.current) volcar.current()
+      quitarEditor(caraId, ed)
+    }
+  }, [editor, caraId, area])
+
+  // Contenido cambiado desde fuera (importar, deshacer de estructura, restaurar versión)
+  const version = useStore((s) => s.versiones[caraId] ?? 0)
+  const primera = useRef(true)
+  useEffect(() => {
+    if (primera.current) {
+      primera.current = false
+      return
+    }
+    if (!editor || editor.isDestroyed) return
+    const c = getStore().contenidos[caraId] ?? DOC_VACIO
+    editor.commands.setContent(c, { emitUpdate: false })
+    programarRevision(caraId)
+  }, [version, editor, caraId])
+
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) editor.setEditable(!lectura)
+  }, [editor, lectura])
+
+  // Al cambiar el tamaño de la hoja o de la letra, se revisa el paginado.
+  const props = useStore((s) => s.biblioteca.caras[caraId]?.props)
+  const modo = useStore((s) => s.biblioteca.caras[caraId]?.modo)
+  const temas = useStore((s) => s.biblioteca.caras[caraId]?.temas.length)
+  useEffect(() => {
+    const t = setTimeout(() => programarRevision(caraId), 40)
+    return () => clearTimeout(t)
+  }, [props, modo, temas, caraId])
+
+  return <EditorContent editor={editor} className="cv-editor" />
+}
+
