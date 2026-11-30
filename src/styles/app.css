@@ -3515,3 +3515,7 @@ button.cv-color.on {
   padding-left: 0;
   padding-right: 0;
 }
+/* En modo lectura y en presentación el video (YouTube, Vimeo…) se reproduce con un clic: sin velo. */
+.ProseMirror[contenteditable='false'] .cv-video-velo {
+  display: none;
+}
