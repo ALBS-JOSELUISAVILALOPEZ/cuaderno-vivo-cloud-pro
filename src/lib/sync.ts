@@ -1,4 +1,4 @@
-import type { Biblioteca, Cara, Contenidos } from '../types'
+import type { Biblioteca, Cara, Contenidos, TipoCuaderno } from '../types'
 import { nube } from './supabase'
 import { escribirClave, leerClave } from './storage'
 import { bibliotecaVacia, getStore } from '../store/useStore'
@@ -123,7 +123,7 @@ export function aFilas(b: Biblioteca, c: Contenidos): Fila[] {
         filas.push({ id: cid, kind: 'cuaderno', parent_id: lid, position: k, title: cu.titulo, data: { tipo: cu.tipo, creado: cu.creado, ...(cu.descripcion ? { descripcion: cu.descripcion } : {}) }, content: null, deleted: false })
         cu.hojaIds.forEach((hid, m) => {
           const h = b.hojas[hid]
-          filas.push({ id: hid, kind: 'hoja', parent_id: cid, position: m, title: h.titulo, data: { autoCreada: !!h.autoCreada, creado: h.creado }, content: null, deleted: false })
+          filas.push({ id: hid, kind: 'hoja', parent_id: cid, position: m, title: h.titulo, data: { autoCreada: !!h.autoCreada, creado: h.creado, ...(h.tipos?.length ? { tipos: h.tipos } : {}) }, content: null, deleted: false })
           h.caraIds.forEach((caraId, n) => {
             const { id: _i, hojaId: _h, titulo, ...resto } = b.caras[caraId]
             void _i
@@ -137,6 +137,10 @@ export function aFilas(b: Biblioteca, c: Contenidos): Fila[] {
   return filas
 }
 
+const tiposDe = (f: Fila): { tipos?: TipoCuaderno[] } => {
+  const t = Array.isArray(f.data.tipos) ? (['estructurado', 'sesion'] as const).filter((x) => (f.data.tipos as unknown[]).includes(x)) : []
+  return t.length ? { tipos: [...t] } : {}
+}
 const desc = (f: Fila) => (typeof f.data.descripcion === 'string' && f.data.descripcion ? { descripcion: f.data.descripcion } : {})
 
 export function deFilas(filas: Fila[]): { biblioteca: Biblioteca; contenidos: Contenidos } {
@@ -160,7 +164,7 @@ export function deFilas(filas: Fila[]): { biblioteca: Biblioteca; contenidos: Co
         b.cuadernos[cu.id] = { id: cu.id, libroId: l.id, titulo: cu.title, tipo: cu.data.tipo === 'estructurado' ? 'estructurado' : 'sesion', hojaIds: [], creado: Number(cu.data.creado) || Date.now(), ...desc(cu) }
         b.libros[l.id].cuadernoIds.push(cu.id)
         for (const h of hijos('hoja', cu.id)) {
-          b.hojas[h.id] = { id: h.id, cuadernoId: cu.id, titulo: h.title, caraIds: [], autoCreada: h.data.autoCreada ? true : undefined, creado: Number(h.data.creado) || Date.now() }
+          b.hojas[h.id] = { id: h.id, cuadernoId: cu.id, titulo: h.title, caraIds: [], autoCreada: h.data.autoCreada ? true : undefined, creado: Number(h.data.creado) || Date.now(), ...tiposDe(h) }
           b.cuadernos[cu.id].hojaIds.push(h.id)
           for (const ca of hijos('cara', h.id)) {
             b.caras[ca.id] = { ...(ca.data as unknown as Cara), id: ca.id, hojaId: h.id, titulo: ca.title }

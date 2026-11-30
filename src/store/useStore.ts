@@ -67,6 +67,10 @@ export interface UIState {
   presentacion: boolean
   /** En pantallas angostas la barra de formato se muestra solo si se pide. */
   barraMovil: boolean
+  /** Barras de arriba ocultas: aparecen al llevar el mouse al borde superior (Ctrl+F1). */
+  barrasOcultas: boolean
+  /** Dónde se ven los comentarios de cada cara: en una franja a su derecha, a su izquierda, o solo en el panel. */
+  comentariosLado: 'derecha' | 'izquierda' | 'ocultos'
   tinta: { activa: boolean; herramienta: HerramientaTinta; color: string; grosor: number }
   guardado: { estado: 'guardado' | 'guardando' | 'pendiente' | 'error'; hora: number; mensaje?: string }
   dialogo: Dialogo | null
@@ -229,6 +233,8 @@ const uiInicial = (): UIState => ({
   lectura: false,
   presentacion: false,
   barraMovil: false,
+  barrasOcultas: false,
+  comentariosLado: 'derecha',
   tinta: { activa: false, herramienta: 'lapiz', color: '#1d4ed8', grosor: 2 },
   guardado: { estado: 'guardado', hora: ahora() },
   dialogo: null,
@@ -260,6 +266,8 @@ export interface Acciones {
   aplicarPlantilla: (plantilla: PlantillaTomo[], quitarTomoIds?: string[]) => ResumenPlantilla & { quitados: number }
   renombrar: (nivel: NivelNodo, id: string, titulo: string) => void
   setTipoCuaderno: (id: string, tipo: TipoCuaderno) => void
+  /** Tipos de una hoja (estructurado, exploratorio o ambos). Vacío: vuelve al tipo del cuaderno. */
+  setTiposHoja: (hojaId: string, tipos: TipoCuaderno[]) => void
   /** Prólogo de un tomo, libro o cuaderno; vacío lo quita. */
   setDescripcion: (nivel: 'tomo' | 'libro' | 'cuaderno', id: string, texto: string) => void
   mover: (nivel: NivelNodo, id: string, delta: -1 | 1) => void
@@ -689,6 +697,17 @@ export const useStore = create<Store>()(
         const c = s.biblioteca.cuadernos[id]
         if (!c) return
         c.tipo = tipo
+        tocar(s)
+      }),
+
+    setTiposHoja: (hojaId, tipos) =>
+      set((s) => {
+        const h = s.biblioteca.hojas[hojaId]
+        if (!h) return
+        const orden: TipoCuaderno[] = ['estructurado', 'sesion']
+        const limpios = orden.filter((t) => tipos.includes(t))
+        if (limpios.length) h.tipos = limpios
+        else delete h.tipos
         tocar(s)
       }),
 

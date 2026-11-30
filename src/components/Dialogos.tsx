@@ -8,6 +8,7 @@ import { DialogoPropiedades } from './dialogs/DialogoPropiedades'
 import { DialogoExportar, DialogoImportar } from './dialogs/DialogosArchivo'
 import { DialogoAjustes, DialogoAtajos } from './dialogs/DialogosAjustes'
 import { DialogoIA, DialogoRepaso } from './dialogs/DialogosEstudio'
+import { DialogoVoz } from './dialogs/DialogoVoz'
 import type { NivelNodo } from '../types'
 import type { AccionIA } from '../lib/ia'
 
@@ -69,6 +70,8 @@ export function Dialogos() {
       return <DialogoRepaso key={k} />
     case 'ia':
       return <DialogoIA key={k} accion={x.accion as AccionIA | undefined} />
+    case 'voz':
+      return <DialogoVoz key={k} />
     case 'guia':
       return <DialogoGuia key={k} />
     default:

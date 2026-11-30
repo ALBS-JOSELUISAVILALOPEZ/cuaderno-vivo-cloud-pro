@@ -78,6 +78,11 @@ export interface Hoja {
   caraIds: string[]
   /** true si la creó el paginado automático al desbordarse la hoja anterior */
   autoCreada?: boolean
+  /**
+   * Tipo de lo que hay en esta hoja: estructurado, exploratorio o ambos (una cara puede cerrar un
+   * artículo y la otra abrir un tema libre). Sin valor, vale el tipo del cuaderno.
+   */
+  tipos?: TipoCuaderno[]
   creado: number
 }
 

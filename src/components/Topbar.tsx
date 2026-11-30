@@ -1,8 +1,67 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  BookOpen, Calculator, LibraryBig, ChevronDown, Cloud, CloudAlert, CloudCheck, CloudOff, CloudUpload, Download, Eraser, FileStack, FilePlus2, FolderPlus, GraduationCap, Highlighter, History, Keyboard, Mic, MicOff, Moon,
-  PanelLeft, Pencil, Presentation, Printer, Redo2, Save, Search, Settings, Sparkles, Sun, Undo2, Upload, Volume2, VolumeX, ZoomIn, ZoomOut, Eye, Globe, Columns2, Shapes,
-  ListTree, SquareCode, SeparatorHorizontal, ListChecks, Minus, Table2, ImagePlus, Video, Paperclip, ClipboardList, MessageCircleQuestion, StickyNote, MessageSquarePlus, Link2, Settings2, Type,
+  BookOpen,
+  Calculator,
+  LibraryBig,
+  ChevronDown,
+  Cloud,
+  CloudAlert,
+  CloudCheck,
+  CloudOff,
+  CloudUpload,
+  Download,
+  Eraser,
+  FileStack,
+  FilePlus2,
+  FolderPlus,
+  GraduationCap,
+  Highlighter,
+  History,
+  Keyboard,
+  Mic,
+  MicOff,
+  Moon,
+  PanelLeft,
+  Pencil,
+  Presentation,
+  Printer,
+  Redo2,
+  Save,
+  Search,
+  Settings,
+  Sparkles,
+  Sun,
+  Undo2,
+  Upload,
+  Volume2,
+  VolumeX,
+  ZoomIn,
+  ZoomOut,
+  Eye,
+  Globe,
+  Columns2,
+  Shapes,
+  ListTree,
+  SquareCode,
+  SeparatorHorizontal,
+  ListChecks,
+  Minus,
+  Table2,
+  ImagePlus,
+  Video,
+  Paperclip,
+  ClipboardList,
+  MessageCircleQuestion,
+  StickyNote,
+  MessageSquarePlus,
+  Link2,
+  Settings2,
+  Type,
+  PanelTopClose,
+  PanelTopOpen,
+  Plus,
+  Library,
+  MessageSquare,
 } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useStore, getStore } from '../store/useStore'
@@ -11,8 +70,9 @@ import { editorDestino } from './dialogs/util'
 import { CALCULADORAS } from '../lib/calc/laboral'
 import { guardarAhora } from '../store/persistencia'
 import { useNube } from '../lib/autosync'
-import { dictar, hayDictado, hayLectura, leerEnVoz, pararVoz } from '../lib/voz'
-import { textoPlano } from '../lib/indice'
+import { dictar, fijarPrefVoz, hayDictado, hayLectura, pararVoz, type PrefVoz } from '../lib/voz'
+import { useEstadoVoz } from './dialogs/DialogoVoz'
+import { leerClave } from '../lib/storage'
 
 const COLORES_TINTA = ['#1d4ed8', '#dc2626', '#16a34a', '#0f172a', '#f59e0b', '#9333ea']
 
@@ -22,12 +82,13 @@ function conEditor(f: (ed: NonNullable<ReturnType<typeof editorDestino>>) => voi
   f(ed)
 }
 
-/** Selector de cuaderno: el nombre nunca se sale de su caja (se recorta con «…»). */
+/** Selector de cuaderno: el nombre nunca se sale de su caja (se recorta con «…»). Filtra por tomo, libro o cuaderno y solo añade (quitar y mover se hace en la Biblioteca). */
 function SelectorCuaderno() {
   const b = useStore((s) => s.biblioteca)
   const cuadernoId = useStore((s) => s.ui.cuadernoId)
   const [abierto, setAbierto] = useState(false)
   const [filtro, setFiltro] = useState('')
+  const [nivel, setNivel] = useState<'todo' | 'tomo' | 'libro' | 'cuaderno'>('todo')
   const caja = useRef<HTMLDivElement>(null)
   const cu = cuadernoId ? b.cuadernos[cuadernoId] : undefined
   const lib = cu ? b.libros[cu.libroId] : undefined
@@ -45,14 +106,31 @@ function SelectorCuaderno() {
   }, [abierto])
   const grupos = useMemo(() => {
     const f = filtro.trim().toLowerCase()
-    return b.tomoIds.map((tid) => ({
-      tomo: b.tomos[tid],
-      libros: (b.tomos[tid]?.libroIds ?? []).map((lid) => ({
-        libro: b.libros[lid],
-        cuadernos: (b.libros[lid]?.cuadernoIds ?? []).map((c) => b.cuadernos[c]).filter((c) => c && (!f || `${b.tomos[tid].titulo} ${b.libros[lid].titulo} ${c.titulo}`.toLowerCase().includes(f))),
-      })),
-    }))
-  }, [b, filtro])
+    const coincide = (t: string | undefined, n: typeof nivel) => !!f && (nivel === 'todo' || nivel === n) && (t ?? '').toLowerCase().includes(f)
+    return b.tomoIds
+      .map((tid) => {
+        const t = b.tomos[tid]
+        if (!t) return null
+        const tomoSi = coincide(t.titulo, 'tomo')
+        const libros = t.libroIds
+          .map((lid) => {
+            const l = b.libros[lid]
+            if (!l) return null
+            const libroSi = coincide(l.titulo, 'libro')
+            const todos = l.cuadernoIds.map((c) => b.cuadernos[c]).filter(Boolean)
+            const cuadernos = !f || tomoSi || libroSi ? todos : todos.filter((c) => coincide(c.titulo, 'cuaderno'))
+            return !f || tomoSi || libroSi || cuadernos.length ? { libro: l, cuadernos, marcado: libroSi } : null
+          })
+          .filter((x): x is NonNullable<typeof x> => !!x)
+        return !f || tomoSi || libros.length ? { tomo: t, libros, marcado: tomoSi } : null
+      })
+      .filter((x): x is NonNullable<typeof x> => !!x)
+  }, [b, filtro, nivel])
+  const nuevo = (n: 'tomo' | 'libro' | 'cuaderno', padreId?: string) => {
+    setAbierto(false)
+    getStore().abrirDialogo('nuevoNodo', { nivel: n, padreId })
+  }
+  const total = grupos.reduce((a, g) => a + g.libros.reduce((x, l) => x + l.cuadernos.length, 0), 0)
   return (
     <div className="cv-selector" ref={caja}>
       <button className="cv-selector-boton" aria-haspopup="listbox" aria-expanded={abierto} onClick={() => setAbierto(!abierto)} title={cu ? `${tomo?.titulo} › ${lib?.titulo} › ${cu.titulo}` : 'Elegir cuaderno'}>
@@ -73,47 +151,73 @@ function SelectorCuaderno() {
       </button>
       {abierto && (
         <div className="cv-selector-lista" role="listbox" aria-label="Cuadernos">
-          <input className="cv-filtro" autoFocus placeholder="Filtrar cuadernos…" value={filtro} onChange={(e) => setFiltro(e.target.value)} aria-label="Filtrar cuadernos" />
-          <div className="cv-selector-scroll">
-            {grupos.map((g) =>
-              g.tomo ? (
-                <div key={g.tomo.id} className="cv-selector-tomo">
-                  <div className="cv-selector-tomo-t">{g.tomo.titulo}</div>
-                  {g.libros.map((l) =>
-                    l.libro && l.cuadernos.length ? (
-                      <div key={l.libro.id}>
-                        <div className="cv-selector-libro-t">{l.libro.titulo}</div>
-                        {l.cuadernos.map((c) => (
-                          <button
-                            key={c.id}
-                            role="option"
-                            aria-selected={c.id === cuadernoId}
-                            className={c.id === cuadernoId ? 'on' : ''}
-                            onClick={() => {
-                              getStore().abrirCuaderno(c.id)
-                              setAbierto(false)
-                            }}
-                          >
-                            <span>{c.titulo}</span>
-                            <small>{c.tipo === 'estructurado' ? 'Estructurado' : 'Exploratorio'}</small>
-                          </button>
-                        ))}
-                      </div>
-                    ) : null,
-                  )}
-                </div>
-              ) : null,
-            )}
+          <input
+            className="cv-filtro"
+            autoFocus
+            placeholder={nivel === 'todo' ? 'Filtrar tomos, libros y cuadernos…' : `Filtrar ${nivel === 'tomo' ? 'tomos' : nivel === 'libro' ? 'libros' : 'cuadernos'}…`}
+            value={filtro}
+            onChange={(e) => setFiltro(e.target.value)}
+            aria-label="Filtrar"
+          />
+          <div className="cv-selector-niveles" role="group" aria-label="Filtrar por">
+            {(['todo', 'tomo', 'libro', 'cuaderno'] as const).map((n) => (
+              <button key={n} type="button" className={nivel === n ? 'on' : ''} aria-pressed={nivel === n} onClick={() => setNivel(n)}>
+                {n === 'todo' ? 'Todo' : n === 'tomo' ? 'Tomos' : n === 'libro' ? 'Libros' : 'Cuadernos'}
+              </button>
+            ))}
           </div>
-          <button
-            className="btn btn-sm"
-            onClick={() => {
-              setAbierto(false)
-              getStore().abrirDialogo('nuevoNodo', { nivel: 'cuaderno', padreId: cu?.libroId })
-            }}
-          >
-            <FolderPlus size={14} /> Nuevo cuaderno
-          </button>
+          <div className="cv-selector-scroll">
+            {!grupos.length && <p className="cv-ayuda">Nada coincide con «{filtro}».</p>}
+            {grupos.map((g) => (
+              <div key={g.tomo.id} className="cv-selector-tomo">
+                <div className={`cv-selector-tomo-t ${g.marcado ? 'marcado' : ''}`}>
+                  <span>{g.tomo.titulo}</span>
+                  <button type="button" className="cv-selector-mas" title={`Nuevo libro en «${g.tomo.titulo}»`} aria-label={`Nuevo libro en ${g.tomo.titulo}`} onClick={() => nuevo('libro', g.tomo.id)}>
+                    <Plus size={12} />
+                  </button>
+                </div>
+                {g.libros.map((l) => (
+                  <div key={l.libro.id}>
+                    <div className={`cv-selector-libro-t ${l.marcado ? 'marcado' : ''}`}>
+                      <span>{l.libro.titulo}</span>
+                      <button type="button" className="cv-selector-mas" title={`Nuevo cuaderno en «${l.libro.titulo}»`} aria-label={`Nuevo cuaderno en ${l.libro.titulo}`} onClick={() => nuevo('cuaderno', l.libro.id)}>
+                        <Plus size={12} />
+                      </button>
+                    </div>
+                    {!l.cuadernos.length && <div className="cv-selector-vacio">Sin cuadernos todavía</div>}
+                    {l.cuadernos.map((c) => (
+                      <button
+                        key={c.id}
+                        role="option"
+                        aria-selected={c.id === cuadernoId}
+                        className={c.id === cuadernoId ? 'on' : ''}
+                        onClick={() => {
+                          getStore().abrirCuaderno(c.id)
+                          setAbierto(false)
+                        }}
+                      >
+                        <span>{c.titulo}</span>
+                        <small>{c.tipo === 'estructurado' ? 'Estructurado' : 'Exploratorio'}</small>
+                      </button>
+                    ))}
+                  </div>
+                ))}
+                {!g.libros.length && <div className="cv-selector-vacio">Sin libros todavía</div>}
+              </div>
+            ))}
+          </div>
+          {filtro.trim() && <p className="cv-ayuda cv-selector-cuenta">{total} cuadernos</p>}
+          <div className="cv-selector-nuevos">
+            <button className="btn btn-sm" onClick={() => nuevo('tomo')}>
+              <Library size={14} /> Nuevo tomo
+            </button>
+            <button className="btn btn-sm" disabled={!b.tomoIds.length} onClick={() => nuevo('libro', tomo?.id)}>
+              <BookOpen size={14} /> Nuevo libro
+            </button>
+            <button className="btn btn-sm" disabled={!Object.keys(b.libros).length} onClick={() => nuevo('cuaderno', cu?.libroId)}>
+              <FolderPlus size={14} /> Nuevo cuaderno
+            </button>
+          </div>
         </div>
       )}
     </div>
@@ -197,10 +301,17 @@ function BarraTinta() {
 export function Topbar() {
   const ui = useStore(useShallow((s) => ({ tema: s.ui.tema, zoom: s.ui.zoom, vista: s.ui.vista, lectura: s.ui.lectura, sidebar: s.ui.sidebarAbierto, tinta: s.ui.tinta.activa })))
   const barraMovil = useStore((s) => s.ui.barraMovil)
+  const barrasOcultas = useStore((s) => s.ui.barrasOcultas)
+  const comentariosLado = useStore((s) => s.ui.comentariosLado)
   const historial = useStore((s) => s.historial.length)
   const rehacer = useStore((s) => s.rehacerPila.length)
   const [dictando, setDictando] = useState(false)
-  const [leyendo, setLeyendo] = useState(false)
+  const leyendo = useEstadoVoz() !== 'parado'
+  useEffect(() => {
+    void leerClave<PrefVoz>('ajustes:voz')
+      .then((p) => p && fijarPrefVoz(p))
+      .catch(() => undefined)
+  }, [])
   const parar = useRef<(() => void) | null>(null)
   const st = getStore
   const abrir = (tipo: string, datos?: Record<string, unknown>) => st().abrirDialogo(tipo, datos)
@@ -226,17 +337,8 @@ export function Topbar() {
     st().avisar('Dictando… habla y el texto aparece donde está el cursor.', 'info')
   }
   const alternarLectura = () => {
-    if (leyendo) {
-      pararVoz()
-      setLeyendo(false)
-      return
-    }
-    const ed = editorDestino()
-    const sel = ed && !ed.state.selection.empty ? ed.state.doc.textBetween(ed.state.selection.from, ed.state.selection.to, ' ') : ''
-    const id = st().ui.caraActivaId
-    const texto = sel || (id ? textoPlano(st().contenidos[id]) : '')
-    if (!leerEnVoz(texto, () => setLeyendo(false))) return st().avisar('No hay texto para leer o el navegador no puede leer en voz alta.', 'info')
-    setLeyendo(true)
+    if (leyendo) return pararVoz()
+    abrir('voz')
   }
 
   const archivo: ItemMenu[] = [
@@ -284,7 +386,7 @@ export function Topbar() {
     { separador: true },
     { etiqueta: ui.tinta ? 'Terminar dibujo' : 'Dibujar a mano', icono: <Pencil size={15} />, activo: ui.tinta, accion: () => st().setUI({ tinta: { ...st().ui.tinta, activa: !st().ui.tinta.activa } }) },
     { etiqueta: dictando ? 'Parar dictado' : 'Dictar por voz', icono: dictando ? <MicOff size={15} /> : <Mic size={15} />, deshabilitado: !hayDictado(), titulo: hayDictado() ? undefined : 'Disponible en Chrome y Edge', accion: alternarDictado },
-    { etiqueta: leyendo ? 'Parar lectura' : 'Leer en voz alta', icono: leyendo ? <VolumeX size={15} /> : <Volume2 size={15} />, deshabilitado: !hayLectura(), accion: alternarLectura },
+    { etiqueta: leyendo ? 'Parar lectura' : 'Leer en voz alta…', icono: leyendo ? <VolumeX size={15} /> : <Volume2 size={15} />, deshabilitado: !hayLectura(), accion: alternarLectura },
     { separador: true },
     { etiqueta: 'Buscar y reemplazar', icono: <Search size={15} />, atajo: 'Ctrl+F', accion: () => st().setUI({ panel: 'buscar', sidebarAbierto: true }) },
     { etiqueta: 'Propiedades de la cara', icono: <Settings2 size={15} />, accion: () => abrir('propiedades') },
@@ -292,6 +394,10 @@ export function Topbar() {
   ]
   const ver: ItemMenu[] = [
     { etiqueta: 'Panel lateral', icono: <PanelLeft size={15} />, activo: ui.sidebar, accion: () => st().setUI({ sidebarAbierto: !st().ui.sidebarAbierto }) },
+    { etiqueta: 'Comentarios al margen derecho', icono: <MessageSquare size={15} />, activo: comentariosLado === 'derecha', accion: () => st().setUI({ comentariosLado: 'derecha' }) },
+    { etiqueta: 'Comentarios al margen izquierdo', icono: <MessageSquare size={15} />, activo: comentariosLado === 'izquierda', accion: () => st().setUI({ comentariosLado: 'izquierda' }) },
+    { etiqueta: 'Comentarios solo en el panel', icono: <MessageSquare size={15} />, activo: comentariosLado === 'ocultos', accion: () => st().setUI({ comentariosLado: 'ocultos' }) },
+    { etiqueta: 'Ocultar las barras de arriba', icono: <PanelTopClose size={15} />, activo: barrasOcultas, atajo: 'Ctrl+F1', titulo: 'Aparecen al llevar el mouse al borde de arriba', accion: () => st().setUI({ barrasOcultas: !st().ui.barrasOcultas }) },
     { etiqueta: 'Vista continua', icono: <FileStack size={15} />, activo: ui.vista === 'continua', accion: () => st().setUI({ vista: 'continua' }) },
     { etiqueta: 'Vista doble (Cara A y B lado a lado)', icono: <Columns2 size={15} />, activo: ui.vista === 'doble', accion: () => st().setUI({ vista: 'doble' }) },
     { etiqueta: 'Modo lectura (sin editar)', icono: <Eye size={15} />, activo: ui.lectura, accion: () => st().setUI({ lectura: !st().ui.lectura }) },
@@ -358,6 +464,15 @@ export function Topbar() {
         </button>
         <button className="btn-icono" title={ui.tema === 'oscuro' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro'} aria-label="Cambiar tema" onClick={() => st().setUI({ tema: ui.tema === 'oscuro' ? 'claro' : 'oscuro' })}>
           {ui.tema === 'oscuro' ? <Sun size={17} /> : <Moon size={17} />}
+        </button>
+        <button
+          className={`btn-icono ${barrasOcultas ? 'on' : ''}`}
+          title={barrasOcultas ? 'Dejar las barras fijas (Ctrl+F1)' : 'Ocultar las barras de arriba; aparecen al llevar el mouse al borde (Ctrl+F1)'}
+          aria-label="Ocultar las barras de arriba"
+          aria-pressed={barrasOcultas}
+          onClick={() => st().setUI({ barrasOcultas: !st().ui.barrasOcultas })}
+        >
+          {barrasOcultas ? <PanelTopOpen size={17} /> : <PanelTopClose size={17} />}
         </button>
         <EstadoGuardado />
         <EstadoNube />

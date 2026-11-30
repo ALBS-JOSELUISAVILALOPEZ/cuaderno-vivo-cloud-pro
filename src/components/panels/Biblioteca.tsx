@@ -6,6 +6,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useStore, getStore } from '../../store/useStore'
 import { Menu } from '../Menu'
 import type { NivelNodo } from '../../types'
+import { TiposHoja } from '../TiposHoja'
 
 const ICONOS: Record<NivelNodo, typeof Library> = { tomo: Library, libro: BookOpen, cuaderno: NotebookPen, hoja: FileText, cara: File }
 const HIJO: Record<NivelNodo, NivelNodo | null> = { tomo: 'libro', libro: 'cuaderno', cuaderno: 'hoja', hoja: 'cara', cara: null }
@@ -207,6 +208,7 @@ function Nodo({ nivel, id, indice, total, profundidad }: { nivel: NivelNodo; id:
             {tipoCuaderno === 'estructurado' ? 'Estruct.' : 'Explor.'}
           </button>
         )}
+        {nivel === 'hoja' && <TiposHoja hojaId={id} resumen />}
         <span className="cv-acciones">
           {hijo && (
             <button className="btn-icono" title={`Nuevo ${NOMBRE[hijo]} dentro`} aria-label={`Nuevo ${NOMBRE[hijo]} dentro`} onClick={crearHijo}>

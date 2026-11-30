@@ -30,6 +30,11 @@ export function useAtajosGlobales() {
         return
       }
       if (!mod || st.ui.dialogo) return
+      if (e.key === 'F1') {
+        // Como en Word: Ctrl+F1 oculta o muestra las barras de arriba.
+        e.preventDefault()
+        return st.setUI({ barrasOcultas: !st.ui.barrasOcultas })
+      }
       if (k === 's') {
         e.preventDefault()
         void guardarAhora().then(() => getStore().avisar('Guardado'))

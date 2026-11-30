@@ -15,6 +15,7 @@ import { dimensionesMm, MM, pilaFuente } from '../lib/paper'
 import type { Cara, Trama } from '../types'
 import { CapaTinta } from './drawing/CapaTinta'
 import { Regla } from './Regla'
+import { FranjaComentarios } from './FranjaComentarios'
 
 const NOMBRE_TRAMA: Record<Trama, string> = { liso: 'Liso', rayado: 'Rayado', cuadriculado: 'Cuadriculado', punteado: 'Punteado' }
 
@@ -170,6 +171,7 @@ export const Pagina = memo(function Pagina({ caraId, zoom }: Props) {
           </div>
           <CapaTinta caraId={caraId} anchoMm={dim.w} activa={tintaActiva && !lectura} pagina={pagina} />
         </div>
+        <FranjaComentarios caraId={caraId} envoltura={envoltura} zoom={zoom} />
       </div>
       <AjusteAltura envoltura={envoltura} pagina={pagina} zoom={zoom} />
     </div>
@@ -482,7 +484,9 @@ function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.Ref
         const href = a.getAttribute('href') || ''
         if (href.startsWith('#cara:')) {
           event.preventDefault()
-          getStore().irA(href.slice(6))
+          const destino = href.slice(6)
+          if (getStore().biblioteca.caras[destino]) getStore().irA(destino)
+          else getStore().avisar('La cara de este enlace ya no existe (se eliminó). Edita el enlace con Ctrl+K para apuntar a otra.', 'error')
           return true
         }
         if (event.ctrlKey || event.metaKey || !view.editable) {

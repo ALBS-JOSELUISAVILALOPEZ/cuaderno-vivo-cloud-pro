@@ -92,7 +92,7 @@ export function iniciarAutoguardado() {
     if (s.sucios !== prev.sucios || s.estructuraSucia !== prev.estructuraSucia) {
       if (s.sucios.size || s.estructuraSucia) programar()
     }
-    if (s.ui.tema !== prev.ui.tema || s.ui.zoom !== prev.ui.zoom || s.ui.cuadernoId !== prev.ui.cuadernoId || s.ui.vista !== prev.ui.vista || s.ui.sidebarAbierto !== prev.ui.sidebarAbierto || s.ui.panel !== prev.ui.panel) {
+    if (s.ui.tema !== prev.ui.tema || s.ui.zoom !== prev.ui.zoom || s.ui.cuadernoId !== prev.ui.cuadernoId || s.ui.vista !== prev.ui.vista || s.ui.sidebarAbierto !== prev.ui.sidebarAbierto || s.ui.panel !== prev.ui.panel || s.ui.barrasOcultas !== prev.ui.barrasOcultas || s.ui.comentariosLado !== prev.ui.comentariosLado) {
       void escribirClave('ui', {
         tema: s.ui.tema,
         zoom: s.ui.zoom,
@@ -101,6 +101,8 @@ export function iniciarAutoguardado() {
         vista: s.ui.vista,
         sidebarAbierto: s.ui.sidebarAbierto,
         panel: s.ui.panel,
+        barrasOcultas: s.ui.barrasOcultas,
+        comentariosLado: s.ui.comentariosLado,
       })
     }
   })

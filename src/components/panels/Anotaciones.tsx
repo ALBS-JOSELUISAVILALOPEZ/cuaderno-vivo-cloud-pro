@@ -104,14 +104,14 @@ export function PanelComentarios() {
   )
 }
 
-function Hilo({ hilo, caraId }: { hilo: HiloComentario; caraId: string }) {
+export function Hilo({ hilo, caraId, compacto = false }: { hilo: HiloComentario; caraId: string; compacto?: boolean }) {
   const [resp, setResp] = useState('')
   const autor = useStore((s) => s.biblioteca.meta.autor)
   const guardar = (h: HiloComentario) => getStore().guardarHilo(caraId, h)
   return (
-    <li className={`cv-tarjeta hilo ${hilo.resuelto ? 'resuelto' : ''}`}>
+    <li className={`cv-tarjeta hilo ${hilo.resuelto ? 'resuelto' : ''}`} data-hilo-tarjeta={hilo.id}>
       <button className="cv-tarjeta-ir" onClick={() => getStore().irA(caraId, { texto: hilo.citado.slice(0, 60) })}>
-        <small>{etiquetaCara(caraId)}</small>
+        {!compacto && <small>{etiquetaCara(caraId)}</small>}
         <em>«{hilo.citado}»</em>
       </button>
       {hilo.mensajes.map((m) => (

@@ -6,21 +6,44 @@ import { defVersion, VERSION_DEFECTO } from './protocolo'
  * 1) Sin clave: se copia la instrucción, la pegas en Claude y pegas aquí la respuesta.
  * 2) Con tu clave de API guardada en este navegador: la app llama a Claude directamente.
  */
-export type AccionIA = 'protocolo' | 'resumir' | 'traducir-en' | 'traducir-es' | 'preguntas' | 'sencillo'
+export type AccionIA = 'protocolo' | 'resumir' | 'traducir' | 'preguntas' | 'sencillo'
+
+/** Idiomas a los que se puede traducir. */
+export const IDIOMAS: { id: string; nombre: string; nota?: string }[] = [
+  { id: 'es-PE', nombre: 'Español (Perú)', nota: 'con los términos laborales de Perú' },
+  { id: 'en', nombre: 'Inglés' },
+  { id: 'pt-BR', nombre: 'Portugués (Brasil)' },
+  { id: 'fr', nombre: 'Francés' },
+  { id: 'it', nombre: 'Italiano' },
+  { id: 'de', nombre: 'Alemán' },
+  { id: 'ru', nombre: 'Ruso' },
+  { id: 'ko', nombre: 'Coreano' },
+  { id: 'ja', nombre: 'Japonés' },
+  { id: 'zh-CN', nombre: 'Chino (simplificado)' },
+  { id: 'ar', nombre: 'Árabe' },
+  { id: 'hi', nombre: 'Hindi' },
+  { id: 'nl', nombre: 'Neerlandés' },
+  { id: 'pl', nombre: 'Polaco' },
+  { id: 'tr', nombre: 'Turco' },
+]
+
+export interface OpcionesIA {
+  /** Idioma de destino al traducir (id de IDIOMAS). */
+  idioma?: string
+}
 
 export const ACCIONES_IA: { id: AccionIA; nombre: string; detalle: string }[] = [
   { id: 'protocolo', nombre: 'Reestructurar en las 6 partes', detalle: 'Reparte tu texto en el protocolo sin inventar contenido.' },
   { id: 'resumir', nombre: 'Resumir', detalle: 'Ideas clave en viñetas, con tus mismas palabras.' },
   { id: 'preguntas', nombre: 'Generar preguntas de repaso', detalle: 'Preguntas y respuestas para estudiar (pasan a Repaso).' },
   { id: 'sencillo', nombre: 'Explicar más sencillo', detalle: 'Versión simple con un ejemplo cotidiano.' },
-  { id: 'traducir-en', nombre: 'Traducir al inglés', detalle: 'Conserva términos técnicos y formato.' },
-  { id: 'traducir-es', nombre: 'Traducir al español', detalle: 'Español de Perú, términos laborales locales.' },
+  { id: 'traducir', nombre: 'Traducir a otro idioma', detalle: 'Inglés, portugués, francés, italiano, alemán, ruso, coreano y más. Conserva formato, cifras y nombres de normas.' },
 ]
 
 const DEF = defVersion(VERSION_DEFECTO)
 const partes = DEF.partes.map((p) => `${p.num} ${p.titulo}`).join('\n')
 
-export function instruccion(accion: AccionIA, texto: string): string {
+export function instruccion(accion: AccionIA, texto: string, opciones: OpcionesIA = {}): string {
   const base = 'Trabajas sobre apuntes de estudio de un profesional de RR. HH. en Perú (legislación laboral, nóminas, Oracle HCM, análisis de datos). No inventes datos, cifras ni normas que no estén en el texto. Responde en español salvo que se pida traducir.'
   const cuerpo = `\n\nTEXTO:\n"""\n${texto}\n"""`
   switch (accion) {
@@ -32,10 +55,11 @@ export function instruccion(accion: AccionIA, texto: string): string {
       return `${base}\n\nGenera de 5 a 10 preguntas de repaso sobre el TEXTO. Formato estricto, una por bloque:\nP: pregunta\nR: respuesta breve tomada del texto${cuerpo}`
     case 'sencillo':
       return `${base}\n\nExplica el TEXTO de forma sencilla, como a alguien que recién empieza, y termina con un ejemplo cotidiano (de la casa, el mercado o el trabajo).${cuerpo}`
-    case 'traducir-en':
-      return `Traduce al inglés el TEXTO conservando formato, cifras y nombres de normas peruanas (deja entre paréntesis el nombre original en español).${cuerpo}`
-    case 'traducir-es':
-      return `Traduce al español de Perú el TEXTO conservando formato y cifras.${cuerpo}`
+    case 'traducir': {
+      const idioma = IDIOMAS.find((i) => i.id === opciones.idioma) ?? IDIOMAS[1]
+      if (idioma.id === 'es-PE') return `Traduce al español de Perú el TEXTO conservando formato y cifras, con los términos laborales que se usan en Perú. Responde solo con la traducción.${cuerpo}`
+      return `Traduce al ${idioma.nombre.toLowerCase()} el TEXTO conservando formato (títulos, viñetas, tablas), cifras y fórmulas. Deja entre paréntesis el nombre original en español de las normas peruanas y de los términos legales que no tengan equivalente exacto. Responde solo con la traducción.${cuerpo}`
+    }
   }
 }
 
@@ -68,7 +92,7 @@ export const leerAjustesIA = () => leerClave<AjustesIA>('ajustes:ia')
 export const guardarAjustesIA = (a: AjustesIA) => escribirClave('ajustes:ia', a)
 
 /** Llama a Claude con la clave del usuario (solo si la configuró). */
-export async function pedirAClaude(clave: string, accion: AccionIA, texto: string): Promise<string> {
+export async function pedirAClaude(clave: string, accion: AccionIA, texto: string, opciones: OpcionesIA = {}): Promise<string> {
   const { default: Anthropic } = await import('@anthropic-ai/sdk')
   const client = new Anthropic({ apiKey: clave, dangerouslyAllowBrowser: true })
   try {
@@ -78,7 +102,7 @@ export async function pedirAClaude(clave: string, accion: AccionIA, texto: strin
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       output_config: { effort: accion === 'protocolo' ? 'medium' : 'low' },
-      messages: [{ role: 'user', content: instruccion(accion, texto) }],
+      messages: [{ role: 'user', content: instruccion(accion, texto, opciones) }],
     })
     if (r.stop_reason === 'refusal') throw new Error('Claude no quiso responder a este texto. Prueba con otro fragmento.')
     const salida = r.content

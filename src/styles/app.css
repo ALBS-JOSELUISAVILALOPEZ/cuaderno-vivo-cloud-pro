@@ -464,6 +464,94 @@ input[type='color'] {
   color: var(--texto-2);
   padding: 2px 10px;
 }
+.cv-selector-tomo-t,
+.cv-selector-libro-t {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cv-selector-tomo-t > span,
+.cv-selector-libro-t > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cv-selector-tomo-t.marcado > span,
+.cv-selector-libro-t.marcado > span {
+  background: var(--acento-suave);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+.cv-selector-mas {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--texto-3);
+  opacity: 0;
+}
+.cv-selector-tomo-t:hover .cv-selector-mas,
+.cv-selector-libro-t:hover .cv-selector-mas,
+.cv-selector-mas:focus-visible {
+  opacity: 1;
+}
+.cv-selector-mas:hover {
+  border-color: var(--borde);
+  background: var(--fondo-3);
+  color: var(--acento);
+}
+@media (hover: none) {
+  .cv-selector-mas {
+    opacity: 1;
+  }
+}
+.cv-selector-vacio {
+  font-size: 11px;
+  color: var(--texto-3);
+  font-style: italic;
+  padding: 1px 10px 4px 20px;
+}
+.cv-selector-niveles {
+  display: flex;
+  gap: 2px;
+  background: var(--fondo);
+  border: 1px solid var(--borde);
+  border-radius: 7px;
+  padding: 2px;
+}
+.cv-selector-niveles button {
+  flex: 1 1 0;
+  border: 0;
+  background: transparent;
+  border-radius: 5px;
+  padding: 3px 4px;
+  font-size: 12px;
+  color: var(--texto-2);
+}
+.cv-selector-niveles button.on {
+  background: var(--acento-suave);
+  color: var(--texto);
+  font-weight: 600;
+}
+.cv-selector-nuevos {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.cv-selector-nuevos .btn {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+.cv-selector-cuenta {
+  margin: 0;
+  text-align: right;
+}
 .cv-selector-lista button[role='option'] {
   display: flex;
   justify-content: space-between;
@@ -3242,4 +3330,188 @@ button.cv-color.on {
   border: 1px solid #93c5fd;
   border-radius: 4px;
   width: 100%;
+}
+
+/* ───────── Barras de arriba ocultas (Ctrl+F1) ───────── */
+.cv-barras {
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 30;
+}
+.cv-barras.ocultas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 70;
+  transform: translateY(calc(-100% + 6px));
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.cv-barras.ocultas::after {
+  /* zona visible para llevar el mouse: una franja fina con el color de acento */
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  background: linear-gradient(90deg, var(--acento), var(--acento-2));
+  opacity: 0.55;
+  pointer-events: none;
+}
+.cv-barras.ocultas.asomadas {
+  transform: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+.cv-barras.ocultas.asomadas::after {
+  opacity: 0;
+}
+.cv-app:has(.cv-barras.ocultas) {
+  position: relative;
+}
+.cv-app:has(.cv-barras.ocultas) .cv-cuerpo {
+  padding-top: 6px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cv-barras.ocultas {
+    transition: none;
+  }
+}
+
+/* ───────── Tipos de la hoja (estructurado / exploratorio / ambos) ───────── */
+.cv-tipos-hoja {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+.cv-tipos-hoja .cv-insignia {
+  cursor: pointer;
+  font-weight: 600;
+}
+.cv-tipos-hoja .cv-insignia.off {
+  opacity: 0.38;
+  border-style: dashed;
+}
+.cv-tipos-hoja .cv-insignia.off:hover {
+  opacity: 0.8;
+}
+.cv-tipos-hoja.heredado .cv-insignia.on {
+  border-style: dashed;
+}
+.cv-tipos-hoja .cv-insignia.on.tipo-estructurado {
+  background: color-mix(in srgb, #14b8a6 14%, var(--fondo));
+}
+.cv-tipos-hoja .cv-insignia.on.tipo-sesion {
+  background: var(--acento-suave);
+}
+.cv-tipos-hoja.resumen {
+  margin-left: 4px;
+  gap: 2px;
+}
+.cv-tipos-hoja.resumen .cv-insignia {
+  cursor: default;
+  padding: 0 5px;
+}
+
+/* ───────── Comentarios al margen, fuera de la cara ───────── */
+.cv-franja-com {
+  position: absolute;
+  top: 0;
+  width: 236px;
+  z-index: 5;
+  font-size: 13px;
+}
+.cv-franja-com.derecha {
+  left: calc(100% + 14px);
+}
+.cv-franja-com.izquierda {
+  right: calc(100% + 14px);
+}
+.cv-franja-cab {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--texto-2);
+  padding: 0 2px 4px;
+  border-bottom: 1px dashed var(--borde);
+}
+.cv-franja-cab .btn-icono {
+  width: 22px;
+  height: 22px;
+}
+.cv-franja-lista {
+  position: relative;
+}
+.cv-franja-item {
+  position: absolute;
+  left: 0;
+  right: 0;
+  transition: top 0.15s ease;
+}
+.cv-franja-item .cv-tarjeta {
+  border-left-color: #f59e0b;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  padding: 6px 8px;
+}
+.cv-franja-item .cv-tarjeta em {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--texto-2);
+}
+.cv-franja-item .cv-fila-botones {
+  flex-wrap: nowrap;
+}
+.cv-franja-item .cv-fila-botones .cv-filtro {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.cv-franja-item.foco .cv-tarjeta,
+.cv-franja-item:hover .cv-tarjeta {
+  outline: 2px solid #f59e0b;
+  outline-offset: 1px;
+}
+.cv-comentario.cv-comentario-vivo {
+  background: rgba(251, 191, 36, 0.85);
+}
+@media (max-width: 900px) {
+  .cv-franja-com {
+    display: none;
+  }
+}
+.cv-hojas.com-derecha .cv-hoja-fila {
+  padding-right: 250px;
+}
+.cv-hojas.com-izquierda .cv-hoja-fila {
+  padding-left: 250px;
+}
+.vista-doble .cv-hojas.com-derecha .cv-hoja-fila,
+.vista-doble .cv-hojas.com-izquierda .cv-hoja-fila {
+  padding-left: 250px;
+  padding-right: 250px;
+}
+@media (max-width: 900px) {
+  .cv-hojas.com-derecha .cv-hoja-fila,
+  .cv-hojas.com-izquierda .cv-hoja-fila {
+    padding-left: 0;
+    padding-right: 0;
+  }
+}
+@media print {
+  .cv-hojas .cv-hoja-fila {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+}
+.cv-app.presentacion .cv-franja-com {
+  display: none;
+}
+.cv-app.presentacion .cv-hojas .cv-hoja-fila {
+  padding-left: 0;
+  padding-right: 0;
 }

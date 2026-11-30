@@ -394,14 +394,19 @@ export function DialogoEnlace() {
 
   const opciones = useMemo(() => {
     const out: { id: string; etiqueta: string; grupo: string }[] = []
-    const ordenCuadernos = [cuadernoUI, ...Object.keys(b.cuadernos).filter((c) => c !== cuadernoUI)].filter(Boolean) as string[]
+    // Todas las caras de la biblioteca (cualquier tomo, libro y cuaderno); primero las del cuaderno abierto.
+    const enOrden = b.tomoIds.flatMap((t) => (b.tomos[t]?.libroIds ?? []).flatMap((l) => b.libros[l]?.cuadernoIds ?? []))
+    const ordenCuadernos = [cuadernoUI, ...enOrden.filter((c) => c !== cuadernoUI)].filter(Boolean) as string[]
     for (const cid of ordenCuadernos) {
       const cu = b.cuadernos[cid]
       if (!cu) continue
+      const lib = b.libros[cu.libroId]
+      const tomo = lib ? b.tomos[lib.tomoId] : undefined
+      const grupo = cid === cuadernoUI ? `${cu.titulo} (este cuaderno)` : `${tomo?.titulo ?? ''} › ${lib?.titulo ?? ''} › ${cu.titulo}`
       for (const cara of carasDeCuaderno(b, cid)) {
         const n = numeracion(b, cara.id)
         const temas = cara.temas.filter(Boolean).join(' · ')
-        out.push({ id: cara.id, grupo: cu.titulo, etiqueta: `Hoja ${n.hoja} · ${cara.titulo}${temas ? ` — ${temas}` : ''}` })
+        out.push({ id: cara.id, grupo, etiqueta: `Hoja ${n.hoja} · ${cara.titulo}${temas ? ` — ${temas}` : ''}` })
       }
     }
     const f = filtro.trim().toLowerCase()
@@ -446,7 +451,7 @@ export function DialogoEnlace() {
           Página web
         </button>
         <button role="tab" aria-selected={pestana === 'interno'} className={pestana === 'interno' ? 'on' : ''} onClick={() => setPestana('interno')}>
-          Otra cara del cuaderno
+          Otra cara (de cualquier tomo)
         </button>
       </div>
       {pestana === 'web' ? (
@@ -463,6 +468,10 @@ export function DialogoEnlace() {
               </option>
             ))}
           </select>
+          <p className="cv-ayuda">
+            {opciones.length > 400 ? `Se ven 400 de ${opciones.length} caras: escribe arriba para encontrar la que buscas. ` : ''}
+            El enlace apunta a la cara misma: sigue funcionando aunque muevas la cara, la hoja, el cuaderno, el libro o el tomo, o los renombres.
+          </p>
         </>
       )}
       {!haySeleccion && !enLink && (

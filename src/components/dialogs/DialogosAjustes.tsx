@@ -324,6 +324,7 @@ export const ATAJOS: [string, string][] = [
   ['Ctrl + F', 'Buscar en la biblioteca'],
   ['Ctrl + P', 'Imprimir / PDF'],
   ['Ctrl + rueda del ratón', 'Zoom'],
+  ['Ctrl + F1', 'Ocultar o mostrar las barras de arriba (aparecen al llevar el mouse al borde)'],
   ['Arrastrar el fondo', 'Mover la vista (paneo)'],
   ['Esc', 'Cerrar ventana'],
 ]

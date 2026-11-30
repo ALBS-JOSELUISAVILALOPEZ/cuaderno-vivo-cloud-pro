@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { BrainCircuit, Check, Copy, ExternalLink, GraduationCap, Plus, RotateCcw, Sparkles, X } from 'lucide-react'
 import { Modal, Campo } from './Modal'
 import { anchoUtilPx, caraDestino, editorDestino, textoSeleccionado } from './util'
-import { getStore, useStore } from '../../store/useStore'
+import { carasDeCuaderno, getStore, numeracion, useStore } from '../../store/useStore'
 import { cuadernosEnAlcance, textoPlano, type AlcanceIndice } from '../../lib/indice'
 import { calificar, guardarEstados, guardarPropias, leerEstados, leerPropias, ordenar, tarjetasDeCuadernos, type EstadoTarjeta, type Tarjeta } from '../../lib/repaso'
-import { ACCIONES_IA, instruccion, leerAjustesIA, parsearPreguntas, pedirAClaude, type AccionIA } from '../../lib/ia'
+import { ACCIONES_IA, IDIOMAS, instruccion, leerAjustesIA, parsearPreguntas, pedirAClaude, type AccionIA } from '../../lib/ia'
 import { defVersion, parsearProtocolo } from '../../lib/protocolo'
 import { htmlAJSON, markdownAHTML } from '../../lib/import/importar'
 import { copiarAlPortapapeles } from '../../lib/archivos'
@@ -179,28 +179,45 @@ export function DialogoIA({ accion: accionInicial }: { accion?: AccionIA }) {
   const ed = editorDestino()
   const seleccion = textoSeleccionado(ed)
   const caraId = caraDestino()
-  const textoCara = useStore((s) => (caraId ? textoPlano(s.contenidos[caraId]) : ''))
-  const [fuente, setFuente] = useState<'seleccion' | 'cara'>(seleccion ? 'seleccion' : 'cara')
+  const b = useStore((s) => s.biblioteca)
+  const contenidos = useStore((s) => s.contenidos)
+  const cuadernoId = useStore((s) => s.ui.cuadernoId)
+  const caras = useMemo(() => (cuadernoId ? carasDeCuaderno(b, cuadernoId) : []), [b, cuadernoId])
+  const iActiva = Math.max(0, caras.findIndex((c) => c.id === caraId))
+  const [fuente, setFuente] = useState<'seleccion' | 'cara' | 'hoja' | 'rango'>(seleccion ? 'seleccion' : 'cara')
+  const [desde, setDesde] = useState(iActiva)
+  const [hasta, setHasta] = useState(Math.min(Math.max(0, caras.length - 1), iActiva + 1))
   const [accion, setAccion] = useState<AccionIA>(accionInicial ?? 'protocolo')
+  const [idioma, setIdioma] = useState('en')
   const [clave, setClave] = useState('')
   const [respuesta, setRespuesta] = useState('')
   const [pidiendo, setPidiendo] = useState(false)
   const [error, setError] = useState('')
-  const texto = (fuente === 'seleccion' ? seleccion : textoCara).trim()
+  const deCaras = (ids: string[]) => ids.map((id) => textoPlano(contenidos[id])).filter((t) => t.trim()).join('\n\n')
+  const textoCara = caraId ? textoPlano(contenidos[caraId]) : ''
+  const hojaActiva = caraId ? b.hojas[b.caras[caraId]?.hojaId ?? ''] : undefined
+  const textoHoja = hojaActiva ? deCaras(hojaActiva.caraIds) : ''
+  const [ia, iz] = desde <= hasta ? [desde, hasta] : [hasta, desde]
+  const textoRango = fuente === 'rango' ? deCaras(caras.slice(ia, iz + 1).map((c) => c.id)) : ''
+  const texto = (fuente === 'seleccion' ? seleccion : fuente === 'hoja' ? textoHoja : fuente === 'rango' ? textoRango : textoCara).trim()
+  const etiquetaCara = (i: number) => {
+    const c = caras[i]
+    return c ? `Hoja ${numeracion(b, c.id).hoja} · ${c.titulo}` : ''
+  }
 
   useEffect(() => {
     void leerAjustesIA().then((a) => a?.clave && setClave(a.clave))
   }, [])
 
   const copiar = async () => {
-    const ok = await copiarAlPortapapeles(instruccion(accion, texto))
+    const ok = await copiarAlPortapapeles(instruccion(accion, texto, { idioma }))
     getStore().avisar(ok ? 'Instrucción copiada. Pégala en Claude y luego pega aquí la respuesta.' : 'No se pudo copiar', ok ? 'info' : 'error')
   }
   const pedir = async () => {
     setPidiendo(true)
     setError('')
     try {
-      setRespuesta(await pedirAClaude(clave, accion, texto))
+      setRespuesta(await pedirAClaude(clave, accion, texto, { idioma }))
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -246,9 +263,47 @@ export function DialogoIA({ accion: accionInicial }: { accion?: AccionIA }) {
               El texto seleccionado{seleccion ? ` (${seleccion.length} letras)` : ' (no hay selección)'}
             </option>
             <option value="cara">Toda la cara activa ({textoCara.length} letras)</option>
+            <option value="hoja">Esta hoja, sus dos caras ({textoHoja.length} letras)</option>
+            <option value="rango" disabled={caras.length < 2}>
+              Varias caras u hojas seguidas…
+            </option>
           </select>
         </Campo>
+        {accion === 'traducir' && (
+          <Campo etiqueta="Idioma" id="ia-idioma">
+            <select id="ia-idioma" value={idioma} onChange={(e) => setIdioma(e.target.value)}>
+              {IDIOMAS.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.nombre}
+                </option>
+              ))}
+            </select>
+          </Campo>
+        )}
       </div>
+      {fuente === 'rango' && (
+        <div className="cv-fila-campos">
+          <Campo etiqueta="Desde" id="ia-desde">
+            <select id="ia-desde" value={desde} onChange={(e) => setDesde(Number(e.target.value))}>
+              {caras.map((c, i) => (
+                <option key={c.id} value={i}>
+                  {etiquetaCara(i)}
+                </option>
+              ))}
+            </select>
+          </Campo>
+          <Campo etiqueta="Hasta" id="ia-hasta">
+            <select id="ia-hasta" value={hasta} onChange={(e) => setHasta(Number(e.target.value))}>
+              {caras.map((c, i) => (
+                <option key={c.id} value={i}>
+                  {etiquetaCara(i)}
+                </option>
+              ))}
+            </select>
+          </Campo>
+          <p className="cv-ayuda">{iz - ia + 1} caras · {texto.length} letras</p>
+        </div>
+      )}
       <p className="cv-ayuda">{ACCIONES_IA.find((a) => a.id === accion)?.detalle}</p>
       {!texto && <p className="cv-aviso">No hay texto para trabajar. Selecciona algo en la hoja o escribe en la cara.</p>}
       <div className="cv-fila-botones">

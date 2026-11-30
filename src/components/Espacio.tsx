@@ -1,8 +1,9 @@
 import { Fragment, useEffect, useLayoutEffect, useRef } from 'react'
 import { Resguardo } from './Resguardo'
 import { Plus, FileStack } from 'lucide-react'
-import { useStore, getStore } from '../store/useStore'
+import { useStore, getStore, carasDeCuaderno } from '../store/useStore'
 import { Pagina } from './Pagina'
+import { TiposHoja } from './TiposHoja'
 import { editorDe } from '../editor/registro'
 import { buscarEnDoc } from '../editor/extensions/marcas'
 import { TextSelection } from '@tiptap/pm/state'
@@ -15,6 +16,9 @@ export function Espacio() {
   const zoom = useStore((s) => s.ui.zoom)
   const vista = useStore((s) => s.ui.vista)
   const irA = useStore((s) => s.ui.irA)
+  const comentariosLado = useStore((s) => s.ui.comentariosLado)
+  // Si alguna cara tiene comentarios abiertos, se reserva el margen de la franja (las hojas no se desalinean).
+  const hayComentarios = useStore((s) => !!s.ui.cuadernoId && carasDeCuaderno(s.biblioteca, s.ui.cuadernoId).some((c) => Object.values(c.comentarios ?? {}).some((h) => !h.resuelto)))
   const caja = useRef<HTMLDivElement>(null)
 
   // Ir a una cara (y a una posición o texto dentro de ella) sin perder el lugar.
@@ -140,7 +144,7 @@ export function Espacio() {
 
   return (
     <main className={`cv-espacio vista-${vista}`} ref={caja} aria-label={`Cuaderno ${cuaderno.titulo}`}>
-      <div className="cv-hojas">
+      <div className={`cv-hojas ${hayComentarios && comentariosLado !== 'ocultos' ? `com-${comentariosLado}` : ''}`}>
         {cuaderno.hojaIds.map((hid, hi) => {
           const h = hojas[hid]
           if (!h) return null
@@ -151,6 +155,7 @@ export function Espacio() {
                   Hoja {hi + 1}
                   {h.titulo ? ` · ${h.titulo}` : ''}
                   {h.autoCreada ? ' · creada por el paginado' : ''}
+                  <TiposHoja hojaId={hid} />
                 </div>
                 <div className="cv-hoja-fila">
                   {h.caraIds.map((cid) => (

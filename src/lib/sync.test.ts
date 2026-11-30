@@ -52,6 +52,39 @@ describe('importar con «Agregar»', () => {
   })
 })
 
+describe('tipos por hoja y enlaces internos', () => {
+  it('los tipos de la hoja (estructurado y exploratorio a la vez) viajan por la nube', () => {
+    const { b } = biblioteca()
+    const hid = Object.keys(b.hojas)[0]
+    getStore().setTiposHoja(hid, ['sesion', 'estructurado'])
+    const s = getStore()
+    expect(s.biblioteca.hojas[hid].tipos).toEqual(['estructurado', 'sesion'])
+    const r = deFilas(aFilas(s.biblioteca, s.contenidos))
+    expect(r.biblioteca.hojas[hid].tipos).toEqual(['estructurado', 'sesion'])
+    getStore().setTiposHoja(hid, [])
+    expect(getStore().biblioteca.hojas[hid].tipos).toBeUndefined()
+    const r2 = deFilas(aFilas(getStore().biblioteca, getStore().contenidos))
+    expect(r2.biblioteca.hojas[hid].tipos).toBeUndefined()
+  })
+
+  it('al importar con ids repetidos, los enlaces a otras caras siguen a la copia', async () => {
+    const { fusionar } = await import('./import/importar')
+    const { b, c } = biblioteca()
+    const [origen, destino] = Object.keys(b.caras)
+    const conEnlace = JSON.parse(JSON.stringify(c))
+    conEnlace[origen] = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'ver', marks: [{ type: 'link', attrs: { href: `#cara:${destino}` } }] }] }] }
+    const r = fusionar(b, c, { biblioteca: JSON.parse(JSON.stringify(b)), contenidos: conEnlace, resumen: '' })
+    const nuevas = Object.keys(r.biblioteca.caras).filter((id) => !b.caras[id])
+    const copiaOrigen = nuevas.find((id) => JSON.stringify(r.contenidos[id]).includes('#cara:'))!
+    const href = (r.contenidos[copiaOrigen].content![0].content![0].marks![0].attrs as { href: string }).href
+    expect(href).not.toBe(`#cara:${destino}`)
+    expect(r.biblioteca.caras[href.slice(6)]).toBeDefined()
+    expect(nuevas).toContain(href.slice(6))
+    // el original no se toca
+    expect(r.contenidos[origen]).toEqual(c[origen])
+  })
+})
+
 describe('huella completa', () => {
   it('ignora la hora de actualizado si el contenido es el mismo', async () => {
     const { firmaCompleta } = await import('./sync')
