@@ -11,7 +11,8 @@ import { uid } from '../lib/ids'
  * Paginado automático entre caras.
  *
  *  - Cara en "paginado": si el contenido no cabe, lo que sobra pasa al inicio de la cara
- *    siguiente (Cara A → Cara B → hoja nueva con Cara A y Cara B). Los párrafos, listas,
+ *    siguiente (Cara A → Cara B → Cara A de la hoja siguiente, empujando hacia abajo lo que
+ *    ya tenga; si no hay hoja siguiente, una hoja nueva con Cara A y Cara B). Los párrafos, listas,
  *    tablas (por filas), protocolos y repreguntas se parten sin perder texto.
  *  - Si después queda espacio (se borró texto o la hoja creció), el contenido que llegó
  *    por el flujo vuelve a la cara anterior y se vuelve a unir con su otra mitad.
@@ -319,12 +320,27 @@ function siguienteEnlazada(caraId: string): string | null {
   if (i < hoja.caraIds.length - 1) return hoja.caraIds[i + 1]
   const cuad = b.cuadernos[hoja.cuadernoId]
   if (!cuad) return null
+  // La hoja siguiente recibe el sobrante aunque la hayas creado tú: lo que ya tiene baja
+  // las líneas que hagan falta, cara por cara (como en Word). Si no hay hoja siguiente, se crea una.
   const sig = b.hojas[cuad.hojaIds[cuad.hojaIds.indexOf(hoja.id) + 1]]
   if (sig && sig.caraIds.length) {
     const c0 = b.caras[sig.caraIds[0]]
-    if (c0 && (sig.autoCreada || c0.enlazada)) return c0.id
+    if (c0) return c0.id
   }
   return null
+}
+
+/**
+ * true si un bloque partido sigue en la cara siguiente (esta cara tiene su primera mitad).
+ * La segunda mitad, que llegó por el flujo, ya no sigue: debajo de ella se puede escribir.
+ */
+export function sigueEnLaSiguiente(caraId: string, splitId: string): boolean {
+  const dest = siguienteEnlazada(caraId)
+  if (!dest) return false
+  const ed = editorDe(dest)
+  if (ed && !ed.isDestroyed) return ed.state.doc.firstChild?.attrs.splitId === splitId
+  const j = getStore().contenidos[dest]
+  return j?.content?.[0]?.attrs?.splitId === splitId
 }
 
 const parrafoVacio = (n: PMNode | null | undefined) => !!n && n.type.name === 'paragraph' && n.content.size === 0

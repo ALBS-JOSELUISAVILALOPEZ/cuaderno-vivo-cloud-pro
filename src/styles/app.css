@@ -613,10 +613,27 @@ input[type='color'] {
   -webkit-appearance: none;
   margin: 0;
 }
-.cv-tam::-webkit-calendar-picker-indicator {
-  opacity: 0.55;
-  margin-left: 0;
-  width: 10px;
+.cv-tam-combo {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.cv-tam-combo .cv-tam {
+  width: 46px;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  padding: 2px 4px !important;
+}
+.cv-tam-combo .btn-herr.flecha {
+  height: 28px;
+}
+.cv-menu-listas.cv-menu-tamanos {
+  min-width: 64px;
+  max-height: min(60vh, 360px);
+}
+.cv-menu-listas.cv-menu-tamanos button {
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
 }
 .cv-barra select {
   height: 28px;
@@ -1403,6 +1420,13 @@ input[type='color'] {
   float: left;
   height: 0;
 }
+.cv-pm p.cv-linea-aviso::before {
+  content: attr(data-aviso);
+  color: #94a3b8;
+  pointer-events: none;
+  float: left;
+  height: 0;
+}
 .cv-pm .ProseMirror-selectednode {
   outline: 2px solid #3b82f6;
   outline-offset: 2px;
@@ -1669,6 +1693,14 @@ input[type='color'] {
 .cv-parte-cuerpo {
   padding: 2px 12px 8px;
   min-height: 1.6em;
+}
+.cv-parte-grupo {
+  font-weight: 800;
+  color: #1e3a8a;
+  padding: 7px 12px 0;
+  user-select: none;
+  text-transform: none;
+  letter-spacing: 0.01em;
 }
 .cv-parte-cuerpo .tableWrapper {
   margin: 0.3em 0;
@@ -2629,6 +2661,10 @@ input[type='color'] {
   gap: 2px;
   font-size: 13px;
 }
+.cv-lista-grupo {
+  display: block;
+  font-weight: 700;
+}
 .cv-lista-partes li.detectada {
   color: var(--ok);
   font-weight: 600;
@@ -3001,4 +3037,37 @@ button.cv-color.on {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+}
+
+/* Plantilla de 8 tomos: lista de tomos en dos columnas */
+.cv-lista-plantilla {
+  margin: 8px 0 12px;
+  padding-left: 20px;
+  columns: 2;
+  column-gap: 24px;
+  font-size: 13px;
+}
+.cv-lista-plantilla li {
+  break-inside: avoid;
+  margin-bottom: 4px;
+}
+@media (max-width: 560px) {
+  .cv-lista-plantilla {
+    columns: 1;
+  }
+}
+
+/* Descripción (prólogo) de un tomo bajo su nombre en la Biblioteca */
+.cv-nodo-desc {
+  margin: -2px 8px 6px 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--texto-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cv-plantilla-ejemplos {
+  margin: 12px 0 8px;
 }

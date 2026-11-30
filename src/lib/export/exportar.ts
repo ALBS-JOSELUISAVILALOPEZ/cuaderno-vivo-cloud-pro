@@ -83,7 +83,7 @@ code{background:#e2e8f0;border-radius:4px;padding:0 4px;font-family:"JetBrains M
 .cv-protocolo{border:2px solid var(--azul);border-radius:10px;background:var(--celeste);margin:.6em 0;overflow:hidden}
 .cv-protocolo-titulo{background:var(--azul);color:#fff;font-weight:700;padding:6px 12px;font-size:1.05em}
 .cv-parte{border-top:1px solid #93c5fd}.cv-parte:first-of-type{border-top:0}
-.cv-parte-cab{font-weight:700;color:#1e3a8a;padding:6px 12px 0}.cv-parte-cuerpo{padding:2px 12px 8px}
+.cv-parte-cab{font-weight:700;color:#1e3a8a;padding:6px 12px 0}.cv-parte-grupo{font-weight:800;color:#1e3a8a;padding:7px 12px 0}.cv-parte-cuerpo{padding:2px 12px 8px}
 .cv-repregunta{border:2px dashed #f59e0b;border-radius:10px;background:#fffbeb;padding:6px 12px;margin:.6em 0}
 .cv-repregunta-titulo{font-weight:700;color:#92400e}
 .cv-repregunta-titulo::before{content:"❓ Repregunta: "}
@@ -167,7 +167,7 @@ function turndown(): TurndownService {
     },
   })
   td.addRule('parteProtocolo', {
-    filter: (n) => n.nodeName === 'DIV' && (n as HTMLElement).classList.contains('cv-parte-cab'),
+    filter: (n) => n.nodeName === 'DIV' && ((n as HTMLElement).classList.contains('cv-parte-cab') || (n as HTMLElement).classList.contains('cv-parte-grupo')),
     replacement: (c) => `\n\n**${c.trim()}**\n\n`,
   })
   td.addRule('tituloProtocolo', {

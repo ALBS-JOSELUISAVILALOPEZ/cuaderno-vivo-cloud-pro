@@ -38,6 +38,7 @@ export function DialogoAjustes({ pestana: pInicial }: { pestana?: Pestana }) {
 function General() {
   const autor = useStore((s) => s.biblioteca.meta.autor)
   const tema = useStore((s) => s.ui.tema)
+  const numerarTomos = useStore((s) => s.biblioteca.meta.numerarTomos !== false)
   const [a, setA] = useState(autor)
   return (
     <>
@@ -54,6 +55,12 @@ function General() {
           </button>
         </div>
       </Campo>
+      <label className="cv-check">
+        <input type="checkbox" checked={numerarTomos} onChange={(e) => getStore().setMeta({ numerarTomos: e.target.checked })} />
+        <span>
+          Numerar los tomos en la Biblioteca («Tomo 1 · nombre»). El número sale del orden y cambia solo si mueves un tomo.
+        </span>
+      </label>
       <p className="cv-ayuda">
         Guardado local: {motorActual() === 'indexeddb' ? 'base de datos del navegador (IndexedDB)' : motorActual() === 'localstorage' ? 'almacenamiento local del navegador' : 'solo en memoria: este navegador no deja guardar, exporta un respaldo JSON antes de cerrar'}. Todo se guarda solo mientras escribes y funciona sin internet.
       </p>

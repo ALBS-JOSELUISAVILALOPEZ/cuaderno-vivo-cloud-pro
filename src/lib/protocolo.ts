@@ -1,7 +1,123 @@
 import type { JSONContent } from '@tiptap/core'
 
-/** Protocolo oficial de 6 partes (texto de José, sin agregar partes). */
-export const PARTES_PROTOCOLO = [
+/**
+ * Protocolo de 6 partes, en las tres versiones que usa José (texto suyo, sin agregar partes):
+ *  - «emoji-erp»: la de íconos, con «Oracle HCM u otras ERP» en la matriz.
+ *  - «emoji-oracle»: la de íconos, solo con Oracle HCM.
+ *  - «original»: la primera, con la implementación larga (5.1 a 5.22).
+ * El punto 6 (preguntas de cierre y mis respuestas) es opcional: se agrega o se quita según el tema.
+ */
+export type VersionProtocolo = 'emoji-erp' | 'emoji-oracle' | 'original'
+
+export interface DefParte {
+  num: string
+  icono: string
+  titulo: string
+  /** Rótulo que agrupa (solo en la versión original: «1. Explicación clásica» sobre 1.1 y 1.2). */
+  grupo?: string
+}
+
+export interface FilaMatriz {
+  etiqueta: string
+  /** Formas de reconocerla al pegar un texto (además de su número y su nombre). */
+  alias?: RegExp
+}
+
+export interface DefProtocolo {
+  id: VersionProtocolo
+  nombre: string
+  detalle: string
+  /** Partes de la 1.1 a la 5 (la 6 va aparte porque es opcional). */
+  partes: DefParte[]
+  pregunta: DefParte
+  filas: FilaMatriz[]
+}
+
+const emoji = (erp: string): DefParte[] => [
+  { num: '1.1', icono: '💡', titulo: 'Explicación sencilla + ejemplo cotidiano' },
+  { num: '1.2', icono: '🍒', titulo: 'La "cereza del pastel": El dato técnico o legal diferenciador + ejemplo' },
+  { num: '2', icono: '📐', titulo: 'Explicación técnica: Norma legal, fórmulas (inglés/español) y estructura ERP' },
+  { num: '3', icono: '📝', titulo: 'Anotaciones y matices' },
+  { num: '4', icono: '✏️', titulo: 'Subrayado: La frase clave expresada en tus propias palabras' },
+  { num: '5', icono: '🛠️', titulo: `Matriz de Implementación: Excel (sin hardcoding), ${erp}, SQL, Power BI, Legislación y Soft Skills` },
+]
+
+const filasEmoji = (erp: string): FilaMatriz[] => [
+  { etiqueta: 'Excel', alias: /^excel/ },
+  { etiqueta: erp, alias: /^(oracle|apex|hcm|erp|sap|otras? erp)/ },
+  { etiqueta: 'SQL', alias: /^sql/ },
+  { etiqueta: 'Power BI', alias: /^power ?bi/ },
+  { etiqueta: 'Legislación', alias: /^legislacion/ },
+  { etiqueta: 'Soft Skills', alias: /^soft ?skills?/ },
+]
+
+const IMPLEMENTACION_ORIGINAL = [
+  'Sistemas de RR.HH. (varios sistemas y softwares y páginas se utilizan)',
+  'Sistema ERP de Administración de Personal/Recursos Humanos/Gestión del Talento Humano',
+  'Excel',
+  'Power Query',
+  'Power Pivot',
+  'Power Automate',
+  'Power App',
+  'Power BI',
+  'SQL',
+  'Habilidades blandas y duras',
+  'Competencias laborales, técnicas y formación',
+  'Legislación laboral',
+  'Flujos y procesos de administración de personal',
+  'Flujos y procesos de gestión de talento humano',
+  'Niveles de gestión operativo y analítico y estratégico',
+  'Productividad y Efectividad',
+  'Marca Empleadora',
+  'Indicadores',
+  'OKR',
+  'CRM',
+  'GitHub/Control de Versiones',
+  'Scrum/Metodologías Ágiles',
+]
+
+export const VERSIONES_PROTOCOLO: DefProtocolo[] = [
+  {
+    id: 'emoji-erp',
+    nombre: 'Con íconos · Oracle HCM u otras ERP',
+    detalle: 'Matriz: Excel (sin hardcoding), Oracle HCM u otras ERP, SQL, Power BI, Legislación y Soft Skills.',
+    partes: emoji('Oracle HCM u otras ERP'),
+    pregunta: { num: '6', icono: '❓', titulo: 'Preguntas de cierre y mis respuestas' },
+    filas: filasEmoji('Oracle HCM u otras ERP'),
+  },
+  {
+    id: 'emoji-oracle',
+    nombre: 'Con íconos · Oracle HCM',
+    detalle: 'Matriz: Excel (sin hardcoding), Oracle HCM, SQL, Power BI, Legislación y Soft Skills.',
+    partes: emoji('Oracle HCM'),
+    pregunta: { num: '6', icono: '❓', titulo: 'Preguntas de cierre y mis respuestas' },
+    filas: filasEmoji('Oracle HCM'),
+  },
+  {
+    id: 'original',
+    nombre: 'Original · implementación larga',
+    detalle: 'Explicación clásica e implementación del 5.1 al 5.22 (sistemas de RR. HH., ERP, Excel, Power Query… OKR, CRM, GitHub, Scrum).',
+    partes: [
+      { num: '1.1', icono: '', grupo: '1. Explicación clásica', titulo: 'Explicación meramente (Explicación clásica y además ejemplo clásico)' },
+      { num: '1.2', icono: '', titulo: 'Cereza del pastel (Explicación y además ejemplo)' },
+      { num: '2', icono: '', titulo: 'Explicación técnica' },
+      { num: '3', icono: '', titulo: 'Anotación (Dependiendo del tema) aparte justificación' },
+      { num: '4', icono: '', titulo: 'Subrayado (Dependiendo del tema) aparte justificación' },
+      { num: '5', icono: '', titulo: 'Implementación' },
+    ],
+    pregunta: { num: '6', icono: '', titulo: 'Preguntas de cierre y mis respuestas' },
+    filas: IMPLEMENTACION_ORIGINAL.map((t, i) => ({ etiqueta: `5.${i + 1} ${t}` })),
+  },
+]
+
+export const VERSION_DEFECTO: VersionProtocolo = 'emoji-erp'
+
+export function defVersion(v?: string | null): DefProtocolo {
+  return VERSIONES_PROTOCOLO.find((d) => d.id === v) ?? VERSIONES_PROTOCOLO[0]
+}
+
+/** Partes con las que se crearon los protocolos antes de las versiones (para mostrarlos igual que siempre). */
+const PARTES_LEGADO: DefParte[] = [
   { num: '1.1', icono: '💡', titulo: 'Explicación sencilla + ejemplo cotidiano' },
   { num: '1.2', icono: '🍒', titulo: 'La cereza del pastel' },
   { num: '2', icono: '📐', titulo: 'Explicación técnica' },
@@ -9,19 +125,37 @@ export const PARTES_PROTOCOLO = [
   { num: '4', icono: '✏️', titulo: 'Subrayado (frase clave en tus palabras)' },
   { num: '5', icono: '🛠️', titulo: 'Matriz de Implementación' },
   { num: '6', icono: '❓', titulo: 'Pregunta de cierre' },
-] as const
+]
 
-export type NumParte = (typeof PARTES_PROTOCOLO)[number]['num']
-
-export const DIMENSIONES_MATRIZ = ['Excel', 'Oracle HCM / APEX', 'SQL', 'Power BI', 'Legislación', 'Soft Skills'] as const
-
-export const PREGUNTA_CIERRE = 'Ahora bien: ¿Qué pasaría si…?'
-
-export function infoParte(num: string) {
-  return PARTES_PROTOCOLO.find((p) => p.num === num) ?? PARTES_PROTOCOLO[0]
+/** Rótulo de una parte: el que guarda el propio nodo o, en protocolos antiguos, el de siempre. */
+export function infoParte(num: string, attrs?: { titulo?: unknown; icono?: unknown; grupo?: unknown }): DefParte {
+  if (attrs && typeof attrs.titulo === 'string' && attrs.titulo) {
+    return { num, icono: typeof attrs.icono === 'string' ? attrs.icono : '', titulo: attrs.titulo, grupo: typeof attrs.grupo === 'string' && attrs.grupo ? attrs.grupo : undefined }
+  }
+  return PARTES_LEGADO.find((p) => p.num === num) ?? { num, icono: '', titulo: '' }
 }
 
+export const rotuloParte = (p: DefParte) => `${p.icono ? `${p.icono} ` : ''}${p.num} ${p.titulo}`.trim()
+
+/** Texto del punto 6 en los protocolos antiguos (se ignora en Repaso). */
+export const PREGUNTA_CIERRE = 'Ahora bien: ¿Qué pasaría si…?'
+
 const parrafo = (texto?: string): JSONContent => (texto ? { type: 'paragraph', content: [{ type: 'text', text: texto }] } : { type: 'paragraph' })
+
+const conRotulo = (rotulo: string, texto = ''): JSONContent => ({
+  type: 'paragraph',
+  content: [{ type: 'text', text: rotulo, marks: [{ type: 'bold' }] }, ...(texto ? [{ type: 'text', text: texto }] : [])],
+})
+
+export const ROTULO_PREGUNTA = (n: number) => `Pregunta ${n}: `
+export const ROTULO_RESPUESTA = 'Mi respuesta: '
+
+/** Un par «Pregunta n» / «Mi respuesta» para el punto 6. */
+export function parPregunta(n: number): JSONContent[] {
+  return [conRotulo(ROTULO_PREGUNTA(n)), conRotulo(ROTULO_RESPUESTA)]
+}
+
+export const attrsParte = (p: DefParte) => ({ parte: p.num, titulo: p.titulo, icono: p.icono || null, grupo: p.grupo ?? null })
 
 const celda = (tipo: 'tableCell' | 'tableHeader', texto: string, ancho: number): JSONContent => ({
   type: tipo,
@@ -29,18 +163,19 @@ const celda = (tipo: 'tableCell' | 'tableHeader', texto: string, ancho: number):
   content: [parrafo(texto)],
 })
 
-/** Tabla vertical de la Matriz de Implementación: una fila por dimensión. */
-export function tablaMatriz(valores: Partial<Record<string, string>> = {}, anchoPx = 560): JSONContent {
-  const a1 = Math.round(anchoPx * 0.3)
+/** Tabla vertical de la parte 5: una fila por dimensión de la versión elegida. */
+export function tablaMatriz(version: VersionProtocolo = VERSION_DEFECTO, valores: Partial<Record<string, string>> = {}, anchoPx = 560): JSONContent {
+  const filas = defVersion(version).filas
+  const a1 = Math.round(anchoPx * (version === 'original' ? 0.42 : 0.3))
   const a2 = Math.max(120, anchoPx - a1)
   return {
     type: 'table',
     attrs: { densidad: 'normal', borde: 'solido', alineacion: 'left' },
     content: [
       { type: 'tableRow', content: [celda('tableHeader', 'Dimensión', a1), celda('tableHeader', 'Aplicación y lineamiento', a2)] },
-      ...DIMENSIONES_MATRIZ.map((d) => ({
+      ...filas.map((f) => ({
         type: 'tableRow',
-        content: [celda('tableCell', d, a1), celda('tableCell', valores[d] ?? '', a2)],
+        content: [celda('tableCell', f.etiqueta, a1), celda('tableCell', valores[f.etiqueta] ?? '', a2)],
       })),
     ],
   }
@@ -48,39 +183,53 @@ export function tablaMatriz(valores: Partial<Record<string, string>> = {}, ancho
 
 export interface ContenidoProtocolo {
   titulo: string
-  partes: Partial<Record<NumParte, string[]>>
+  /** Líneas de cada parte, por su número («1.1», «2»… «6»). */
+  partes: Partial<Record<string, string[]>>
+  /** Valores de la parte 5, por la etiqueta de su fila. */
   matriz?: Partial<Record<string, string>>
+  version?: VersionProtocolo
+  /** Pares pregunta/respuesta vacíos del punto 6. 0 o nada = sin punto 6 (salvo que el texto pegado lo traiga). */
+  preguntas?: number
+}
+
+/** Cuerpo del punto 6: lo pegado, o tantos pares pregunta/respuesta como se pidan. */
+function cuerpoPregunta(lineas: string[], n: number): JSONContent[] {
+  if (lineas.length) return lineas.map((l) => parrafo(l))
+  return Array.from({ length: Math.max(1, n) }, (_, i) => parPregunta(i + 1)).flat()
 }
 
 /** Nodo protocolo listo para insertar. Las partes vacías quedan con un párrafo vacío. */
 export function nodoProtocolo(c: ContenidoProtocolo, anchoPx = 560): JSONContent {
+  const def = defVersion(c.version)
+  const lineas6 = c.partes['6'] ?? []
+  const con6 = lineas6.length > 0 || (c.preguntas ?? 0) > 0
   return {
     type: 'protocolo',
+    attrs: { version: def.id },
     content: [
       { type: 'protocoloTitulo', content: c.titulo ? [{ type: 'text', text: c.titulo }] : [] },
-      ...PARTES_PROTOCOLO.map((p) => {
+      ...def.partes.map((p) => {
         const lineas = c.partes[p.num] ?? []
         let cuerpo: JSONContent[]
         if (p.num === '5') {
-          cuerpo = [tablaMatriz(c.matriz, anchoPx - 40)]
+          cuerpo = [tablaMatriz(def.id, c.matriz, anchoPx - 40)]
           if (lineas.length) cuerpo.push(...lineas.map((l) => parrafo(l)))
-        } else if (p.num === '6' && !lineas.length) {
-          cuerpo = [parrafo(PREGUNTA_CIERRE)]
         } else {
           cuerpo = lineas.length ? lineas.map((l) => parrafo(l)) : [parrafo()]
         }
-        return { type: 'protocoloParte', attrs: { parte: p.num }, content: cuerpo }
+        return { type: 'protocoloParte', attrs: attrsParte(p), content: cuerpo }
       }),
+      ...(con6 ? [{ type: 'protocoloParte', attrs: attrsParte(def.pregunta), content: cuerpoPregunta(lineas6, c.preguntas ?? 0) }] : []),
     ],
   }
 }
 
-export function nodoRepregunta(titulo = '', tipo: 'libre' | 'protocolo' = 'libre', anchoPx = 560): JSONContent {
+export function nodoRepregunta(titulo = '', tipo: 'libre' | 'protocolo' = 'libre', anchoPx = 560, version?: VersionProtocolo): JSONContent {
   if (tipo === 'protocolo') {
     return {
       type: 'repregunta',
       attrs: { tipo },
-      content: [{ type: 'repreguntaTitulo', content: titulo ? [{ type: 'text', text: titulo }] : [] }, nodoProtocolo({ titulo: '', partes: {} }, anchoPx - 30)],
+      content: [{ type: 'repreguntaTitulo', content: titulo ? [{ type: 'text', text: titulo }] : [] }, nodoProtocolo({ titulo: '', partes: {}, version }, anchoPx - 30)],
     }
   }
   return {
@@ -98,34 +247,56 @@ const normalizar = (s: string) =>
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
 
+/** Número de la parte al inicio de la línea: «1.1», «1.1*», «2.-», «3)», «4.»… */
+const num = (n: string) => `(?:${n.replace('.', '\\.')}(?!\\.?\\d)[.)*]*\\s*[-–:.*]*\\s*)`
+
+const REGLAS: [string, RegExp][] = [
+  ['1.1', new RegExp(`^(?:💡\\s*)?${num('1.1')}?(?:💡\\s*)?explicacion (?:sencilla|meramente)[^:]*:?`)],
+  ['1.2', new RegExp(`^(?:🍒\\s*)?${num('1.2')}?(?:🍒\\s*)?"?(?:la )?"?cereza del pastel[^:]*:?`)],
+  ['2', new RegExp(`^(?:📐\\s*)?${num('2')}?(?:📐\\s*)?explicacion tecnica[^:]*:?`)],
+  ['3', new RegExp(`^(?:📝\\s*)?${num('3')}?(?:📝\\s*)?anotacion(?:es)?(?: y matices)?[^:]*:?`)],
+  ['4', new RegExp(`^(?:✏️?\\s*)?${num('4')}?(?:✏️?\\s*)?subrayado[^:]*:?`)],
+  ['5', new RegExp(`^(?:🛠️?\\s*)?${num('5')}?(?:🛠️?\\s*)?(?:matriz(?: de implementacion)?|implementacion)[^:]*:?`)],
+  ['6', new RegExp(`^(?:❓\\s*)?(?:${num('6')}(?:❓\\s*)?preguntas?|(?:${num('6')})?(?:❓\\s*)?(?:preguntas? de cierre|ahora bien))[^:]*:?`)],
+]
+
+/** «1.- Explicación clásica:» de la versión original: solo agrupa a 1.1 y 1.2. */
+const GRUPO_CLASICA = new RegExp(`^${num('1')}?explicacion clasica\\s*:?\\s*$`)
+
+/** Lo que dice cada rótulo después de los dos puntos («El dato técnico o legal…»): si viene en el pegado, no es contenido. */
+const DESCRIPTORES = [
+  ...new Set(
+    VERSIONES_PROTOCOLO.flatMap((v) => v.partes)
+      .map((p) => p.titulo.split(':').slice(1).join(':'))
+      .filter(Boolean)
+      .map((t) => normalizar(t).replace(/[.\s]+$/, '').trim()),
+  ),
+]
+const esDescriptor = (t: string) => {
+  const n = normalizar(t).replace(/[.\s]+$/, '').trim()
+  return !!n && DESCRIPTORES.some((d) => n === d || n.startsWith(d))
+}
+
 /** Reconoce el inicio de una parte por su número, su ícono o su nombre. */
-function detectarParte(linea: string): { num: NumParte; resto: string } | null {
+function detectarParte(linea: string): { num: string; resto: string } | 'grupo' | null {
   const l = linea.trim().replace(/^[#>*\-\s]+/, '').replace(/\*\*/g, '')
   const n = normalizar(l)
-  const reglas: [NumParte, RegExp][] = [
-    ['1.1', /^(?:💡\s*)?(?:1\.1[.)]?\s*[-–:]?\s*)?(?:💡\s*)?explicacion sencilla[^:]*:?/],
-    ['1.2', /^(?:🍒\s*)?(?:1\.2[.)]?\s*[-–:]?\s*)?(?:🍒\s*)?(?:la )?cereza del pastel[^:]*:?/],
-    ['2', /^(?:📐\s*)?(?:2[.)]?\s*[-–:]?\s*)?(?:📐\s*)?explicacion tecnica[^:]*:?/],
-    ['3', /^(?:📝\s*)?(?:3[.)]?\s*[-–:]?\s*)?(?:📝\s*)?anotaciones(?: y matices)?[^:]*:?/],
-    ['4', /^(?:✏️?\s*)?(?:4[.)]?\s*[-–:]?\s*)?(?:✏️?\s*)?subrayado[^:]*:?/],
-    ['5', /^(?:🛠️?\s*)?(?:5[.)]?\s*[-–:]?\s*)?(?:🛠️?\s*)?matriz(?: de implementacion)?[^:]*:?/],
-    ['6', /^(?:❓\s*)?(?:6[.)]?\s*[-–:]?\s*)?(?:❓\s*)?(?:pregunta de cierre|ahora bien)[^:]*:?/],
-  ]
-  for (const [num, re] of reglas) {
+  if (GRUPO_CLASICA.test(n)) return 'grupo'
+  for (const [nro, re] of REGLAS) {
     const m = n.match(re)
     if (m) {
+      if (nro === '6' && n.startsWith('ahora bien')) return { num: nro, resto: l }
       // El resto de la línea (después de los dos puntos) es contenido de la parte.
       const idx = l.indexOf(':')
       const resto = idx >= 0 && idx < l.length - 1 && m[0].includes(':') ? l.slice(idx + 1).trim() : ''
-      if (num === '6' && n.startsWith('ahora bien')) return { num, resto: l }
-      return { num, resto }
+      return { num: nro, resto: esDescriptor(resto) ? '' : resto }
     }
   }
   return null
 }
 
-function detectarDimension(linea: string): { dim: string; valor: string } | null {
-  let l = linea.trim().replace(/^[-*•\s]+/, '')
+function detectarFila(linea: string, def: DefProtocolo): { etiqueta: string; valor: string } | null {
+  let l = linea.trim().replace(/^[-*•\s]+/, '').replace(/\*\*/g, '')
   // fila de tabla markdown: | Excel | texto |
   if (l.startsWith('|')) {
     const celdas = l
@@ -135,31 +306,40 @@ function detectarDimension(linea: string): { dim: string; valor: string } | null
     if (celdas.length >= 2) l = `${celdas[0]}: ${celdas.slice(1).join(' ')}`
   }
   const n = normalizar(l)
-  const mapa: [string, RegExp][] = [
-    ['Excel', /^\**excel\**\s*[:\-–|]/],
-    ['Oracle HCM / APEX', /^\**(oracle|apex|hcm)[^:|]*[:\-–|]/],
-    ['SQL', /^\**sql\**\s*[:\-–|]/],
-    ['Power BI', /^\**power ?bi\**\s*[:\-–|]/],
-    ['Legislación', /^\**legislacion[^:|]*[:\-–|]/],
-    ['Soft Skills', /^\**soft ?skills?\**\s*[:\-–|]/],
-  ]
-  for (const [dim, re] of mapa) {
-    const m = n.match(re)
-    if (m) return { dim, valor: l.slice(m[0].length).replace(/^\**\s*/, '').trim() }
+  // «5.3* Excel: …» (versión original, por número)
+  const pn = n.match(/^5\.(\d{1,2})(?!\d)[.)*]*\s*/)
+  if (pn) {
+    const fila = def.filas[Number(pn[1]) - 1]
+    if (!fila) return null
+    const resto = l.slice(pn[0].length)
+    const dp = resto.search(/[:|–]/)
+    return { etiqueta: fila.etiqueta, valor: dp >= 0 ? resto.slice(dp + 1).replace(/^\s*[-–]?\s*/, '').trim() : '' }
+  }
+  for (const f of def.filas) {
+    const nombre = normalizar(f.etiqueta.replace(/^5\.\d+\s*/, '').split('(')[0].trim())
+    const m = f.alias ? n.match(f.alias) : n.startsWith(nombre) ? [nombre] : null
+    if (!m) continue
+    const resto = l.slice(m[0].length)
+    const dp = resto.search(/[:|\-–]/)
+    if (dp < 0 || resto.slice(0, dp).trim().split(/\s+/).length > 4) continue
+    return { etiqueta: f.etiqueta, valor: resto.slice(dp + 1).replace(/^\**\s*/, '').trim() }
   }
   return null
 }
 
-/** Convierte un texto pegado (de Claude, Gemini o tus apuntes) en las 6 partes. */
-export function parsearProtocolo(texto: string): ContenidoProtocolo {
+/** Convierte un texto pegado (de Claude, Gemini o tus apuntes) en las partes de la versión elegida. */
+export function parsearProtocolo(texto: string, version: VersionProtocolo = VERSION_DEFECTO): ContenidoProtocolo {
+  const def = defVersion(version)
   const lineas = texto.replace(/\r/g, '').split('\n')
-  const out: ContenidoProtocolo = { titulo: '', partes: {}, matriz: {} }
-  let actual: NumParte | null = null
+  const out: ContenidoProtocolo = { titulo: '', partes: {}, matriz: {}, version: def.id }
+  let actual: string | null = null
   for (const bruta of lineas) {
     const linea = bruta.trimEnd()
     if (!linea.trim()) continue
     if (/^\s*\|?\s*:?-{3,}/.test(linea)) continue // separador de tabla markdown
-    const p = detectarParte(linea)
+    // dentro del punto 6, «Pregunta 2: …» es contenido, no una parte nueva
+    const p: ReturnType<typeof detectarParte> = actual === '6' && /^\s*\**\s*preguntas?\s*\d/i.test(linea) ? null : detectarParte(linea)
+    if (p === 'grupo') continue
     if (p) {
       actual = p.num
       out.partes[actual] = out.partes[actual] ?? []
@@ -174,9 +354,9 @@ export function parsearProtocolo(texto: string): ContenidoProtocolo {
       continue
     }
     if (actual === '5') {
-      const d = detectarDimension(linea)
+      const d = detectarFila(linea, def)
       if (d) {
-        out.matriz![d.dim] = d.valor
+        out.matriz![d.etiqueta] = d.valor
         continue
       }
       if (/^\s*\|?\s*dimension/i.test(normalizar(linea))) continue

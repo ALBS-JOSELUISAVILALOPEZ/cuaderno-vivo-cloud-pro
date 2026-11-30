@@ -1,5 +1,5 @@
 import { leerClave, escribirClave } from './storage'
-import { PARTES_PROTOCOLO, DIMENSIONES_MATRIZ } from './protocolo'
+import { defVersion, VERSION_DEFECTO } from './protocolo'
 
 /**
  * Asistente IA (experimental). Dos caminos:
@@ -17,14 +17,15 @@ export const ACCIONES_IA: { id: AccionIA; nombre: string; detalle: string }[] = 
   { id: 'traducir-es', nombre: 'Traducir al español', detalle: 'Español de Perú, términos laborales locales.' },
 ]
 
-const partes = PARTES_PROTOCOLO.map((p) => `${p.num} ${p.titulo}`).join('\n')
+const DEF = defVersion(VERSION_DEFECTO)
+const partes = DEF.partes.map((p) => `${p.num} ${p.titulo}`).join('\n')
 
 export function instruccion(accion: AccionIA, texto: string): string {
   const base = 'Trabajas sobre apuntes de estudio de un profesional de RR. HH. en Perú (legislación laboral, nóminas, Oracle HCM, análisis de datos). No inventes datos, cifras ni normas que no estén en el texto. Responde en español salvo que se pida traducir.'
   const cuerpo = `\n\nTEXTO:\n"""\n${texto}\n"""`
   switch (accion) {
     case 'protocolo':
-      return `${base}\n\nReparte el TEXTO en estas partes, usando sus mismas frases (puedes reordenarlas, no reescribirlas). Si el texto no trae nada para una parte, deja esa parte vacía. Escribe cada parte con su número al inicio de línea exactamente así:\n${partes}\n\nEn la parte 5 escribe una línea por dimensión con el formato "Dimensión: lineamiento" para: ${DIMENSIONES_MATRIZ.join(', ')}.\nEn la parte 6 escribe una pregunta que empiece con "Ahora bien: ¿Qué pasaría si".${cuerpo}`
+      return `${base}\n\nReparte el TEXTO en estas partes, usando sus mismas frases (puedes reordenarlas, no reescribirlas). Si el texto no trae nada para una parte, deja esa parte vacía. Escribe cada parte con su número al inicio de línea exactamente así:\n${partes}\n\nEn la parte 5 escribe una línea por dimensión con el formato "Dimensión: lineamiento" para: ${DEF.filas.map((f) => f.etiqueta).join(', ')}.\nSi el texto trae preguntas de cierre, escríbelas en la parte 6 (${DEF.pregunta.titulo}), una por línea; si no trae, no escribas la parte 6.${cuerpo}`
     case 'resumir':
       return `${base}\n\nResume el TEXTO en viñetas cortas con las ideas clave, en el mismo orden y con sus mismos términos.${cuerpo}`
     case 'preguntas':

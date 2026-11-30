@@ -1,5 +1,7 @@
 import { Extension, type CommandProps } from '@tiptap/core'
-import { Selection, TextSelection } from '@tiptap/pm/state'
+import { Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state'
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
+import { MM } from '../../lib/paper'
 
 /** Tipos de bloque que pueden partirse entre caras o moverse por el paginado. */
 export const TIPOS_BLOQUE = [
@@ -164,5 +166,122 @@ export const AtributosBloque = Extension.create({
         return this.editor.commands.reducirSangria()
       },
     }
+  },
+})
+
+let lienzo: CanvasRenderingContext2D | null = null
+
+/** Ancho de un espacio con la letra de ese párrafo, en mm: lo que se corre cada vez a la izquierda. */
+function pasoEspacioMm(view: EditorView, pos: number): number {
+  try {
+    const el = view.nodeDOM(pos)
+    if (!el || el.nodeType !== 1) return 1.2
+    const cs = getComputedStyle(el as HTMLElement)
+    lienzo = lienzo ?? document.createElement('canvas').getContext('2d')
+    if (!lienzo) return 1.2
+    lienzo.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+    const mm = lienzo.measureText(' ').width / MM
+    return Number.isFinite(mm) && mm > 0 ? Math.min(5, Math.max(0.6, mm)) : 1.2
+  } catch {
+    return 1.2
+  }
+}
+
+/**
+ * Escribir en cualquier punto deja el cursor a la altura del clic (margen izquierdo del párrafo).
+ * En una línea vacía las teclas mueven ese inicio como si fueran espacios:
+ *  - Flecha derecha: un espacio a la derecha, sin borrar nada (hasta 10 mm antes del margen derecho).
+ *  - Flecha izquierda: un espacio a la izquierda (en el borde, va a la línea anterior, como siempre).
+ *  - Retroceso, al inicio del párrafo (vacío o con texto): un espacio a la izquierda, primero lo que puso Tab;
+ *    en el borde, borra como siempre.
+ *  - Supr no mueve nada: borra lo que está a la derecha, como siempre. Las flechas arriba y abajo cambian de línea.
+ */
+export const TeclasMargen = Extension.create({
+  name: 'teclasMargen',
+  priority: 1000,
+  addKeyboardShortcuts() {
+    const parrafoAlInicio = () => {
+      const sel = this.editor.state.selection
+      if (!sel.empty || !(sel instanceof TextSelection)) return null
+      const $f = sel.$from
+      if (!TIPOS_TEXTO.includes($f.parent.type.name) || $f.parentOffset !== 0 || $f.depth < 1) return null
+      return { par: $f.parent, pos: $f.before() }
+    }
+    const correr = (tecla: 'Backspace' | 'ArrowLeft') => {
+      const { state, view } = this.editor
+      const ok = parrafoAlInicio()
+      if (!ok) return false
+      const { par, pos } = ok
+      if (tecla !== 'Backspace' && par.content.size > 0) return false
+      const sangria = Number(par.attrs.sangria || 0)
+      const margen = Number(par.attrs.margenIzq || 0)
+      if (sangria <= 0 && margen <= 0) return false
+      let attrs: Record<string, unknown>
+      if (sangria > 0) attrs = { ...par.attrs, sangria: sangria - 1 }
+      else {
+        const resto = Math.round((margen - pasoEspacioMm(view, pos)) * 10) / 10
+        attrs = { ...par.attrs, margenIzq: resto >= 0.5 ? resto : null }
+      }
+      view.dispatch(state.tr.setNodeMarkup(pos, undefined, attrs).scrollIntoView())
+      return true
+    }
+    const avanzar = () => {
+      const { state, view } = this.editor
+      const ok = parrafoAlInicio()
+      if (!ok || ok.par.content.size > 0) return false
+      const { par, pos } = ok
+      const el = view.nodeDOM(pos) as HTMLElement | null
+      const ancho = (el?.parentElement?.clientWidth || (view.dom as HTMLElement).clientWidth) / MM
+      const tope = Math.max(0, Math.floor(ancho - Number(par.attrs.sangria || 0) * 10 - 10))
+      const margen = Number(par.attrs.margenIzq || 0)
+      // en el tope no salta a la línea de abajo: para eso está la flecha abajo
+      if (margen >= tope) return true
+      const nuevo = Math.min(tope, Math.round((margen + pasoEspacioMm(view, pos)) * 10) / 10)
+      view.dispatch(state.tr.setNodeMarkup(pos, undefined, { ...par.attrs, margenIzq: nuevo }).scrollIntoView())
+      return true
+    }
+    return {
+      Backspace: () => correr('Backspace'),
+      ArrowLeft: () => correr('ArrowLeft'),
+      ArrowRight: () => avanzar(),
+    }
+  },
+})
+
+
+/**
+ * «Haz clic y escribe…»: en la cara vacía, siempre; en una cara con texto (o con líneas vacías creadas con el clic),
+ * en la línea vacía donde está el cursor mientras se escribe en esa cara. Solo líneas sueltas de la cara,
+ * no dentro del protocolo, listas o tablas.
+ */
+export const AvisoLineaVacia = Extension.create<{ texto: string }>({
+  name: 'avisoLineaVacia',
+  addOptions() {
+    return { texto: 'Haz clic y escribe…' }
+  },
+  addProseMirrorPlugins() {
+    const editor = this.editor
+    const texto = this.options.texto
+    const marcar = (doc: Parameters<typeof DecorationSet.create>[0], pos: number, tam: number) =>
+      DecorationSet.create(doc, [Decoration.node(pos, pos + tam, { class: 'cv-linea-aviso', 'data-aviso': texto })])
+    return [
+      new Plugin({
+        key: new PluginKey('avisoLineaVacia'),
+        props: {
+          decorations(state) {
+            if (!editor.isEditable) return null
+            const doc = state.doc
+            const primero = doc.firstChild
+            if (doc.childCount === 1 && primero?.type.name === 'paragraph' && primero.content.size === 0) return marcar(doc, 0, primero.nodeSize)
+            if (!editor.isFocused) return null
+            const { empty, $anchor } = state.selection
+            if (!empty || $anchor.depth !== 1) return null
+            const par = $anchor.parent
+            if (par.type.name !== 'paragraph' || par.content.size > 0) return null
+            return marcar(doc, $anchor.before(1), par.nodeSize)
+          },
+        },
+      }),
+    ]
   },
 })
