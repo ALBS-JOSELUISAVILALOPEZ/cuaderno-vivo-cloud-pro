@@ -4,7 +4,9 @@ import { getStore, useStore } from '../store/useStore'
 import { guardarAhora } from '../store/persistencia'
 import { crearSnapshot, escribirClave, guardarTodo, leerClave } from './storage'
 import { nube } from './supabase'
-import { bajar, decidir, enSerie, leerNube, subir, yaSincronizo, type DecisionSync } from './sync'
+import { BorradoMasivo, decidir, enSerie, leerNube, registrarBajada, subir, ultimoCambioLocal, yaSincronizo, type DecisionSync } from './sync'
+import { volcarPendientes } from '../editor/registro'
+import { AppAntigua } from './sanear'
 
 /**
  * Sincronización automática con Supabase.
@@ -35,6 +37,7 @@ const ESPERA_MAX_MS = 30_000 // si se sigue escribiendo sin parar
 const REVISION_MS = 3 * 60_000 // mirar si otro equipo cambió algo
 
 let iniciada = false
+let avisoAppAntigua = false
 let temporizador: ReturnType<typeof setTimeout> | null = null
 let primeraPendiente = 0
 let clienteVigilado: unknown = null
@@ -47,14 +50,30 @@ async function haySesion(): Promise<boolean> {
   return !!data.session
 }
 
-/** Baja la nube y la carga en la app; antes guarda lo de aquí como versión. */
-export async function traerDeLaNube(): Promise<number> {
+/** Se escribió en este equipo mientras se bajaba la nube: no se reemplaza nada y se decide de nuevo. */
+export class EscribisteMientrasBajaba extends Error {
+  constructor() {
+    super('Escribiste mientras se bajaban los cambios de la nube; no se reemplazó nada.')
+  }
+}
+
+/**
+ * Baja la nube y la carga en la app; antes guarda lo de aquí como versión.
+ * Con respetarLoNuevo (la sincronización automática), si mientras se descargaba escribiste algo
+ * aquí, no se reemplaza: así no se pierde lo que tecleaste en esos segundos.
+ */
+export async function traerDeLaNube(opciones: { respetarLoNuevo?: boolean } = {}): Promise<number> {
   await guardarAhora()
   const s = getStore()
+  const marca = ultimoCambioLocal(s.biblioteca)
   await crearSnapshot('Antes de bajar de la nube', s.biblioteca, s.contenidos, true)
-  const r = await bajar()
+  const r = await leerNube()
+  // Lo que se tecleó durante la descarga pasa al almacén ya (sin esperar la pausa de escritura).
+  volcarPendientes()
+  if (opciones.respetarLoNuevo && ultimoCambioLocal(getStore().biblioteca) > marca) throw new EscribisteMientrasBajaba()
   getStore().cargar(r.biblioteca, r.contenidos, { cuadernoId: getStore().ui.cuadernoId })
   await guardarTodo(r.biblioteca, r.contenidos)
+  await registrarBajada(r)
   return Object.keys(r.biblioteca.caras).length
 }
 
@@ -112,7 +131,16 @@ export function sincronizarAhora(manual = false): Promise<DecisionSync | 'sin-se
         await subir(s.biblioteca, s.contenidos, { soloCambios: true })
       } else if (d === 'bajar') {
         poner('bajando', { hora: useNube.getState().hora })
-        const n = await traerDeLaNube()
+        let n: number
+        try {
+          n = await traerDeLaNube({ respetarLoNuevo: !manual })
+        } catch (e) {
+          if (!(e instanceof EscribisteMientrasBajaba)) throw e
+          // Ahora cambiaron los dos lados: en la próxima vuelta se pregunta cuál conservar.
+          poner('pendiente', { hora: useNube.getState().hora })
+          programar()
+          return 'nada' as const
+        }
         if (!manual) getStore().avisar(`Se trajeron de la nube los cambios hechos en otro equipo (${n} caras). Lo anterior quedó en Versiones.`, 'info')
       } else if (d === 'conflicto') {
         poner('conflicto')
@@ -123,7 +151,17 @@ export function sincronizarAhora(manual = false): Promise<DecisionSync | 'sin-se
       return d
     } catch (e) {
       const mensaje = e instanceof Error ? e.message : String(e)
+      if (e instanceof BorradoMasivo) {
+        // No se subió nada: se espera a que elijas en Archivo › Nube.
+        poner('conflicto', { mensaje })
+        if (!manual) getStore().avisar(mensaje, 'error')
+        return 'conflicto' as const
+      }
       poner(navigator.onLine === false ? 'sin-conexion' : 'error', { mensaje })
+      if (e instanceof AppAntigua && !avisoAppAntigua) {
+        avisoAppAntigua = true
+        getStore().avisar(mensaje, 'error')
+      }
       if (manual) throw e
       return 'nada' as const
     }

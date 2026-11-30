@@ -13,8 +13,12 @@ let guardando: Promise<void> | null = null
 let ultimaFotoAuto = ahora()
 let cambiosDesdeFoto = 0
 
+let reintento: ReturnType<typeof setTimeout> | null = null
+let fallosSeguidos = 0
+
 export async function guardarAhora(): Promise<void> {
-  if (guardando) await guardando
+  // «while»: si dos llamadas esperaban la misma escritura, la segunda espera también a la primera
+  while (guardando) await guardando
   // Las caras que el editor tiene abiertas vuelcan su último estado antes de guardar.
   volcarEditores?.()
   const s = getStore()
@@ -33,9 +37,19 @@ export async function guardarAhora(): Promise<void> {
       s3.limpiarSucios(limpias, s3.biblioteca === s2.biblioteca)
       getStore().marcarGuardado(getStore().sucios.size ? 'pendiente' : 'guardado')
       cambiosDesdeFoto += ids2.length || 1
+      fallosSeguidos = 0
       await fotoAutomaticaSiToca()
     } catch (e) {
       getStore().marcarGuardado('error', e instanceof Error ? e.message : String(e))
+      // Si el navegador no pudo escribir, se vuelve a intentar solo (5 s, 10 s, 20 s… hasta 1 min),
+      // aunque no se escriba nada más: lo pendiente no se queda «en el aire».
+      fallosSeguidos++
+      if (reintento) clearTimeout(reintento)
+      reintento = setTimeout(() => {
+        reintento = null
+        const st = getStore()
+        if (st.sucios.size || st.estructuraSucia) void guardarAhora()
+      }, Math.min(60_000, 5_000 * 2 ** (fallosSeguidos - 1)))
     } finally {
       guardando = null
       primeraPendiente = 0

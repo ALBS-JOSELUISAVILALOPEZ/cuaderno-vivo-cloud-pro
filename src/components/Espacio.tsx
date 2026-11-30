@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef } from 'react'
+import { Resguardo } from './Resguardo'
 import { Plus, FileStack } from 'lucide-react'
 import { useStore, getStore } from '../store/useStore'
 import { Pagina } from './Pagina'
@@ -135,7 +136,9 @@ export function Espacio() {
                 </div>
                 <div className="cv-hoja-fila">
                   {h.caraIds.map((cid) => (
-                    <Pagina key={cid} caraId={cid} zoom={zoom} />
+                    <Resguardo key={cid} tipo="cara">
+                      <Pagina caraId={cid} zoom={zoom} />
+                    </Resguardo>
                   ))}
                 </div>
               </section>

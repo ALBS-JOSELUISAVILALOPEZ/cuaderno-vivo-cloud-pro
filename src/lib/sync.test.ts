@@ -63,3 +63,14 @@ describe('huella completa', () => {
     expect(firmaCompleta({ ...fila, content: { type: 'doc', content: [] } })).not.toBe(firmaCompleta(fila))
   })
 })
+
+describe('freno de borrado masivo', () => {
+  it('pocos borrados o una parte pequeña no frenan; muchos de golpe sí', async () => {
+    const { esBorradoMasivo } = await import('./sync')
+    expect(esBorradoMasivo(3, 10)).toBe(false)
+    expect(esBorradoMasivo(19, 20)).toBe(false)
+    expect(esBorradoMasivo(30, 400)).toBe(false)
+    expect(esBorradoMasivo(20, 60)).toBe(true)
+    expect(esBorradoMasivo(150, 160)).toBe(true)
+  })
+})

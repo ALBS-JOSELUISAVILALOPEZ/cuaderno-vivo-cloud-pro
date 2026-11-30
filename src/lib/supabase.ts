@@ -12,6 +12,19 @@ export interface AjustesNube {
   clave: string
 }
 
+/**
+ * Ninguna llamada a la nube espera para siempre: con internet inestable una petición podía quedarse
+ * colgada y la sincronización se quedaba «Subiendo…» sin terminar. A los 60 s se corta y se reintenta luego.
+ */
+export const LIMITE_NUBE_MS = 60_000
+export const fetchConLimite: typeof fetch = (entrada, init = {}) => {
+  const limite = typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(LIMITE_NUBE_MS) : undefined
+  if (!limite) return fetch(entrada, init)
+  const propia = init.signal
+  const signal = propia && 'any' in AbortSignal ? AbortSignal.any([propia, limite]) : (propia ?? limite)
+  return fetch(entrada, { ...init, signal })
+}
+
 let cliente: SupabaseClient | null = null
 let config: AjustesNube | null = null
 
@@ -39,7 +52,7 @@ export async function configurar(url: string, clave: string, guardar = true): Pr
     return null
   }
   if (config && config.url === u && config.clave === k && cliente) return cliente
-  cliente = createClient(u, k, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'cvcp-auth' } })
+  cliente = createClient(u, k, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'cvcp-auth' }, global: { fetch: fetchConLimite } })
   config = { url: u, clave: k }
   return cliente
 }

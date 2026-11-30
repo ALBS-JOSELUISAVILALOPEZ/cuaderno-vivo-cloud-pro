@@ -144,7 +144,7 @@ function Nube() {
     })
   const hacerBajar = () =>
     tarea(async () => {
-      const n = await enSerie(traerDeLaNube)
+      const n = await enSerie(() => traerDeLaNube())
       marcarAlDia()
       setEstado(`Bajado de la nube: ${n} caras. Lo anterior quedó en Versiones.`)
     })
@@ -155,7 +155,7 @@ function Nube() {
       if (d === 'subir') setEstado('Listo: tus cambios están en la nube.')
       if (d === 'bajar') setEstado('Listo: se trajeron los cambios de la nube. Lo anterior quedó en Versiones.')
       if (d === 'sin-sesion') setEstado('⚠ Inicia sesión para sincronizar.')
-      if (d === 'conflicto') setEstado('Hay cambios aquí y en la nube. Elige cuál conservar (lo otro queda guardado en Versiones).')
+      if (d === 'conflicto') setEstado(useNube.getState().mensaje || 'Hay cambios aquí y en la nube. Elige cuál conservar (lo otro queda guardado en Versiones).')
     })
   const textoNube: Record<string, string> = {
     'al-dia': nubeInfo.hora ? `Todo en la nube (${new Date(nubeInfo.hora).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}).` : 'Todo en la nube.',
@@ -227,7 +227,7 @@ function Nube() {
           )}
           {conflicto && (
             <p className="cv-aviso">
-              Hay cambios aquí y en la nube. Elige cuál conservar; lo otro queda guardado en Versiones.
+              {nubeInfo.mensaje || 'Hay cambios aquí y en la nube. Elige cuál conservar; lo otro queda guardado en Versiones.'}
               {primeraVez ? ' Es la primera vez en este equipo: normalmente conviene «Conservar lo de la nube».' : ''}
             </p>
           )}

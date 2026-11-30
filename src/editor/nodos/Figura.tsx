@@ -6,6 +6,7 @@ import { uid } from '../../lib/ids'
 import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state'
 import { comprimirImagen } from '../../lib/archivos'
 import { getStore } from '../../store/useStore'
+import { esReferencia } from '../../lib/imagenesNube'
 
 export interface Recorte {
   x: number
@@ -185,7 +186,7 @@ function VistaFigura({ node, updateAttributes, selected, deleteNode, editor }: R
   const alto = a.proporcion || !a.alto ? ancho * proporcionVisible : a.alto
 
   useEffect(() => {
-    if (a.natW && a.natH) return
+    if ((a.natW && a.natH) || esReferencia(a.src)) return
     const img = new Image()
     img.onload = () => updateAttributes({ natW: img.naturalWidth, natH: img.naturalHeight })
     img.src = a.src
@@ -334,7 +335,12 @@ function VistaFigura({ node, updateAttributes, selected, deleteNode, editor }: R
       ) : (
         <div className="cv-fig-caja" ref={caja} style={{ width: ancho, height: alto }} contentEditable={false} onMouseDown={anotando ? clicAnotar : undefined}>
           <div className="cv-fig-recorte">
-            <img src={a.src} alt={a.alt} style={imgEstilo} draggable={false} />
+            {esReferencia(a.src) ? (
+              // la imagen está en la nube y aún no se pudo bajar (sin internet): se conserva y se verá al sincronizar
+              <div className="cv-fig-falta">Imagen guardada en la nube. Se verá al sincronizar con internet.</div>
+            ) : (
+              <img src={a.src} alt={a.alt} style={imgEstilo} draggable={false} />
+            )}
           </div>
           {(a.anotaciones || []).map((an, i) => (
             <div key={an.id} className="cv-fig-anot" style={{ left: `${an.x}%`, top: `${an.y}%` }} title={an.texto}>

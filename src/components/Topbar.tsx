@@ -148,7 +148,7 @@ function EstadoNube() {
         : n.estado === 'bajando'
           ? [<Cloud size={14} />, 'Trayendo…', 'Trayendo cambios hechos en otro equipo.']
           : n.estado === 'conflicto'
-            ? [<CloudAlert size={14} />, 'Nube: elige', 'Hay cambios aquí y en la nube. Clic para elegir cuál conservar.']
+            ? [<CloudAlert size={14} />, 'Nube: elige', n.mensaje ? `${n.mensaje} Clic para elegir.` : 'Hay cambios aquí y en la nube. Clic para elegir cuál conservar.']
             : n.estado === 'sin-conexion'
               ? [<CloudOff size={14} />, 'Sin internet', 'Lo que escribas se guarda aquí y se sube solo al volver la conexión.']
               : [<CloudAlert size={14} />, 'Nube: error', n.mensaje ? `No se pudo sincronizar: ${n.mensaje}. Se reintenta solo.` : 'No se pudo sincronizar. Se reintenta solo.']
