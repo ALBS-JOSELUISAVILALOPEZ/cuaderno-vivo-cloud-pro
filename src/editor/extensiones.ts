@@ -14,6 +14,7 @@ import { CabeceraCV, CeldaCV, FilaCV, TablaCV, TablaExtras } from './extensions/
 import { Protocolo, ProtocoloGrupo, ProtocoloParte, ProtocoloRotulo, ProtocoloTitulo, Repregunta, RepreguntaTitulo } from './extensions/protocolo'
 import { Comentario, NotaMarginal, ResaltadosCV, SaltoCara } from './extensions/marcas'
 import { TextoPlanoCompacto } from './extensions/portapapeles'
+import { EntreCaras } from './extensions/entreCaras'
 import { Figura } from './nodos/Figura'
 import { Adjunto, BloqueCodigo, Video } from './nodos/Medios'
 import { CalculadoraNodo } from './nodos/Calculadora'
@@ -28,7 +29,7 @@ export function crearExtensiones(opciones: { placeholder?: string } = {}): AnyEx
       orderedList: false,
       codeBlock: false,
       trailingNode: false,
-      heading: { levels: [1, 2, 3, 4] },
+      heading: { levels: [1, 2, 3, 4, 5, 6] },
       link: {
         openOnClick: false,
         autolink: true,
@@ -38,7 +39,8 @@ export function crearExtensiones(opciones: { placeholder?: string } = {}): AnyEx
         isAllowedUri: (url, ctx) => url.startsWith('#cara:') || ctx.defaultValidate(url),
       },
       dropcursor: { color: '#3b82f6', width: 2 },
-      undoRedo: { depth: 300 },
+      // Sin tope práctico: 10 000 pasos (cada pausa al escribir es un paso).
+      undoRedo: { depth: 10_000 },
     }),
     ListaVinetas,
     ListaNumerada,
@@ -75,6 +77,7 @@ export function crearExtensiones(opciones: { placeholder?: string } = {}): AnyEx
     AtributosBloque,
     TeclasMargen,
     TextoPlanoCompacto,
+    EntreCaras,
     AvisoLineaVacia.configure({ texto: opciones.placeholder ?? 'Haz clic y escribe…' }),
     Placeholder.configure({
       includeChildren: true,

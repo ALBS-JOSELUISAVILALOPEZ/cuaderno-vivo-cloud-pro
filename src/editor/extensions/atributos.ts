@@ -154,7 +154,12 @@ export const AtributosBloque = Extension.create({
       view.dispatch(state.tr.setSelection(extender ? TextSelection.create(state.doc, state.selection.anchor, ini.head) : ini).scrollIntoView())
       return true
     }
+    // Títulos también con Ctrl+Shift+número: en teclados en español, Ctrl+Alt es AltGr y
+    // Ctrl+Alt+número puede escribir un símbolo en vez de poner el título.
+    const titulos = Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`Mod-Shift-${n}`, () => this.editor.commands.toggleHeading({ level: n as 1 | 2 | 3 | 4 | 5 | 6 })]))
     return {
+      ...titulos,
+      'Mod-Shift-0': () => this.editor.commands.setParagraph(),
       'Mod-End': () => irAlFinal(false),
       'Mod-Shift-End': () => irAlFinal(true),
       'Mod-Home': () => irAlInicio(false),

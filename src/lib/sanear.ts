@@ -7,6 +7,7 @@ import type { Schema } from '@tiptap/pm/model'
  * vez de abrir caras a medias y, peor, subirlas así.
  *   1 = hasta el 29 nov 2026
  *   2 = subtítulos del protocolo editables (protocoloGrupo, protocoloRotulo, atributo «rotulo»)
+ *       y cuadrícula del esquema (atributo «cuadricula»)
  */
 export const ESQUEMA_APP = 2
 

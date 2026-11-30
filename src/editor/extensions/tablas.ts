@@ -292,10 +292,60 @@ function pluginAltoFila() {
   })
 }
 
+/**
+ * Arrastrar para seleccionar desde una celda hacia fuera de la tabla. prosemirror-tables deja la
+ * selección presa en una celda cuando el ratón sale de la tabla; aquí, en cuanto sale, la
+ * selección pasa a ser de texto normal desde donde empezó hasta donde está el ratón.
+ */
+function pluginSalirDeTabla() {
+  return new Plugin({
+    key: new PluginKey('salirDeTabla'),
+    props: {
+      handleDOMEvents: {
+        mousedown(view, ev) {
+          if (ev.button !== 0 || ev.shiftKey || ev.ctrlKey || ev.metaKey) return false
+          const objetivo = ev.target as HTMLElement | null
+          const tabla = objetivo?.closest?.('td, th') ? objetivo.closest('table') : null
+          if (!tabla || !view.dom.contains(tabla)) return false
+          const inicio = view.posAtCoords({ left: ev.clientX, top: ev.clientY })
+          if (!inicio) return false
+          const ancla = inicio.pos
+          const mover = (e: MouseEvent) => {
+            if (view.isDestroyed || !(e.buttons & 1)) return soltar()
+            const r = tabla.getBoundingClientRect()
+            if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return
+            const destino = view.posAtCoords({ left: e.clientX, top: e.clientY })
+            if (!destino) return
+            const { doc } = view.state
+            let cabeza = destino.pos
+            // Si la selección acaba justo al inicio de una línea, prosemirror-tables la recorta a la
+            // celda; se deja al final de la línea anterior, que se ve igual.
+            if (cabeza > ancla && doc.resolve(cabeza).parentOffset === 0 && cabeza > 1) cabeza -= 1
+            try {
+              const sel = TextSelection.between(doc.resolve(ancla), doc.resolve(cabeza))
+              if (!view.state.selection.eq(sel)) view.dispatch(view.state.tr.setSelection(sel))
+            } catch {
+              /* posición no válida: se ignora este movimiento */
+            }
+          }
+          const soltar = () => {
+            window.removeEventListener('mousemove', mover)
+            window.removeEventListener('mouseup', soltar)
+          }
+          // En window (después de los oyentes de prosemirror-tables, que van en el documento).
+          window.addEventListener('mousemove', mover)
+          window.addEventListener('mouseup', soltar)
+          return false
+        },
+      },
+    },
+  })
+}
+
 export const TablaExtras = Extension.create({
   name: 'tablaExtras',
   priority: 1000,
   addProseMirrorPlugins() {
-    return [pluginAltoFila()]
+    return [pluginAltoFila(), pluginSalirDeTabla()]
   },
 })

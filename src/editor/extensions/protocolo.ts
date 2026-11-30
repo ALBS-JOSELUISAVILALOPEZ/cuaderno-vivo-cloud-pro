@@ -334,8 +334,24 @@ export const Protocolo = Node.create({
           commands.insertContent(nodoProtocolo(c, anchoPx) as JSONContent),
       insertarRepregunta:
         (titulo = '', tipo = 'libre', anchoPx, version) =>
-        ({ commands }) =>
-          commands.insertContent(nodoRepregunta(titulo, tipo, anchoPx, version) as JSONContent),
+        ({ chain, tr }) => {
+          const inicio = tr.selection.from
+          return chain()
+            .insertContent(nodoRepregunta(titulo, tipo, anchoPx, version) as JSONContent)
+            .command(({ tr }) => {
+              // el cursor queda al final de «❓ Repregunta: …», listo para escribir la pregunta
+              const desde = Math.max(0, tr.mapping.map(inicio, -1) - 2)
+              let pos = -1
+              tr.doc.nodesBetween(desde, Math.min(tr.doc.content.size, tr.selection.to + 1), (n, p) => {
+                if (pos < 0 && p >= desde && n.type.name === 'repregunta') pos = p
+                return pos < 0
+              })
+              const primero = pos >= 0 ? tr.doc.nodeAt(pos)?.firstChild : null
+              if (primero?.isTextblock) tr.setSelection(TextSelection.create(tr.doc, pos + primero.nodeSize))
+              return true
+            })
+            .run()
+        },
       agregarPreguntaCierre:
         () =>
         ({ state, tr, dispatch }) => {

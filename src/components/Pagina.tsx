@@ -9,7 +9,7 @@ import { crearExtensiones, esquemaCV } from '../editor/extensiones'
 import { abrirSeguro } from '../lib/sanear'
 import { escribirClave, leerClave } from '../lib/storage'
 import type { JSONContent } from '@tiptap/core'
-import { registrarEditor, quitarEditor, setEditorActivo, tomarFoco, marcarPendiente, limpiarPendiente } from '../editor/registro'
+import { registrarEditor, quitarEditor, setEditorActivo, tomarFoco, marcarPendiente, limpiarPendiente, marcarEdicionTexto } from '../editor/registro'
 import { programarRevision, sigueEnLaSiguiente } from '../editor/paginacion'
 import { dimensionesMm, MM, pilaFuente } from '../lib/paper'
 import type { Cara, Trama } from '../types'
@@ -379,9 +379,29 @@ function clicEnLineaVacia(view: EditorView, event: MouseEvent, desdeLaHoja = fal
   const $p = view.state.doc.resolve(dentro)
   if ($p.depth < 1 || $p.parent.type.name !== 'paragraph' || $p.parent.content.size > 0) return false
   if ($p.depth > 1 && $p.node($p.depth - 1).type.name !== 'protocoloParte') return false
-  event.preventDefault()
-  fijarInicioLinea(view, $p.before(), xDelClic(view, event, caja))
-  return true
+  const antes = $p.before()
+  const xMm = xDelClic(view, event, caja)
+  if (desdeLaHoja) {
+    event.preventDefault()
+    fijarInicioLinea(view, antes, xMm)
+    return true
+  }
+  // Dentro del texto se deja seguir al navegador: si el mouse se arrastra, es una selección normal
+  // (antes este clic se «comía» el arrastre y no se podía seleccionar desde una línea vacía).
+  // Si se suelta sin moverse, la línea empieza donde se tocó.
+  const x0 = event.clientX
+  const y0 = event.clientY
+  const docAntes = view.state.doc
+  const soltar = (e: MouseEvent) => {
+    window.removeEventListener('mouseup', soltar, true)
+    if (Math.abs(e.clientX - x0) > 4 || Math.abs(e.clientY - y0) > 4) return
+    setTimeout(() => {
+      if (view.isDestroyed || view.state.doc !== docAntes) return
+      fijarInicioLinea(view, antes, xMm)
+    }, 0)
+  }
+  window.addEventListener('mouseup', soltar, true)
+  return false
 }
 
 /**
@@ -475,7 +495,7 @@ function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.Ref
       handleDOMEvents: {
         mousedown(view, event) {
           if (!view.editable || event.button !== 0) return false
-          if (clicEnLineaVacia(view, event)) return true
+          clicEnLineaVacia(view, event)
           if (event.target !== view.dom) return false
           return escribirDondeClic(view, event, caraId)
         },
@@ -518,6 +538,7 @@ function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.Ref
       }
       marcarPendiente(caraId, () => volcar.current())
       temporizador.current = setTimeout(() => volcar.current(), transaction.getMeta('paginacion') ? 60 : 350)
+      if (transaction.getMeta('addToHistory') !== false && !transaction.getMeta('paginacion')) marcarEdicionTexto()
       programarRevision(caraId)
     },
     onFocus() {
@@ -566,7 +587,9 @@ function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.Ref
       return
     }
     if (!editor || editor.isDestroyed) return
-    editor.commands.setContent(contenidoSeguro(caraId), { emitUpdate: false })
+    // Fuera del deshacer del texto: Ctrl+Z no debe devolver una importación o una bajada de la nube
+    // a medias, ni borrar lo que se puede rehacer.
+    editor.chain().setMeta('addToHistory', false).setContent(contenidoSeguro(caraId), { emitUpdate: false }).run()
     base.current = editor.state.doc
     programarRevision(caraId)
   }, [version, editor, caraId])

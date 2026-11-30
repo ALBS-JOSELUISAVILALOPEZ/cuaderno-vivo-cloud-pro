@@ -4,6 +4,7 @@ import type { Biblioteca, Contenidos } from '../types'
 import { esquemaCV } from '../editor/extensiones'
 import { carasDeCuaderno, numeracion, rutaDeCara } from '../store/useStore'
 import { calculadora } from './calc/laboral'
+import { ES_ROTULO_REPREGUNTA } from './protocolo'
 
 export type TipoEntrada = 'tema' | 'titulo' | 'protocolo' | 'repregunta' | 'tabla' | 'figura' | 'calculadora' | 'esquema' | 'video'
 
@@ -54,6 +55,11 @@ export function entradasDeDoc(json: JSONContent | undefined): EntradaDoc[] {
       if (t === 'protocolo' && n.attrs.continuacion) return true
       if (t === 'protocolo' && n.firstChild?.type.name !== 'protocoloTitulo') {
         out.push({ tipo: 'protocolo', texto: 'Protocolo sin título', nivel: 1, pos })
+        return true
+      }
+      if (t === 'repregunta' && n.firstChild?.type.name === 'paragraph') {
+        const texto = n.firstChild.textContent.replace(ES_ROTULO_REPREGUNTA, '').trim()
+        out.push({ tipo: 'repregunta', texto: texto || 'Repregunta sin título', nivel: 2, pos })
         return true
       }
       if (t === 'repreguntaTitulo') {

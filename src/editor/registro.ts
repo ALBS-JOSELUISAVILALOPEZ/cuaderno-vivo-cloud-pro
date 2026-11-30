@@ -72,6 +72,13 @@ export function useEditorActivo(): Editor | null {
   return useSyncExternalStore(suscribir, editorActivo, editorActivo)
 }
 
+/** Hora del último cambio de texto que entra al deshacer (para elegir entre deshacer texto o estructura). */
+let ultimaEdicion = 0
+export const marcarEdicionTexto = () => {
+  ultimaEdicion = Date.now()
+}
+export const ultimaEdicionTexto = () => ultimaEdicion
+
 /** Foco pendiente: cuando el paginado crea una cara nueva, el cursor la sigue al montarse. */
 const focoPendiente = new Map<string, number>()
 export const pedirFoco = (caraId: string, pos: number) => focoPendiente.set(caraId, pos)

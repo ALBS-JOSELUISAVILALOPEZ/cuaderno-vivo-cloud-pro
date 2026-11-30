@@ -142,13 +142,27 @@ export const PREGUNTA_CIERRE = 'Ahora bien: ¿Qué pasaría si…?'
 
 const parrafo = (texto?: string): JSONContent => (texto ? { type: 'paragraph', content: [{ type: 'text', text: texto }] } : { type: 'paragraph' })
 
-const conRotulo = (rotulo: string, texto = ''): JSONContent => ({
-  type: 'paragraph',
-  content: [{ type: 'text', text: rotulo, marks: [{ type: 'bold' }] }, ...(texto ? [{ type: 'text', text: texto }] : [])],
-})
+/**
+ * Párrafo con rótulo en negrita. El espacio final va sin negrita: lo que escribes después del
+ * rótulo («Respuesta: …») sale en letra normal.
+ */
+const conRotulo = (rotulo: string, texto = ''): JSONContent => {
+  const negrita = rotulo.trimEnd()
+  const resto = rotulo.slice(negrita.length) + texto
+  return {
+    type: 'paragraph',
+    content: [{ type: 'text', text: negrita, marks: [{ type: 'bold' }] }, ...(resto ? [{ type: 'text', text: resto }] : [])],
+  }
+}
 
 export const ROTULO_PREGUNTA = (n: number) => `Pregunta ${n}: `
 export const ROTULO_RESPUESTA = 'Mi respuesta: '
+
+/** Rótulos de la repregunta: la pregunta (en uno o más párrafos) y luego la respuesta. */
+export const ROTULO_REPREGUNTA = '❓ Repregunta: '
+export const ROTULO_RESPUESTA_REPREGUNTA = 'Respuesta: '
+export const ES_ROTULO_REPREGUNTA = /^\s*(?:❓\s*)?¿?\s*repregunta\s*\??\s*:\s*/i
+export const ES_ROTULO_RESPUESTA = /^\s*(?:mi\s+)?respuesta\s*:\s*/i
 
 /** Un par «Pregunta n» / «Mi respuesta» para el punto 6. */
 export function parPregunta(n: number): JSONContent[] {
@@ -250,19 +264,14 @@ export function nodoProtocolo(c: ContenidoProtocolo, anchoPx = 560): JSONContent
   }
 }
 
+/**
+ * Repregunta: «❓ Repregunta:» (la pregunta puede seguir en varios párrafos), «Respuesta:» y, si es
+ * con estructura, el protocolo debajo. Los rótulos son texto normal: se pueden editar o borrar.
+ */
 export function nodoRepregunta(titulo = '', tipo: 'libre' | 'protocolo' = 'libre', anchoPx = 560, version?: VersionProtocolo): JSONContent {
-  if (tipo === 'protocolo') {
-    return {
-      type: 'repregunta',
-      attrs: { tipo },
-      content: [{ type: 'repreguntaTitulo', content: titulo ? [{ type: 'text', text: titulo }] : [] }, nodoProtocolo({ titulo: '', partes: {}, version }, anchoPx - 30)],
-    }
-  }
-  return {
-    type: 'repregunta',
-    attrs: { tipo },
-    content: [{ type: 'repreguntaTitulo', content: titulo ? [{ type: 'text', text: titulo }] : [] }, parrafo()],
-  }
+  const content: JSONContent[] = [conRotulo(ROTULO_REPREGUNTA, titulo), conRotulo(ROTULO_RESPUESTA_REPREGUNTA)]
+  if (tipo === 'protocolo') content.push(nodoProtocolo({ titulo: '', partes: {}, version }, anchoPx - 30))
+  return { type: 'repregunta', attrs: { tipo }, content }
 }
 
 // ───────────────────────── Pegar un protocolo ya hecho ─────────────────────────

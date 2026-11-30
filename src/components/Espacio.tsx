@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef } from 'react'
 import { Resguardo } from './Resguardo'
 import { Plus, FileStack } from 'lucide-react'
 import { useStore, getStore } from '../store/useStore'
@@ -90,6 +90,24 @@ export function Espacio() {
       window.removeEventListener('mouseup', arriba)
     }
   }, [])
+
+  // Cuando la barra de arriba cambia de alto (aparece la fila del protocolo o de la tabla), el área
+  // de trabajo se corría ~37 px en medio del clic y el cursor caía en la línea de arriba. Se compensa
+  // en el mismo cuadro: el texto se queda quieto bajo el mouse.
+  const hayCuaderno = !!cuaderno
+  useLayoutEffect(() => {
+    const el = caja.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    let arriba = el.getBoundingClientRect().top
+    const ro = new ResizeObserver(() => {
+      const t = el.getBoundingClientRect().top
+      const d = t - arriba
+      arriba = t
+      if (Math.abs(d) >= 1 && Math.abs(d) < 200) el.scrollTop += d
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [hayCuaderno])
 
   // Ctrl + rueda = zoom
   useEffect(() => {

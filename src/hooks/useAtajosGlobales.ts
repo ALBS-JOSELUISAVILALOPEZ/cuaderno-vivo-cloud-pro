@@ -1,10 +1,12 @@
 import { useEffect } from 'react'
 import { getStore, carasDeCuaderno } from '../store/useStore'
 import { guardarAhora } from '../store/persistencia'
-import { editorActivo } from '../editor/registro'
+import { editorActivo, ultimaEdicionTexto } from '../editor/registro'
 
 const enCampo = (el: Element | null) => !!el && (el.closest('input, textarea, select, [contenteditable="true"]') !== null)
 const enEditor = (el: Element | null) => !!el?.closest('.ProseMirror')
+
+let ultimoDeshecho: 'texto' | 'estructura' = 'texto'
 
 /** Atajos de toda la app (los del texto los maneja el editor). */
 export function useAtajosGlobales() {
@@ -44,13 +46,24 @@ export function useAtajosGlobales() {
         e.preventDefault()
         st.abrirDialogo('exportar', { formato: 'pdf' })
       } else if (!enCampo(activo) && !enEditor(activo)) {
-        // Fuera del texto: deshacer y rehacer cambios de la biblioteca.
+        // Fuera del texto (por ejemplo, tras pulsar un botón de la barra): se deshace lo último que
+        // hiciste, sea texto de la cara activa o un cambio de la biblioteca.
+        const ed = editorActivo()
+        const texto = ed && !ed.isDestroyed ? ed : null
         if (k === 'z' && !e.shiftKey) {
           e.preventDefault()
-          st.deshacerEstructura()
+          const estr = st.historial[st.historial.length - 1]
+          const textoPrimero = texto?.can().undo() && (!estr || ultimaEdicionTexto() >= (estr.hora ?? 0))
+          if (textoPrimero) {
+            texto!.chain().undo().scrollIntoView().run()
+            ultimoDeshecho = 'texto'
+          } else if (st.deshacerEstructura()) ultimoDeshecho = 'estructura'
+          else if (texto?.can().undo()) texto.chain().undo().scrollIntoView().run()
         } else if (k === 'y' || (k === 'z' && e.shiftKey)) {
           e.preventDefault()
-          st.rehacerEstructura()
+          const puedeTexto = !!texto?.can().redo()
+          if (puedeTexto && (ultimoDeshecho === 'texto' || !st.rehacerPila.length)) texto!.chain().redo().scrollIntoView().run()
+          else if (!st.rehacerEstructura() && puedeTexto) texto!.chain().redo().scrollIntoView().run()
         }
       }
     }

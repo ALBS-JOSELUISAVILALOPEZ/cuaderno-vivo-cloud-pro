@@ -79,6 +79,8 @@ interface EntradaHistorial {
   etiqueta: string
   biblioteca: Biblioteca
   contenidos: Contenidos
+  /** Cuándo se hizo el cambio (para decidir si Ctrl+Z deshace texto o estructura). */
+  hora?: number
 }
 
 export interface Estado {
@@ -297,7 +299,7 @@ function base<T>(x: T): T {
 }
 
 function apilar(s: Estado, etiqueta: string) {
-  s.historial.push({ etiqueta, biblioteca: clonar(base(s.biblioteca)), contenidos: { ...base(s.contenidos) } })
+  s.historial.push({ etiqueta, biblioteca: clonar(base(s.biblioteca)), contenidos: { ...base(s.contenidos) }, hora: Date.now() })
   if (s.historial.length > 30) s.historial.shift()
   s.rehacerPila = []
 }
@@ -980,7 +982,7 @@ export const useStore = create<Store>()(
       const e = s0.historial[s0.historial.length - 1]
       if (!e) return false
       set((s) => {
-        const actual: EntradaHistorial = { etiqueta: e.etiqueta, biblioteca: clonar(base(s.biblioteca)), contenidos: { ...base(s.contenidos) } }
+        const actual: EntradaHistorial = { etiqueta: e.etiqueta, biblioteca: clonar(base(s.biblioteca)), contenidos: { ...base(s.contenidos) }, hora: e.hora }
         s.historial.pop()
         s.rehacerPila.push(actual)
         restaurarEntrada(s, e)
@@ -1000,7 +1002,7 @@ export const useStore = create<Store>()(
       const e = s0.rehacerPila[s0.rehacerPila.length - 1]
       if (!e) return false
       set((s) => {
-        const actual: EntradaHistorial = { etiqueta: e.etiqueta, biblioteca: clonar(base(s.biblioteca)), contenidos: { ...base(s.contenidos) } }
+        const actual: EntradaHistorial = { etiqueta: e.etiqueta, biblioteca: clonar(base(s.biblioteca)), contenidos: { ...base(s.contenidos) }, hora: Date.now() }
         s.rehacerPila.pop()
         s.historial.push(actual)
         restaurarEntrada(s, e)
@@ -1015,11 +1017,14 @@ function restaurarEntrada(s: Estado, e: EntradaHistorial) {
   const antes = new Set(Object.keys(s.biblioteca.caras))
   const contAntes = base(s.contenidos)
   s.biblioteca = clonar(e.biblioteca)
+  // Solo vuelve el texto de las caras que reaparecen. Las que siguen existiendo conservan lo que
+  // escribiste después (ningún cambio de estructura toca el texto; antes, deshacer «Crear hoja»
+  // devolvía todas las caras a como estaban en ese momento).
   for (const id of Object.keys(s.biblioteca.caras)) {
-    if (!antes.has(id) || contAntes[id] !== e.contenidos[id]) {
+    if (!antes.has(id)) {
       s.contenidos[id] = e.contenidos[id] ?? clonar(DOC_VACIO)
       s.versiones[id] = (s.versiones[id] ?? 0) + 1
-    }
+    } else if (contAntes[id] === undefined) s.contenidos[id] = clonar(DOC_VACIO)
     s.sucios.add(id)
   }
   for (const id of antes) if (!s.biblioteca.caras[id]) {

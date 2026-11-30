@@ -7,6 +7,7 @@ import { defVersion, parsearProtocolo, rotuloParte, VERSIONES_PROTOCOLO, type Co
 import { cargarImagen, comprimirImagen, leerComoDataURL, tamanoLegible } from '../../lib/archivos'
 import { analizarVideo } from '../../editor/nodos/Medios'
 import { ahora, uid } from '../../lib/ids'
+import { editorDe } from '../../editor/registro'
 
 const COLORES_NOTA = ['#f59e0b', '#ef4444', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899']
 
@@ -475,6 +476,19 @@ export function DialogoEnlace() {
 
 /* ------------------------------------------------------------ Nota margen */
 
+/** Cambia el color del texto marcado con una nota que ya existe. */
+function recolorearNota(caraId: string, notaId: string, color: string) {
+  const ed = editorDe(caraId)
+  if (!ed || ed.isDestroyed) return
+  const tipo = ed.schema.marks.notaMarginal
+  const tr = ed.state.tr
+  ed.state.doc.descendants((n, pos) => {
+    const m = n.isText ? n.marks.find((x) => x.type === tipo && x.attrs.id === notaId) : undefined
+    if (m) tr.removeMark(pos, pos + n.nodeSize, m).addMark(pos, pos + n.nodeSize, tipo.create({ ...m.attrs, color }))
+  })
+  if (tr.docChanged) ed.view.dispatch(tr)
+}
+
 export function DialogoNota({ id: idEditar, caraId: caraEditar }: { id?: string; caraId?: string }) {
   const caraId = caraEditar ?? caraDestino()
   const existente = useStore((s) => (idEditar && caraId ? s.biblioteca.caras[caraId]?.notas[idEditar] : undefined))
@@ -487,6 +501,7 @@ export function DialogoNota({ id: idEditar, caraId: caraEditar }: { id?: string;
     const st = getStore()
     if (existente) {
       st.guardarNota(caraId, { ...existente, texto: texto.trim(), color })
+      if (color !== existente.color) recolorearNota(caraId, existente.id, color)
       st.cerrarDialogo()
       return
     }
@@ -507,6 +522,10 @@ export function DialogoNota({ id: idEditar, caraId: caraEditar }: { id?: string;
         {COLORES_NOTA.map((c) => (
           <button key={c} role="radio" aria-checked={c === color} aria-label={c} className={`cv-color ${c === color ? 'on' : ''}`} style={{ background: c }} onClick={() => setColor(c)} />
         ))}
+        <label className="cv-color-otro" title="Otro color: HEX, RGB, HSL o cuentagotas">
+          <input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="Otro color (HEX, RGB, HSL o cuentagotas)" />
+          <span>Otro…</span>
+        </label>
       </div>
     </Modal>
   )

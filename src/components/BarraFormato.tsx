@@ -69,7 +69,7 @@ export function BarraFormato() {
       const e = editor
       if (!e || e.isDestroyed) return null
       const ts = e.getAttributes('textStyle')
-      const nivel = [1, 2, 3, 4].find((l) => e.isActive('heading', { level: l }))
+      const nivel = [1, 2, 3, 4, 5, 6].find((l) => e.isActive('heading', { level: l }))
       const parrafo = e.getAttributes(nivel ? 'heading' : 'paragraph')
       return {
         bold: e.isActive('bold'),
@@ -197,14 +197,15 @@ export function BarraFormato() {
           onChange={(e) => {
             const n = Number(e.target.value)
             if (n === 0) cadena().setParagraph().run()
-            else cadena().setHeading({ level: n as 1 | 2 | 3 | 4 }).run()
+            else cadena().setHeading({ level: n as 1 | 2 | 3 | 4 | 5 | 6 }).run()
           }}
         >
-          <option value={0}>Normal</option>
-          <option value={1}>Título 1</option>
-          <option value={2}>Título 2</option>
-          <option value={3}>Título 3</option>
-          <option value={4}>Título 4</option>
+          <option value={0}>Normal (Ctrl+Alt+0)</option>
+          {[1, 2, 3, 4, 5, 6].map((n) => (
+            <option key={n} value={n}>
+              Título {n} (Ctrl+Alt+{n})
+            </option>
+          ))}
         </select>
         <BtnHerr titulo="Alinear a la izquierda (Ctrl+Shift+L)" activo={estado?.align === 'left'} deshabilitado={sin} onClick={() => cadena().setTextAlign('left').run()}>
           <AlignLeft size={16} />

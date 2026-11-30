@@ -2,6 +2,9 @@ import { Node, mergeAttributes } from '@tiptap/core'
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight'
 import { common, createLowlight } from 'lowlight'
+import excel from 'highlight.js/lib/languages/excel'
+import { Selection, TextSelection } from '@tiptap/pm/state'
+import type { Editor } from '@tiptap/core'
 import { useState } from 'react'
 import { Check, Copy, Download, FileText, Trash2, ExternalLink } from 'lucide-react'
 import { blobDeDataURL, copiarAlPortapapeles, descargar, tamanoLegible } from '../../lib/archivos'
@@ -201,10 +204,14 @@ function VistaAdjunto({ node, selected, deleteNode, editor }: ReactNodeViewProps
 // ───────────────────────── Bloque de código con lenguaje y copiar ─────────────────────────
 
 export const lowlight = createLowlight(common)
+lowlight.register({ excel })
+// DAX se parece a las fórmulas de Excel; PL/SQL (Oracle) se colorea como SQL.
+lowlight.registerAlias({ excel: ['dax'], sql: ['plsql'] })
 
 export const LENGUAJES: { valor: string; etiqueta: string }[] = [
   { valor: 'plaintext', etiqueta: 'Texto' },
   { valor: 'sql', etiqueta: 'SQL' },
+  { valor: 'plsql', etiqueta: 'PL/SQL (Oracle)' },
   { valor: 'javascript', etiqueta: 'JavaScript' },
   { valor: 'typescript', etiqueta: 'TypeScript' },
   { valor: 'python', etiqueta: 'Python' },
@@ -216,16 +223,70 @@ export const LENGUAJES: { valor: string; etiqueta: string }[] = [
   { valor: 'r', etiqueta: 'R' },
   { valor: 'java', etiqueta: 'Java' },
   { valor: 'csharp', etiqueta: 'C#' },
+  { valor: 'cpp', etiqueta: 'C++' },
   { valor: 'markdown', etiqueta: 'Markdown' },
   { valor: 'excel', etiqueta: 'Fórmula de Excel' },
   { valor: 'dax', etiqueta: 'DAX (Power BI)' },
 ]
 
+/** Sale del bloque de código: pone (o usa) una línea normal antes o después y deja ahí el cursor. */
+function salirDelCodigo(editor: Editor, haciaArriba: boolean): boolean {
+  const { state, view } = editor
+  const { $from } = state.selection
+  if ($from.parent.type.name !== 'codeBlock') return false
+  const pos = haciaArriba ? $from.before() : $from.after()
+  const vecino = haciaArriba ? state.doc.resolve(pos).nodeBefore : state.doc.resolve(pos).nodeAfter
+  const tr = state.tr
+  if (vecino) {
+    const sel = Selection.findFrom(tr.doc.resolve(pos), haciaArriba ? -1 : 1)
+    if (!sel) return false
+    tr.setSelection(sel)
+  } else {
+    tr.insert(pos, state.schema.nodes.paragraph.create())
+    tr.setSelection(TextSelection.create(tr.doc, pos + 1))
+  }
+  view.dispatch(tr.scrollIntoView())
+  return true
+}
+
+/**
+ * Bloque de código: Enter siempre agrega una línea (sin límite), Tab sangra 4 espacios y se sale
+ * con la flecha abajo o derecha en la última línea, la flecha arriba o izquierda en la primera,
+ * o con un clic fuera.
+ */
 export const BloqueCodigo = CodeBlockLowlight.extend({
   addNodeView() {
     return ReactNodeViewRenderer(VistaCodigo)
   },
-}).configure({ lowlight, defaultLanguage: 'plaintext', HTMLAttributes: { class: 'cv-codigo' } })
+  addKeyboardShortcuts() {
+    const enCodigo = () => {
+      const s = this.editor.state.selection
+      return s.empty && s.$from.parent.type.name === 'codeBlock' ? s.$from : null
+    }
+    return {
+      ...this.parent?.(),
+      ArrowDown: () => !!enCodigo() && this.editor.view.endOfTextblock('down') && salirDelCodigo(this.editor, false),
+      ArrowUp: () => !!enCodigo() && this.editor.view.endOfTextblock('up') && salirDelCodigo(this.editor, true),
+      ArrowRight: () => {
+        const $p = enCodigo()
+        return !!$p && $p.parentOffset === $p.parent.content.size && salirDelCodigo(this.editor, false)
+      },
+      ArrowLeft: () => {
+        const $p = enCodigo()
+        return !!$p && $p.parentOffset === 0 && salirDelCodigo(this.editor, true)
+      },
+    }
+  },
+}).configure({
+  lowlight,
+  defaultLanguage: 'plaintext',
+  HTMLAttributes: { class: 'cv-codigo' },
+  exitOnTripleEnter: false,
+  exitOnArrowDown: false,
+  exitOnArrowUp: false,
+  enableTabIndentation: true,
+  tabSize: 4,
+})
 
 function VistaCodigo({ node, updateAttributes, editor }: ReactNodeViewProps) {
   const [copiado, setCopiado] = useState(false)

@@ -140,7 +140,15 @@ describe('nodoProtocolo', () => {
 
   it('la repregunta con estructura usa la versión elegida', () => {
     const r = nodoRepregunta('¿Y si renuncia?', 'protocolo', 560, 'original')
-    expect(r.content![1].attrs!.version).toBe('original')
+    expect(r.content![2].attrs!.version).toBe('original')
+  })
+
+  it('la repregunta lleva «Repregunta:» con el texto y luego «Respuesta:»', () => {
+    const r = nodoRepregunta('¿Y si renuncia?')
+    const textos = r.content!.map((p) => (p.content ?? []).map((t) => t.text).join(''))
+    expect(textos).toEqual(['❓ Repregunta: ¿Y si renuncia?', 'Respuesta: '])
+    expect(r.content![0].content![0].marks).toEqual([{ type: 'bold' }])
+    expect(esquemaCV().nodeFromJSON({ type: 'doc', content: [r] }).childCount).toBe(1)
   })
 })
 
@@ -221,8 +229,12 @@ describe('subtítulos editables y punto 3', () => {
     const p3 = partesDe(nodoProtocolo({ titulo: '', partes: {} })).find((p) => p.attrs!.parte === '3')!
     const [lista, just] = cuerpoDe(p3)
     expect(lista.type).toBe('bulletList')
-    expect(lista.content!.map((li) => li.content![0].content![0].text)).toEqual([ROTULOS_ANOTACION[0], ROTULOS_ANOTACION[1]])
-    expect(just.content![0].text).toBe(ROTULOS_ANOTACION[2])
+    const txt = (p: JSONContent) => (p.content ?? []).map((t) => t.text).join('')
+    expect(lista.content!.map((li) => txt(li.content![0]))).toEqual([ROTULOS_ANOTACION[0], ROTULOS_ANOTACION[1]])
+    expect(txt(just)).toBe(ROTULOS_ANOTACION[2])
+    // el rótulo va en negrita y el espacio de después no (lo que escribes sale normal)
+    expect(just.content![0].marks).toEqual([{ type: 'bold' }])
+    expect(just.content![1]?.marks).toBeUndefined()
     // con texto pegado no se agregan
     const conTexto = partesDe(nodoProtocolo({ titulo: '', partes: { '3': ['Ojo con las faltas.'] } })).find((p) => p.attrs!.parte === '3')!
     expect(cuerpoDe(conTexto).map((c) => c.type)).toEqual(['paragraph'])

@@ -1361,7 +1361,9 @@ input[type='color'] {
 .cv-pm h1,
 .cv-pm h2,
 .cv-pm h3,
-.cv-pm h4 {
+.cv-pm h4,
+.cv-pm h5,
+.cv-pm h6 {
   line-height: 1.25;
   margin: 0.55em 0 0.3em;
 }
@@ -1376,6 +1378,16 @@ input[type='color'] {
 }
 .cv-pm h4 {
   font-size: 1.05em;
+}
+.cv-pm h5 {
+  font-size: 1em;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.cv-pm h6 {
+  font-size: 0.92em;
+  font-style: italic;
+  color: #475569;
 }
 .cv-pm > :first-child {
   margin-top: 0;
@@ -3140,4 +3152,94 @@ button.cv-color.on {
 }
 .cv-resguardo-cara small {
   opacity: 0.7;
+}
+
+/* Calculadora: botón «Texto editable» */
+.cv-calc-nodo-cab .btn-icono:has(.cv-calc-a-texto) {
+  width: auto;
+  padding: 0 8px;
+}
+.cv-calc-nodo-cab .cv-calc-a-texto {
+  font-size: 12px;
+  margin-left: 4px;
+}
+
+/* «Otro color»: el selector del navegador (HEX, RGB, HSL y cuentagotas) */
+.cv-color-otro {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--texto-2);
+  cursor: pointer;
+}
+.cv-color-otro input[type='color'] {
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--borde-fuerte);
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+}
+
+/* Esquema: más formas, colores propios, cuadrícula y conectores */
+.cv-esquema-barra .cv-esquema-mas {
+  height: 26px;
+  font-size: 12px;
+  border-radius: 6px;
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #e2e8f0;
+  padding: 0 4px;
+  max-width: 140px;
+}
+.cv-esquema-barra button.on {
+  background: #2563eb;
+  color: #fff;
+}
+.cv-esquema-barra .cv-esquema-rotulo {
+  font-size: 11px;
+  color: #94a3b8;
+  margin: 0 2px;
+}
+.cv-esquema-barra .cv-esquema-color {
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid #475569;
+  border-radius: 5px;
+  background: none;
+  cursor: pointer;
+}
+.cv-esquema-barra .cv-esquema-auto,
+.cv-esquema-barra .cv-esquema-quitar {
+  width: auto;
+  padding: 0 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.cv-forma-asa {
+  fill: #2563eb;
+  stroke: #fff;
+  stroke-width: 2;
+}
+.cv-forma-asa.enganchada {
+  fill: #16a34a;
+}
+.cv-anclaje {
+  fill: #fff;
+  stroke: #2563eb;
+  stroke-width: 1.5;
+}
+.cv-anclaje.cerca {
+  fill: #16a34a;
+  stroke: #16a34a;
+}
+.cv-esquema-input {
+  color: #0f172a;
+  background: #fff;
+  border: 1px solid #93c5fd;
+  border-radius: 4px;
+  width: 100%;
 }

@@ -2,7 +2,7 @@ import type { Node as PMNode } from '@tiptap/pm/model'
 import type { Biblioteca, Contenidos } from '../types'
 import { carasDeCuaderno } from '../store/useStore'
 import { docDesdeJSON } from './indice'
-import { infoParte, PREGUNTA_CIERRE, rotuloParte, ROTULO_RESPUESTA, ROTULOS_ANOTACION } from './protocolo'
+import { ES_ROTULO_REPREGUNTA, ES_ROTULO_RESPUESTA, infoParte, PREGUNTA_CIERRE, rotuloParte, ROTULO_RESPUESTA, ROTULOS_ANOTACION } from './protocolo'
 import { leerClave, escribirClave } from './storage'
 
 export type OrigenTarjeta = 'protocolo' | 'repregunta' | 'titulo' | 'propia'
@@ -35,6 +35,61 @@ const sinRotulos = (t: string) =>
     .filter(Boolean)
     .join('\n')
 
+const SIN_RESPUESTA = '(sin respuesta escrita todavía)'
+const ES_PREGUNTA_N = /^\s*pregunta\s+\d+\s*:\s*/i
+
+/**
+ * Frente y dorso de una repregunta. La de ahora: «❓ Repregunta:» (uno o más párrafos) hasta
+ * «Respuesta:»; lo demás (incluido el protocolo) es el dorso. La antigua: su título y el resto.
+ */
+export function partesRepregunta(n: PMNode): { frente: string; dorso: string } {
+  const hijos: PMNode[] = []
+  n.forEach((h) => {
+    hijos.push(h)
+  })
+  if (hijos[0]?.type.name === 'repreguntaTitulo') {
+    return { frente: hijos[0].textContent.trim(), dorso: hijos.slice(1).map(texto).join('\n').trim() }
+  }
+  const frente: string[] = []
+  const dorso: string[] = []
+  let enRespuesta = false
+  for (const h of hijos) {
+    let t = texto(h)
+    if (!enRespuesta && h.type.name === 'paragraph' && ES_ROTULO_RESPUESTA.test(t)) {
+      enRespuesta = true
+      t = t.replace(ES_ROTULO_RESPUESTA, '')
+    }
+    if (enRespuesta) dorso.push(t)
+    else frente.push(t.replace(ES_ROTULO_REPREGUNTA, ''))
+  }
+  return { frente: frente.join('\n').trim(), dorso: dorso.join('\n').trim() }
+}
+
+/** Pares «Pregunta n» / «Mi respuesta» del punto 6 (solo los que tienen la pregunta escrita). */
+export function preguntasDelPunto6(parte: PMNode): { pregunta: string; respuesta: string }[] {
+  const out: { pregunta: string; respuesta: string }[] = []
+  let actual: { pregunta: string; respuesta: string; enRespuesta: boolean } | null = null
+  const cerrar = () => {
+    if (actual && actual.pregunta.trim()) out.push({ pregunta: actual.pregunta.trim(), respuesta: actual.respuesta.trim() })
+  }
+  parte.forEach((h) => {
+    if (h.type.name === 'protocoloRotulo' || h.type.name === 'protocoloGrupo') return
+    const t = texto(h)
+    if (ES_PREGUNTA_N.test(t)) {
+      cerrar()
+      actual = { pregunta: t.replace(ES_PREGUNTA_N, ''), respuesta: '', enRespuesta: false }
+    } else if (actual && ES_ROTULO_RESPUESTA.test(t)) {
+      actual.enRespuesta = true
+      actual.respuesta += (actual.respuesta ? '\n' : '') + t.replace(ES_ROTULO_RESPUESTA, '')
+    } else if (actual) {
+      if (actual.enRespuesta) actual.respuesta += (actual.respuesta ? '\n' : '') + t
+      else actual.pregunta += '\n' + t
+    }
+  })
+  cerrar()
+  return out
+}
+
 /** Tarjetas a partir de protocolos, repreguntas y títulos de los cuadernos indicados. */
 export function tarjetasDeCuadernos(b: Biblioteca, contenidos: Contenidos, cuadernoIds: string[]): Tarjeta[] {
   const out: Tarjeta[] = []
@@ -64,16 +119,20 @@ export function tarjetasDeCuadernos(b: Biblioteca, contenidos: Contenidos, cuade
             })
             cuerpo = cuerpo.trim()
             if (!cuerpo || cuerpo === PREGUNTA_CIERRE || !sinRotulos(cuerpo)) return
+            // Punto 6: una tarjeta por cada «Pregunta n», con su «Mi respuesta» detrás.
+            if (String(p.attrs.parte) === '6') {
+              const pares = preguntasDelPunto6(p)
+              if (pares.length) {
+                for (const par of pares) out.push({ id: `${cara.id}:p${i++}`, origen: 'protocolo', frente: `${tema}\n${par.pregunta}`, dorso: par.respuesta || SIN_RESPUESTA, caraId: cara.id })
+                return
+              }
+            }
             const info = infoParte(String(p.attrs.parte), p.attrs)
             out.push({ id: `${cara.id}:p${i++}`, origen: 'protocolo', frente: `${tema}\n${rotulo || rotuloParte(info)}`, dorso: cuerpo, caraId: cara.id })
           })
         } else if (t === 'repregunta') {
-          const tit = n.firstChild?.type.name === 'repreguntaTitulo' ? n.firstChild.textContent.trim() : ''
-          let cuerpo = ''
-          n.forEach((h) => {
-            if (h.type.name !== 'repreguntaTitulo') cuerpo += (cuerpo ? '\n' : '') + texto(h)
-          })
-          if (tit || cuerpo) out.push({ id: `${cara.id}:r${i++}`, origen: 'repregunta', frente: tit || 'Repregunta sin título', dorso: cuerpo.trim() || '(sin respuesta escrita todavía)', caraId: cara.id })
+          const { frente, dorso } = partesRepregunta(n)
+          if (frente || dorso) out.push({ id: `${cara.id}:r${i++}`, origen: 'repregunta', frente: frente || 'Repregunta sin título', dorso: dorso || SIN_RESPUESTA, caraId: cara.id })
         } else if (t === 'heading' && n.textContent.trim()) {
           const nivel = n.attrs.level ?? 1
           let cuerpo = ''
