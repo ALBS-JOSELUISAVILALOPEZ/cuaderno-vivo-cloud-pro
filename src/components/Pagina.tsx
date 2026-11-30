@@ -297,34 +297,115 @@ function Encabezado({ cara, lectura }: { cara: Cara; lectura: boolean }) {
 // ───────────────────────── Editor de la cara ─────────────────────────
 
 /**
+ * Distancia entre dos líneas vacías seguidas: alto de línea más el espacio de párrafo
+ * (`.cv-pm p { margin-bottom: 0.35em }` en app.css).
+ */
+function pasoLinea(view: EditorView): number {
+  const cs = getComputedStyle(view.dom)
+  const fs = parseFloat(cs.fontSize) || 15
+  const lh = parseFloat(cs.lineHeight) || fs * 1.5
+  return lh + fs * 0.35
+}
+
+/** Altura horizontal del clic en mm desde el borde del texto, en pasos de 5 mm (null = al borde izquierdo). */
+function xDelClic(view: EditorView, event: MouseEvent): number | null {
+  const dom = view.dom as HTMLElement
+  const r = dom.getBoundingClientRect()
+  const esc = r.width / (dom.offsetWidth || 1) || 1
+  const x = (event.clientX - r.left) / esc / MM
+  if (x <= 8) return null
+  // deja al menos 10 mm para escribir antes del margen derecho
+  const tope = Math.max(10, Math.floor((dom.clientWidth / MM - 10) / 5) * 5)
+  return Math.min(tope, Math.round(x / 5) * 5)
+}
+
+/** Pone el inicio de la línea vacía que empieza en `antes` a la altura `xMm` y deja el cursor ahí. */
+function fijarInicioLinea(view: EditorView, antes: number, xMm: number | null) {
+  const par = view.state.doc.nodeAt(antes)
+  if (!par) return
+  const tr = view.state.tr
+  if ((par.attrs.margenIzq ?? null) !== xMm || Number(par.attrs.sangria || 0) > 0) {
+    tr.setNodeMarkup(antes, undefined, { ...par.attrs, margenIzq: xMm, sangria: 0 })
+  }
+  tr.setSelection(TextSelection.create(tr.doc, antes + 1))
+  view.dispatch(tr)
+  view.focus()
+}
+
+/**
+ * Clic sobre una línea vacía que ya existe (de un clic anterior o de Enter): su inicio pasa a donde
+ * se tocó, más a la derecha, más a la izquierda o al borde. Igual en caras vacías y en caras con texto.
+ */
+function clicEnLineaVacia(view: EditorView, event: MouseEvent, desdeLaHoja = false): boolean {
+  if (event.detail > 1 || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return false
+  const dom = view.dom as HTMLElement
+  const r = dom.getBoundingClientRect()
+  const esc = r.width / (dom.offsetWidth || 1) || 1
+  const hueco = (parseFloat(getComputedStyle(dom).fontSize) || 15) * 0.35 * esc
+  const t = event.target as Node
+  const tocado = t instanceof Element ? t.closest('p') : null
+  let fila: HTMLElement | null = null
+  if (tocado && tocado.parentElement === dom) fila = tocado
+  else if (desdeLaHoja || t === dom) {
+    // clic a un lado de la línea (antes de su inicio) o en el hueco entre líneas
+    for (const hijo of Array.from(dom.children) as HTMLElement[]) {
+      if (hijo.tagName !== 'P') continue
+      const rr = hijo.getBoundingClientRect()
+      if (event.clientY >= rr.top - 1 && event.clientY < rr.bottom + hueco) {
+        fila = hijo
+        break
+      }
+    }
+  }
+  if (!fila) return false
+  let dentro: number
+  try {
+    dentro = view.posAtDOM(fila, 0)
+  } catch {
+    return false
+  }
+  const $p = view.state.doc.resolve(dentro)
+  if ($p.depth !== 1 || $p.parent.type.name !== 'paragraph' || $p.parent.content.size > 0) return false
+  event.preventDefault()
+  fijarInicioLinea(view, $p.before(1), xDelClic(view, event))
+  return true
+}
+
+/**
  * Escribir en cualquier punto: un clic debajo del texto crea las líneas que faltan hasta ahí
  * (y, si fue lejos del margen, la última empieza a esa altura horizontal).
- * Devuelve false si no corresponde (clic a la altura de la última línea o cara que sigue en la siguiente).
+ * Devuelve false si no corresponde (clic a la altura del texto o cara que sigue en la siguiente).
  */
 function escribirDondeClic(view: EditorView, event: MouseEvent, caraId: string): boolean {
   const doc = view.state.doc
   const ultimo = view.dom.lastElementChild as HTMLElement | null
   if (!ultimo) return false
-  const r = view.dom.getBoundingClientRect()
-  const esc = r.width / ((view.dom as HTMLElement).offsetWidth || 1) || 1
+  const dom = view.dom as HTMLElement
+  const r = dom.getBoundingClientRect()
+  const esc = r.width / (dom.offsetWidth || 1) || 1
   const fondo = (ultimo.getBoundingClientRect().bottom - r.top) / esc
   const y = (event.clientY - r.top) / esc
-  const cara = getStore().biblioteca.caras[caraId]
-  const linea = (cara?.props.tamanoBasePx ?? 15) * (cara?.props.interlineado ?? 1.5)
-  const lineas = Math.floor((y - fondo) / linea)
-  if (lineas < 1) return false
+  if (y <= fondo) return false
+  const cs = getComputedStyle(dom)
+  const lh = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) || 15) * 1.5
+  const paso = pasoLinea(view)
+  const antes = parseFloat(getComputedStyle(ultimo).marginBottom) || 0
+  // la línea nueva k ocupa [fondo + antes + (k-1)·paso, fondo + antes + k·paso)
+  let lineas = Math.max(1, Math.floor((y - fondo - antes) / paso) + 1)
+  // que la última no se salga por abajo (pasaría a la cara siguiente)
+  const zona = dom.closest('.cv-area') as HTMLElement | null
+  const alto = zona ? Math.max(y, (zona.getBoundingClientRect().bottom - r.top) / esc) : Infinity
+  while (lineas > 1 && fondo + antes + (lineas - 1) * paso + lh > alto) lineas--
+  if (fondo + antes + (lineas - 1) * paso + lh > alto) return false
   const ultimoNodo = doc.lastChild
   // si el último bloque está partido (sigue en la cara siguiente), escribir debajo lo cortaría en dos
   if (ultimoNodo?.attrs.splitId && ultimoNodo.type.name !== 'paragraph' && sigueEnLaSiguiente(caraId, ultimoNodo.attrs.splitId as string)) return false
   event.preventDefault()
-  const x = (event.clientX - r.left) / esc / MM
-  const xMm = x > 8 ? Math.round(x / 5) * 5 : null
+  const xMm = xDelClic(view, event)
   const tipo = view.state.schema.nodes.paragraph
   const tr = view.state.tr
-  const cuantas = ultimoNodo && ultimoNodo.type.name === 'paragraph' && ultimoNodo.content.size === 0 ? lineas - 1 : lineas
-  const nuevos = Array.from({ length: Math.max(0, cuantas) }, (_, i) => tipo.create(i === cuantas - 1 && xMm ? { margenIzq: xMm } : null))
-  if (nuevos.length) tr.insert(doc.content.size, nuevos)
-  else if (xMm && ultimoNodo) tr.setNodeMarkup(doc.content.size - ultimoNodo.nodeSize, undefined, { ...ultimoNodo.attrs, margenIzq: xMm })
+  const nuevos = Array.from({ length: lineas }, (_, i) => tipo.create(i === lineas - 1 && xMm ? { margenIzq: xMm } : null))
+  tr.insert(doc.content.size, nuevos)
   tr.setSelection(TextSelection.atEnd(tr.doc))
   view.dispatch(tr)
   view.focus()
@@ -365,7 +446,9 @@ function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.Ref
       },
       handleDOMEvents: {
         mousedown(view, event) {
-          if (!view.editable || event.button !== 0 || event.target !== view.dom) return false
+          if (!view.editable || event.button !== 0) return false
+          if (clicEnLineaVacia(view, event)) return true
+          if (event.target !== view.dom) return false
           return escribirDondeClic(view, event, caraId)
         },
         mouseover(_view, event) {
@@ -428,6 +511,7 @@ function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.Ref
       const t = e.target as HTMLElement
       if (editor.view.dom.contains(t) || (t !== el && !t.classList.contains('cv-editor'))) return
       e.preventDefault()
+      if (clicEnLineaVacia(editor.view, e, true)) return
       if (!escribirDondeClic(editor.view, e, caraId)) editor.commands.focus('end')
     }
     el.addEventListener('mousedown', alPulsar)

@@ -8,7 +8,7 @@ import Subscript from '@tiptap/extension-subscript'
 import Superscript from '@tiptap/extension-superscript'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { Placeholder } from '@tiptap/extensions'
-import { AtributosBloque, TeclasMargen } from './extensions/atributos'
+import { AtributosBloque, AvisoLineaVacia, TeclasMargen } from './extensions/atributos'
 import { ListaNumerada, ListaVinetas } from './extensions/listas'
 import { CabeceraCV, CeldaCV, FilaCV, TablaCV, TablaExtras } from './extensions/tablas'
 import { Protocolo, ProtocoloParte, ProtocoloTitulo, Repregunta, RepreguntaTitulo } from './extensions/protocolo'
@@ -71,13 +71,14 @@ export function crearExtensiones(opciones: { placeholder?: string } = {}): AnyEx
     IndiceCuaderno,
     AtributosBloque,
     TeclasMargen,
+    AvisoLineaVacia.configure({ texto: opciones.placeholder ?? 'Haz clic y escribe…' }),
     Placeholder.configure({
       includeChildren: true,
       showOnlyCurrent: false,
-      placeholder: ({ node, editor }) => {
+      // «Haz clic y escribe…» en los párrafos lo pone AvisoLineaVacia
+      placeholder: ({ node }) => {
         if (node.type.name === 'protocoloTitulo') return 'Título del protocolo…'
         if (node.type.name === 'repreguntaTitulo') return 'Escribe la repregunta…'
-        if (node.type.name === 'paragraph' && editor.isEmpty) return opciones.placeholder ?? 'Haz clic y escribe…'
         return ''
       },
     }),

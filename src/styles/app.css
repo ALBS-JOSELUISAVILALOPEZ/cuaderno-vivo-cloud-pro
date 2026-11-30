@@ -1420,6 +1420,13 @@ input[type='color'] {
   float: left;
   height: 0;
 }
+.cv-pm p.cv-linea-aviso::before {
+  content: attr(data-aviso);
+  color: #94a3b8;
+  pointer-events: none;
+  float: left;
+  height: 0;
+}
 .cv-pm .ProseMirror-selectednode {
   outline: 2px solid #3b82f6;
   outline-offset: 2px;
