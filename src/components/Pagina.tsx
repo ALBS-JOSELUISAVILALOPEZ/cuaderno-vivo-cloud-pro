@@ -5,7 +5,10 @@ import type { EditorView } from '@tiptap/pm/view'
 import type { EditorState } from '@tiptap/pm/state'
 import { ArrowLeftRight, ChevronsUpDown, Copy, Lock, MoreHorizontal, Plus, Trash2, X, FileStack, Settings2 } from 'lucide-react'
 import { useStore, getStore, numeracion, DOC_VACIO } from '../store/useStore'
-import { crearExtensiones } from '../editor/extensiones'
+import { crearExtensiones, esquemaCV } from '../editor/extensiones'
+import { abrirSeguro } from '../lib/sanear'
+import { escribirClave, leerClave } from '../lib/storage'
+import type { JSONContent } from '@tiptap/core'
 import { registrarEditor, quitarEditor, setEditorActivo, tomarFoco, marcarPendiente, limpiarPendiente } from '../editor/registro'
 import { programarRevision, sigueEnLaSiguiente } from '../editor/paginacion'
 import { dimensionesMm, MM, pilaFuente } from '../lib/paper'
@@ -308,14 +311,17 @@ function pasoLinea(view: EditorView): number {
 }
 
 /** Altura horizontal del clic en mm desde el borde del texto, en pasos de 5 mm (null = al borde izquierdo). */
-function xDelClic(view: EditorView, event: MouseEvent): number | null {
+function xDelClic(view: EditorView, event: MouseEvent, caja: HTMLElement = view.dom as HTMLElement): number | null {
   const dom = view.dom as HTMLElement
-  const r = dom.getBoundingClientRect()
-  const esc = r.width / (dom.offsetWidth || 1) || 1
-  const x = (event.clientX - r.left) / esc / MM
+  const esc = dom.getBoundingClientRect().width / (dom.offsetWidth || 1) || 1
+  // dentro de una parte del protocolo se mide desde el borde de su texto (sin el relleno)
+  const cs = getComputedStyle(caja)
+  const izq = parseFloat(cs.paddingLeft) || 0
+  const ancho = caja.clientWidth - izq - (parseFloat(cs.paddingRight) || 0)
+  const x = ((event.clientX - caja.getBoundingClientRect().left) / esc - izq) / MM
   if (x <= 8) return null
   // deja al menos 10 mm para escribir antes del margen derecho
-  const tope = Math.max(10, Math.floor((dom.clientWidth / MM - 10) / 5) * 5)
+  const tope = Math.max(10, Math.floor((ancho / MM - 10) / 5) * 5)
   return Math.min(tope, Math.round(x / 5) * 5)
 }
 
@@ -343,12 +349,18 @@ function clicEnLineaVacia(view: EditorView, event: MouseEvent, desdeLaHoja = fal
   const esc = r.width / (dom.offsetWidth || 1) || 1
   const hueco = (parseFloat(getComputedStyle(dom).fontSize) || 15) * 0.35 * esc
   const t = event.target as Node
+  // líneas sueltas de la cara o del cuerpo de una parte del protocolo
+  const esCaja = (el: Element | null): el is HTMLElement => !!el && (el === dom || el.classList.contains('cv-parte-cuerpo'))
   const tocado = t instanceof Element ? t.closest('p') : null
   let fila: HTMLElement | null = null
-  if (tocado && tocado.parentElement === dom) fila = tocado
-  else if (desdeLaHoja || t === dom) {
+  let caja: HTMLElement = dom
+  if (tocado && esCaja(tocado.parentElement)) {
+    fila = tocado
+    caja = tocado.parentElement
+  } else if (desdeLaHoja || (t instanceof Element && esCaja(t))) {
+    if (t instanceof HTMLElement && t !== dom && esCaja(t)) caja = t
     // clic a un lado de la línea (antes de su inicio) o en el hueco entre líneas
-    for (const hijo of Array.from(dom.children) as HTMLElement[]) {
+    for (const hijo of Array.from(caja.children) as HTMLElement[]) {
       if (hijo.tagName !== 'P') continue
       const rr = hijo.getBoundingClientRect()
       if (event.clientY >= rr.top - 1 && event.clientY < rr.bottom + hueco) {
@@ -365,9 +377,10 @@ function clicEnLineaVacia(view: EditorView, event: MouseEvent, desdeLaHoja = fal
     return false
   }
   const $p = view.state.doc.resolve(dentro)
-  if ($p.depth !== 1 || $p.parent.type.name !== 'paragraph' || $p.parent.content.size > 0) return false
+  if ($p.depth < 1 || $p.parent.type.name !== 'paragraph' || $p.parent.content.size > 0) return false
+  if ($p.depth > 1 && $p.node($p.depth - 1).type.name !== 'protocoloParte') return false
   event.preventDefault()
-  fijarInicioLinea(view, $p.before(1), xDelClic(view, event))
+  fijarInicioLinea(view, $p.before(), xDelClic(view, event, caja))
   return true
 }
 
@@ -412,6 +425,21 @@ function escribirDondeClic(view: EditorView, event: MouseEvent, caraId: string):
   return true
 }
 
+/**
+ * Contenido de la cara listo para el editor. Si trae algo que esta versión no conoce, se abre con
+ * todo su texto (en vez de vacía) y el original se guarda una vez como copia de rescate.
+ */
+function contenidoSeguro(caraId: string): JSONContent {
+  const c = getStore().contenidos[caraId] ?? DOC_VACIO
+  const r = abrirSeguro(c, esquemaCV())
+  if (r.reparado) {
+    const clave = `rescate:${caraId}`
+    void leerClave(clave).then((ya) => (ya ? undefined : escribirClave(clave, { fecha: Date.now(), original: c })))
+    getStore().avisar('Una cara traía elementos que esta versión de la app no conoce: se abrió con todo su texto y se guardó una copia del original. Si usas la app en otra pestaña o equipo, recarga esta página (Ctrl + F5).', 'error')
+  }
+  return r.doc
+}
+
 function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.RefObject<HTMLDivElement | null>; lectura: boolean }) {
   const extensiones = useMemo(() => crearExtensiones(), [])
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -422,7 +450,7 @@ function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.Ref
 
   const editor = useEditor({
     extensions: extensiones,
-    content: getStore().contenidos[caraId] ?? DOC_VACIO,
+    content: contenidoSeguro(caraId),
     editable: !lectura,
     immediatelyRender: true,
     shouldRerenderOnTransaction: false,
@@ -538,8 +566,7 @@ function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.Ref
       return
     }
     if (!editor || editor.isDestroyed) return
-    const c = getStore().contenidos[caraId] ?? DOC_VACIO
-    editor.commands.setContent(c, { emitUpdate: false })
+    editor.commands.setContent(contenidoSeguro(caraId), { emitUpdate: false })
     base.current = editor.state.doc
     programarRevision(caraId)
   }, [version, editor, caraId])

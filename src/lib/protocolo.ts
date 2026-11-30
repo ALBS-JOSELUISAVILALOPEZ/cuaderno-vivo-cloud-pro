@@ -155,7 +155,20 @@ export function parPregunta(n: number): JSONContent[] {
   return [conRotulo(ROTULO_PREGUNTA(n)), conRotulo(ROTULO_RESPUESTA)]
 }
 
-export const attrsParte = (p: DefParte) => ({ parte: p.num, titulo: p.titulo, icono: p.icono || null, grupo: p.grupo ?? null })
+/** `rotulo: 'nodo'`: el subtítulo va como texto editable dentro de la parte (protocoloGrupo / protocoloRotulo). */
+export const attrsParte = (p: DefParte) => ({ parte: p.num, titulo: p.titulo, icono: p.icono || null, grupo: p.grupo ?? null, rotulo: 'nodo' })
+
+/** Subtítulos editables al inicio de una parte: el grupo («1. Explicación clásica») si lo hay y el rótulo de la parte. */
+export function cabeceraParte(p: DefParte): JSONContent[] {
+  const texto = (t: string) => (t ? [{ type: 'text', text: t }] : [])
+  return [...(p.grupo ? [{ type: 'protocoloGrupo', content: texto(p.grupo) }] : []), { type: 'protocoloRotulo', content: texto(rotuloParte(p)) }]
+}
+
+/**
+ * Punto 3 (Anotaciones), tercera opción elegida por José: dos viñetas cortas (Nota / excepción y Matiz)
+ * y debajo, siempre, la justificación de por qué se aplica o no se aplica.
+ */
+export const ROTULOS_ANOTACION = ['Nota / excepción: ', 'Matiz: ', 'Justificación: '] as const
 
 const celda = (tipo: 'tableCell' | 'tableHeader', texto: string, ancho: number): JSONContent => ({
   type: tipo,
@@ -198,6 +211,15 @@ function cuerpoPregunta(lineas: string[], n: number): JSONContent[] {
   return Array.from({ length: Math.max(1, n) }, (_, i) => parPregunta(i + 1)).flat()
 }
 
+/** Cuerpo vacío del punto 3: viñetas «Nota / excepción» y «Matiz», y la línea «Justificación». */
+function cuerpoAnotaciones(): JSONContent[] {
+  const [nota, matiz, just] = ROTULOS_ANOTACION
+  return [
+    { type: 'bulletList', content: [nota, matiz].map((r) => ({ type: 'listItem', content: [conRotulo(r)] })) },
+    conRotulo(just),
+  ]
+}
+
 /** Nodo protocolo listo para insertar. Las partes vacías quedan con un párrafo vacío. */
 export function nodoProtocolo(c: ContenidoProtocolo, anchoPx = 560): JSONContent {
   const def = defVersion(c.version)
@@ -214,12 +236,16 @@ export function nodoProtocolo(c: ContenidoProtocolo, anchoPx = 560): JSONContent
         if (p.num === '5') {
           cuerpo = [tablaMatriz(def.id, c.matriz, anchoPx - 40)]
           if (lineas.length) cuerpo.push(...lineas.map((l) => parrafo(l)))
+        } else if (p.num === '3' && !lineas.length) {
+          cuerpo = cuerpoAnotaciones()
         } else {
           cuerpo = lineas.length ? lineas.map((l) => parrafo(l)) : [parrafo()]
         }
-        return { type: 'protocoloParte', attrs: attrsParte(p), content: cuerpo }
+        return { type: 'protocoloParte', attrs: attrsParte(p), content: [...cabeceraParte(p), ...cuerpo] }
       }),
-      ...(con6 ? [{ type: 'protocoloParte', attrs: attrsParte(def.pregunta), content: cuerpoPregunta(lineas6, c.preguntas ?? 0) }] : []),
+      ...(con6
+        ? [{ type: 'protocoloParte', attrs: attrsParte(def.pregunta), content: [...cabeceraParte(def.pregunta), ...cuerpoPregunta(lineas6, c.preguntas ?? 0)] }]
+        : []),
     ],
   }
 }

@@ -1694,6 +1694,18 @@ input[type='color'] {
   padding: 2px 12px 8px;
   min-height: 1.6em;
 }
+/* subtítulos editables (dentro del cuerpo): se seleccionan, copian y aceptan formato */
+.cv-parte-cuerpo > .cv-subtitulo {
+  padding: 4px 0 2px;
+  user-select: text;
+}
+.cv-parte-cuerpo > .cv-parte-grupo.cv-subtitulo {
+  padding-top: 5px;
+}
+.cv-parte-cont {
+  font-weight: 600;
+  opacity: 0.75;
+}
 .cv-parte-grupo {
   font-weight: 800;
   color: #1e3a8a;
@@ -1895,6 +1907,20 @@ input[type='color'] {
 }
 .cv-figura.cv-al-derecha {
   align-items: flex-end;
+}
+.cv-fig-falta {
+  width: 100%;
+  height: 100%;
+  min-height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--texto-2, #64748b);
+  background: repeating-linear-gradient(45deg, rgba(100, 116, 139, 0.08) 0 8px, transparent 8px 16px);
+  border: 1px dashed rgba(100, 116, 139, 0.5);
 }
 .cv-fig-caja {
   position: relative;
@@ -3070,4 +3096,48 @@ button.cv-color.on {
 }
 .cv-plantilla-ejemplos {
   margin: 12px 0 8px;
+}
+
+/* Avisos cuando algo falla al dibujar o al leer lo guardado */
+.cv-aviso-bloqueante {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.55);
+}
+.cv-aviso-bloqueante > div {
+  max-width: 520px;
+  padding: 20px 22px;
+  border-radius: 12px;
+  background: var(--fondo, #fff);
+  color: var(--texto, #1f2937);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
+}
+.cv-aviso-bloqueante h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+.cv-aviso-bloqueante p {
+  margin: 0 0 14px;
+  line-height: 1.5;
+}
+.cv-resguardo-cara {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+  width: 210mm;
+  max-width: 100%;
+  padding: 24px;
+  border: 1px dashed #dc2626;
+  border-radius: 8px;
+  background: var(--fondo, #fff);
+  color: var(--texto, #1f2937);
+}
+.cv-resguardo-cara small {
+  opacity: 0.7;
 }

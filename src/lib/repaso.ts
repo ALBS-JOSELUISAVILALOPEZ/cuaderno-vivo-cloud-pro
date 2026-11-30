@@ -2,7 +2,7 @@ import type { Node as PMNode } from '@tiptap/pm/model'
 import type { Biblioteca, Contenidos } from '../types'
 import { carasDeCuaderno } from '../store/useStore'
 import { docDesdeJSON } from './indice'
-import { infoParte, PREGUNTA_CIERRE, rotuloParte, ROTULO_RESPUESTA } from './protocolo'
+import { infoParte, PREGUNTA_CIERRE, rotuloParte, ROTULO_RESPUESTA, ROTULOS_ANOTACION } from './protocolo'
 import { leerClave, escribirClave } from './storage'
 
 export type OrigenTarjeta = 'protocolo' | 'repregunta' | 'titulo' | 'propia'
@@ -31,6 +31,7 @@ const sinRotulos = (t: string) =>
   t
     .split('\n')
     .map((l) => l.replace(/^\s*pregunta\s+\d+\s*:\s*/i, '').replace(new RegExp(`^\\s*${ROTULO_RESPUESTA.trim()}\\s*`, 'i'), '').trim())
+    .map((l) => ROTULOS_ANOTACION.reduce((t, r) => (t.toLowerCase().startsWith(r.trim().toLowerCase()) ? t.slice(r.trim().length).trim() : t), l))
     .filter(Boolean)
     .join('\n')
 
@@ -54,10 +55,17 @@ export function tarjetasDeCuadernos(b: Biblioteca, contenidos: Contenidos, cuade
           const tema = tit || (n.attrs.continuacion ? 'Protocolo (continuación)' : 'Protocolo sin título')
           n.forEach((p) => {
             if (p.type.name !== 'protocoloParte') return
-            const cuerpo = texto(p)
+            // los subtítulos editables van en el frente de la tarjeta, no en la respuesta
+            let rotulo = ''
+            let cuerpo = ''
+            p.forEach((h) => {
+              if (h.type.name === 'protocoloRotulo') rotulo = h.textContent.trim()
+              else if (h.type.name !== 'protocoloGrupo') cuerpo += (cuerpo ? '\n' : '') + texto(h)
+            })
+            cuerpo = cuerpo.trim()
             if (!cuerpo || cuerpo === PREGUNTA_CIERRE || !sinRotulos(cuerpo)) return
             const info = infoParte(String(p.attrs.parte), p.attrs)
-            out.push({ id: `${cara.id}:p${i++}`, origen: 'protocolo', frente: `${tema}\n${rotuloParte(info)}`, dorso: cuerpo, caraId: cara.id })
+            out.push({ id: `${cara.id}:p${i++}`, origen: 'protocolo', frente: `${tema}\n${rotulo || rotuloParte(info)}`, dorso: cuerpo, caraId: cara.id })
           })
         } else if (t === 'repregunta') {
           const tit = n.firstChild?.type.name === 'repreguntaTitulo' ? n.firstChild.textContent.trim() : ''

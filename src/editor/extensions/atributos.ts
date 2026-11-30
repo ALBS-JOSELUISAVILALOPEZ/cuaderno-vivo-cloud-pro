@@ -18,6 +18,8 @@ export const TIPOS_BLOQUE = [
   'horizontalRule',
   'protocolo',
   'protocoloParte',
+  'protocoloGrupo',
+  'protocoloRotulo',
   'repregunta',
   'figura',
   'video',

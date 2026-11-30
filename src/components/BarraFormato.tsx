@@ -60,10 +60,14 @@ export function BarraFormato() {
   const editor = useEditorActivo()
   const caraActiva = useStore((s) => (s.ui.caraActivaId ? s.biblioteca.caras[s.ui.caraActivaId] : undefined))
   const lectura = useStore((s) => s.ui.lectura)
+  // El selector lee el editor activo de ESTE render, no el de la última transacción:
+  // al pasar a otra cara, useEditorState seguía mostrando el estado de la cara anterior
+  // hasta la siguiente transacción (la barra del protocolo no salía al primer clic).
   const estado = useEditorState({
     editor,
-    selector: ({ editor: e }) => {
-      if (!e) return null
+    selector: () => {
+      const e = editor
+      if (!e || e.isDestroyed) return null
       const ts = e.getAttributes('textStyle')
       const nivel = [1, 2, 3, 4].find((l) => e.isActive('heading', { level: l }))
       const parrafo = e.getAttributes(nivel ? 'heading' : 'paragraph')

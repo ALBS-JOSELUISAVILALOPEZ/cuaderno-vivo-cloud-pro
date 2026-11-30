@@ -11,8 +11,9 @@ import { Placeholder } from '@tiptap/extensions'
 import { AtributosBloque, AvisoLineaVacia, TeclasMargen } from './extensions/atributos'
 import { ListaNumerada, ListaVinetas } from './extensions/listas'
 import { CabeceraCV, CeldaCV, FilaCV, TablaCV, TablaExtras } from './extensions/tablas'
-import { Protocolo, ProtocoloParte, ProtocoloTitulo, Repregunta, RepreguntaTitulo } from './extensions/protocolo'
+import { Protocolo, ProtocoloGrupo, ProtocoloParte, ProtocoloRotulo, ProtocoloTitulo, Repregunta, RepreguntaTitulo } from './extensions/protocolo'
 import { Comentario, NotaMarginal, ResaltadosCV, SaltoCara } from './extensions/marcas'
+import { TextoPlanoCompacto } from './extensions/portapapeles'
 import { Figura } from './nodos/Figura'
 import { Adjunto, BloqueCodigo, Video } from './nodos/Medios'
 import { CalculadoraNodo } from './nodos/Calculadora'
@@ -56,6 +57,8 @@ export function crearExtensiones(opciones: { placeholder?: string } = {}): AnyEx
     ProtocoloTitulo,
     Protocolo,
     ProtocoloParte,
+    ProtocoloGrupo,
+    ProtocoloRotulo,
     RepreguntaTitulo,
     Repregunta,
     NotaMarginal,
@@ -71,6 +74,7 @@ export function crearExtensiones(opciones: { placeholder?: string } = {}): AnyEx
     IndiceCuaderno,
     AtributosBloque,
     TeclasMargen,
+    TextoPlanoCompacto,
     AvisoLineaVacia.configure({ texto: opciones.placeholder ?? 'Haz clic y escribe…' }),
     Placeholder.configure({
       includeChildren: true,
@@ -79,6 +83,8 @@ export function crearExtensiones(opciones: { placeholder?: string } = {}): AnyEx
       placeholder: ({ node }) => {
         if (node.type.name === 'protocoloTitulo') return 'Título del protocolo…'
         if (node.type.name === 'repreguntaTitulo') return 'Escribe la repregunta…'
+        if (node.type.name === 'protocoloRotulo') return 'Subtítulo de la parte…'
+        if (node.type.name === 'protocoloGrupo') return 'Subtítulo…'
         return ''
       },
     }),

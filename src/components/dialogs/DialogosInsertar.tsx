@@ -273,7 +273,7 @@ export function DialogoProtocolo() {
   const [titulo, setTitulo] = useState('')
   // null = sin tocar: se incluye el punto 6 solo si el texto pegado lo trae
   const [con6, setCon6] = useState<boolean | null>(null)
-  const [nPreg, setNPreg] = useState(3)
+  const [nPreg, setNPreg] = useState(1)
   const [pegar, setPegar] = useState(false)
   const [texto, setTexto] = useState('')
   const analizado = useMemo<ContenidoProtocolo | null>(() => (pegar && texto.trim() ? parsearProtocolo(texto, version) : null), [pegar, texto, version])
@@ -314,7 +314,7 @@ export function DialogoProtocolo() {
       </label>
       {incluir6 && !trae6 && (
         <div className="cv-fila-campos">
-          <Campo etiqueta="¿Cuántas preguntas?" id="p-npreg" ayuda="Gemini suele hacer tres, pero pueden ser más. Después puedes agregar o quitar desde la barra del protocolo.">
+          <Campo etiqueta="¿Cuántas preguntas?" id="p-npreg" ayuda="Empieza en 1; súbelo o bájalo según las preguntas que te hizo la IA. Después puedes agregar o quitar desde la barra del protocolo.">
             <input id="p-npreg" type="number" min={1} max={20} value={nPreg} onChange={(e) => setNPreg(Number(e.target.value))} />
           </Campo>
         </div>
