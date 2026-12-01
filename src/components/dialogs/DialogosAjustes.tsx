@@ -34,6 +34,8 @@ import {
   type AjustesIA,
   type ProveedorIA,
 } from "../../lib/ia";
+import { UsoIA } from "../UsoIA";
+import { LIMITES_DEFECTO } from "../../lib/usoIA";
 import {
   NORMAS_TITULOS,
   NOTA_NORMAS_CITAS,
@@ -663,6 +665,35 @@ function IA() {
           ))}
         </div>
       )}
+      <Campo
+        etiqueta="Consultas a la IA (en este equipo)"
+        id="ia-lim-dia"
+        ayuda="Cuenta cada pedido a la IA. Te avisa al llegar al 80 % y al pasar el límite, pero puedes seguir. Pon 0 para no avisar."
+      >
+        <UsoIA limites={a.limites} />
+        <div className="cv-fila-campos">
+          {(["dia", "semana", "mes"] as const).map((p) => (
+            <label key={p} className="cv-lim-uso">
+              {p === "dia" ? "Por día" : p === "semana" ? "Por semana" : "Por mes"}
+              <input
+                id={`ia-lim-${p}`}
+                type="number"
+                min={0}
+                max={100000}
+                value={(a.limites ?? LIMITES_DEFECTO)[p]}
+                onChange={(e) =>
+                  cambiar({
+                    limites: {
+                      ...(a.limites ?? LIMITES_DEFECTO),
+                      [p]: Math.max(0, Math.min(100000, Math.round(Number(e.target.value) || 0))),
+                    },
+                  })
+                }
+              />
+            </label>
+          ))}
+        </div>
+      </Campo>
       <details>
         <summary>
           Modelos (cámbialos solo si la empresa retira el que viene por defecto)

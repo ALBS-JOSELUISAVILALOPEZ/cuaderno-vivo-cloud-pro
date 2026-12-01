@@ -1,6 +1,8 @@
+import type ClaudeT from '@anthropic-ai/sdk'
 import { leerClave, escribirClave } from './storage'
 import { nube } from './supabase'
 import { defVersion, VERSION_DEFECTO } from './protocolo'
+import { anotarConsulta, type LimitesUso } from './usoIA'
 
 /**
  * Asistente IA con varias IAs (Claude, ChatGPT, Gemini). Tres caminos:
@@ -106,6 +108,8 @@ export interface AjustesIA {
   claves: Partial<Record<ProveedorIA, string>>
   /** Modelo de cada IA (se puede cambiar si la empresa retira el que viene por defecto). */
   modelos: Partial<Record<ProveedorIA, string>>
+  /** Consultas por día, semana y mes antes de avisar (se puede seguir). */
+  limites?: LimitesUso
 }
 
 const AJUSTES_IA_DEFECTO: AjustesIA = { proveedor: 'claude', via: 'servidor', claves: {}, modelos: {} }
@@ -118,7 +122,9 @@ export async function leerAjustesIA(): Promise<AjustesIA> {
   if (a.clave && !claves.claude) claves.claude = a.clave
   const via = a.via ?? (a.clave ? 'navegador' : 'servidor')
   const prov = PROVEEDORES.some((p) => p.id === a.proveedor) ? (a.proveedor as ProveedorIA) : 'claude'
-  return { proveedor: prov, via, claves, modelos: { ...(a.modelos ?? {}) } }
+  const lim = a.limites
+  const limites = lim && [lim.dia, lim.semana, lim.mes].every((n) => Number.isFinite(n) && n >= 0) ? { dia: lim.dia, semana: lim.semana, mes: lim.mes } : undefined
+  return { proveedor: prov, via, claves, modelos: { ...(a.modelos ?? {}) }, ...(limites ? { limites } : {}) }
 }
 export const guardarAjustesIA = (a: AjustesIA) => escribirClave('ajustes:ia', a)
 
@@ -135,21 +141,28 @@ const LIMITE_PROMPT = 120_000
  * Pide una respuesta a la IA elegida, con las claves del servidor (Vercel) o con la clave guardada
  * en este navegador. Devuelve solo el texto.
  */
-export async function pedirIA(prompt: string, opciones: { proveedor?: ProveedorIA; esfuerzo?: Esfuerzo } = {}): Promise<string> {
+export async function pedirIA(prompt: string, opciones: { proveedor?: ProveedorIA; esfuerzo?: Esfuerzo; internet?: boolean } = {}): Promise<string> {
   const a = await leerAjustesIA()
   const p = opciones.proveedor ?? a.proveedor
   const esfuerzo = opciones.esfuerzo ?? 'low'
+  const internet = !!opciones.internet
   if (prompt.length > LIMITE_PROMPT) throw new Error(`El texto es muy largo (${prompt.length.toLocaleString('es-PE')} letras). Usa un fragmento de menos de ${LIMITE_PROMPT.toLocaleString('es-PE')}.`)
+  if (internet && p !== 'claude') throw new Error('La búsqueda en internet funciona solo con Claude por ahora.')
   const modelo = modeloDe(a, p)
-  if (a.via === 'servidor') return pedirAlServidor(p, prompt, esfuerzo, a.modelos[p]?.trim() || undefined)
-  const clave = a.claves[p]?.trim()
-  if (!clave) throw new Error(`Falta tu clave de ${proveedor(p).nombre}. Guárdala en Ajustes › IA, o elige «En el servidor».`)
-  if (p === 'claude') return pedirClaudeNavegador(clave, modelo, prompt, esfuerzo)
-  if (p === 'chatgpt') return pedirOpenAI(clave, modelo, prompt)
-  return pedirGemini(clave, modelo, prompt)
+  let texto: string
+  if (a.via === 'servidor') texto = await pedirAlServidor(p, prompt, esfuerzo, a.modelos[p]?.trim() || undefined, internet)
+  else {
+    const clave = a.claves[p]?.trim()
+    if (!clave) throw new Error(`Falta tu clave de ${proveedor(p).nombre}. Guárdala en Ajustes › IA, o elige «En el servidor».`)
+    if (p === 'claude') texto = await pedirClaudeNavegador(clave, modelo, prompt, esfuerzo, internet)
+    else if (p === 'chatgpt') texto = await pedirOpenAI(clave, modelo, prompt)
+    else texto = await pedirGemini(clave, modelo, prompt)
+  }
+  void anotarConsulta(a.limites, (t) => void import('../store/useStore').then(({ getStore }) => getStore().avisar(t, 'info')))
+  return texto
 }
 
-async function pedirAlServidor(p: ProveedorIA, prompt: string, esfuerzo: Esfuerzo, modelo?: string): Promise<string> {
+async function pedirAlServidor(p: ProveedorIA, prompt: string, esfuerzo: Esfuerzo, modelo?: string, internet = false): Promise<string> {
   const sb = nube()
   const token = sb ? (await sb.auth.getSession()).data.session?.access_token : undefined
   if (!token) throw new Error('Para usar la IA guardada en el servidor, entra a tu cuenta en Archivo › Nube (o guarda una clave en este navegador en Ajustes › IA).')
@@ -158,7 +171,7 @@ async function pedirAlServidor(p: ProveedorIA, prompt: string, esfuerzo: Esfuerz
     r = await fetch('/api/ia', {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-      body: JSON.stringify({ proveedor: p, prompt, esfuerzo, modelo }),
+      body: JSON.stringify({ proveedor: p, prompt, esfuerzo, modelo, ...(internet ? { internet: true } : {}) }),
       signal: AbortSignal.timeout(295_000),
     })
   } catch (e) {
@@ -183,24 +196,31 @@ export async function clavesDelServidor(): Promise<Record<ProveedorIA, boolean> 
   }
 }
 
-async function pedirClaudeNavegador(clave: string, modelo: string, prompt: string, esfuerzo: Esfuerzo): Promise<string> {
+async function pedirClaudeNavegador(clave: string, modelo: string, prompt: string, esfuerzo: Esfuerzo, internet = false): Promise<string> {
   const { default: Anthropic } = await import('@anthropic-ai/sdk')
   const client = new Anthropic({ apiKey: clave, dangerouslyAllowBrowser: true, timeout: 290_000, maxRetries: 1 })
   try {
-    const r = await client.beta.messages.create({
-      model: modelo,
-      max_tokens: 16000,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      output_config: { effort: esfuerzo },
-      messages: [{ role: 'user', content: prompt }],
-    })
+    const mensajes: ClaudeT.Beta.BetaMessageParam[] = [{ role: 'user', content: prompt }]
+    const bloques: ClaudeT.Beta.BetaContentBlock[] = []
+    let r: ClaudeT.Beta.BetaMessage | undefined
+    // con búsqueda en internet, una respuesta larga puede venir «en pausa»: se le pide seguir (máximo 3 veces)
+    for (let vuelta = 0; vuelta < 4; vuelta++) {
+      r = await client.beta.messages.create({
+        model: modelo,
+        max_tokens: 16000,
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        output_config: { effort: esfuerzo },
+        ...(internet ? { tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: 5 }] } : {}),
+        messages: mensajes,
+      })
+      bloques.push(...r.content)
+      if (r.stop_reason !== 'pause_turn') break
+      mensajes.splice(1, mensajes.length - 1, { role: 'assistant', content: bloques.slice() })
+    }
+    if (!r) throw new Error('Claude no respondió.')
     if (r.stop_reason === 'refusal') throw new Error('Claude no quiso responder a este texto. Prueba con otro fragmento.')
-    const salida = r.content
-      .filter((b): b is Extract<typeof b, { type: 'text' }> => b.type === 'text')
-      .map((b) => b.text)
-      .join('\n')
-      .trim()
+    const salida = textoConFuentes(bloques as BloqueClaude[])
     if (!salida) throw new Error('La respuesta llegó vacía.')
     if (r.stop_reason === 'max_tokens') return `${salida}\n\n[La respuesta se cortó por largo: usa un fragmento más corto.]`
     return salida
@@ -213,6 +233,28 @@ async function pedirClaudeNavegador(clave: string, modelo: string, prompt: strin
     if (e instanceof Anthropic.APIError) throw new Error(`Claude respondió con un error (${e.status ?? 'sin código'}).`)
     throw e
   }
+}
+
+/** Lo mínimo que se lee de un bloque de la respuesta de Claude. */
+interface BloqueClaude {
+  type: string
+  text?: string
+  citations?: { type: string; url?: string; title?: string | null }[] | null
+}
+
+/** Texto de la respuesta y, si buscó en internet, la lista de fuentes citadas al final. */
+export function textoConFuentes(bloques: BloqueClaude[]): string {
+  const fuentes = new Map<string, string>()
+  const texto = bloques
+    .filter((b) => b.type === 'text' && typeof b.text === 'string')
+    .map((b) => {
+      for (const c of b.citations ?? []) if (c.type === 'web_search_result_location' && c.url && /^https?:\/\//.test(c.url) && !fuentes.has(c.url)) fuentes.set(c.url, c.title || c.url)
+      return b.text!
+    })
+    .join('')
+    .trim()
+  if (!fuentes.size) return texto
+  return `${texto}\n\n**Fuentes (internet):**\n${[...fuentes].map(([url, t]) => `- [${t.replace(/[[\]]/g, '')}](${url})`).join('\n')}`
 }
 
 /** OpenAI (ChatGPT) por su API de respuestas (/v1/responses). */

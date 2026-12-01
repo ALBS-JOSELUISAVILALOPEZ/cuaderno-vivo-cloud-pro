@@ -6,7 +6,8 @@ import Anthropic from '@anthropic-ai/sdk'
  * Solo responde a quien entra con su cuenta de Supabase y cuyo correo está en IA_CORREOS_PERMITIDOS.
  *
  * GET  /api/ia → qué claves están guardadas (true/false, sin mostrarlas).
- * POST /api/ia { proveedor, prompt, esfuerzo?, modelo? } con «Authorization: Bearer <sesión>» → { texto }.
+ * POST /api/ia { proveedor, prompt, esfuerzo?, modelo?, internet? } con «Authorization: Bearer <sesión>» → { texto }.
+ * internet: true deja que Claude busque en la web (y agrega las fuentes al final).
  */
 type Proveedor = 'claude' | 'chatgpt' | 'gemini'
 type Esfuerzo = 'low' | 'medium' | 'high'
@@ -61,7 +62,7 @@ function dentroDelLimite(correo: string): boolean {
 }
 
 export async function POST(req: Request) {
-  let cuerpo: { proveedor?: unknown; prompt?: unknown; esfuerzo?: unknown; modelo?: unknown }
+  let cuerpo: { proveedor?: unknown; prompt?: unknown; esfuerzo?: unknown; modelo?: unknown; internet?: unknown }
   try {
     cuerpo = (await req.json()) as typeof cuerpo
   } catch {
@@ -74,6 +75,8 @@ export async function POST(req: Request) {
   if (prompt.length > LIMITE_PROMPT) return responder(413, { error: `El texto es muy largo (máximo ${LIMITE_PROMPT.toLocaleString('es-PE')} letras).` })
   const esfuerzo: Esfuerzo = cuerpo.esfuerzo === 'medium' || cuerpo.esfuerzo === 'high' ? cuerpo.esfuerzo : 'low'
   const modelo = typeof cuerpo.modelo === 'string' && /^[\w.:-]{1,80}$/.test(cuerpo.modelo) ? cuerpo.modelo : MODELOS[proveedor]
+  const internet = cuerpo.internet === true
+  if (internet && proveedor !== 'claude') return responder(400, { error: 'La búsqueda en internet funciona solo con Claude por ahora.' })
 
   const permitidos = env('IA_CORREOS_PERMITIDOS')
     .split(/[,;\s]+/)
@@ -86,7 +89,7 @@ export async function POST(req: Request) {
   if (!dentroDelLimite(correo)) return responder(429, { error: 'Muchas solicitudes seguidas. Espera un minuto.' })
 
   try {
-    const texto = proveedor === 'claude' ? await claude(prompt, modelo, esfuerzo) : proveedor === 'chatgpt' ? await openai(prompt, modelo) : await gemini(prompt, modelo)
+    const texto = proveedor === 'claude' ? await claude(prompt, modelo, esfuerzo, internet) : proveedor === 'chatgpt' ? await openai(prompt, modelo) : await gemini(prompt, modelo)
     return responder(200, { texto })
   } catch (e) {
     if (e instanceof Fallo) return responder(e.status, { error: e.message })
@@ -95,28 +98,51 @@ export async function POST(req: Request) {
   }
 }
 
-async function claude(prompt: string, modelo: string, esfuerzo: Esfuerzo): Promise<string> {
+/** Texto de la respuesta y, si buscó en internet, la lista de fuentes citadas al final. */
+function textoConFuentes(bloques: Anthropic.Beta.BetaContentBlock[]): string {
+  const fuentes = new Map<string, string>()
+  const texto = bloques
+    .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')
+    .map((b) => {
+      for (const c of b.citations ?? []) if (c.type === 'web_search_result_location' && c.url && /^https?:\/\//.test(c.url) && !fuentes.has(c.url)) fuentes.set(c.url, c.title || c.url)
+      return b.text
+    })
+    .join('')
+    .trim()
+  if (!fuentes.size) return texto
+  return `${texto}\n\n**Fuentes (internet):**\n${[...fuentes].map(([url, t]) => `- [${t.replace(/[[\]]/g, '')}](${url})`).join('\n')}`
+}
+
+async function claude(prompt: string, modelo: string, esfuerzo: Esfuerzo, internet = false): Promise<string> {
   const apiKey = env('ANTHROPIC_API_KEY')
   if (!apiKey) throw new Fallo(503, 'No hay clave de Claude en Vercel (ANTHROPIC_API_KEY).')
   // Sin esperar para siempre: se corta antes del límite de la función de Vercel (300 s).
   const client = new Anthropic({ apiKey, timeout: 280_000, maxRetries: 1 })
   try {
-    const r = await client.beta.messages
-      .stream({
-        model: modelo,
-        max_tokens: 16000,
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
-        output_config: { effort: esfuerzo },
-        messages: [{ role: 'user', content: prompt }],
-      })
-      .finalMessage()
+    const mensajes: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content: prompt }]
+    const herramientas: Anthropic.Beta.BetaToolUnion[] | undefined = internet ? [{ type: 'web_search_20260209', name: 'web_search', max_uses: 5 }] : undefined
+    let r: Anthropic.Beta.BetaMessage | undefined
+    const bloques: Anthropic.Beta.BetaContentBlock[] = []
+    // con búsqueda en internet, una respuesta larga puede venir «en pausa»: se le pide seguir (máximo 3 veces)
+    for (let vuelta = 0; vuelta < 4; vuelta++) {
+      r = await client.beta.messages
+        .stream({
+          model: modelo,
+          max_tokens: 16000,
+          betas: ['server-side-fallback-2026-07-01'],
+          fallbacks: 'default',
+          output_config: { effort: esfuerzo },
+          ...(herramientas ? { tools: herramientas } : {}),
+          messages: mensajes,
+        })
+        .finalMessage()
+      bloques.push(...r.content)
+      if (r.stop_reason !== 'pause_turn') break
+      mensajes.splice(1, mensajes.length - 1, { role: 'assistant', content: bloques.slice() })
+    }
+    if (!r) throw new Fallo(502, 'Claude no respondió.')
     if (r.stop_reason === 'refusal') throw new Fallo(422, 'Claude no quiso responder a este texto. Prueba con otro fragmento.')
-    const salida = r.content
-      .filter((b): b is Extract<typeof b, { type: 'text' }> => b.type === 'text')
-      .map((b) => b.text)
-      .join('\n')
-      .trim()
+    const salida = textoConFuentes(bloques)
     if (!salida) throw new Fallo(502, 'Claude devolvió una respuesta vacía.')
     return r.stop_reason === 'max_tokens' ? `${salida}\n\n[La respuesta se cortó por largo: usa un fragmento más corto.]` : salida
   } catch (e) {

@@ -86,6 +86,7 @@ import { useStore, getStore } from "../store/useStore";
 import { Menu, type ItemMenu } from "./Menu";
 import { BuscadorOpciones, type Opcion } from "./BuscadorOpciones";
 import { editorDestino } from "./dialogs/util";
+import { abrirConversacionConSeleccion } from "./PanelConversacion";
 import { CALCULADORAS } from "../lib/calc/laboral";
 import { guardarAhora } from "../store/persistencia";
 import { useNube } from "../lib/autosync";
@@ -516,6 +517,7 @@ function BarraTinta() {
 
 /** Otras palabras con las que se encuentra cada opción en el buscador (sinónimos, inglés, lo que uno escribiría). */
 const CLAVES: Record<string, string> = {
+  "Conversar con la IA": "chat preguntar tutor conversación explicar entrevista feynman claude chatgpt gemini internet",
   "Cuestionario con IA": "examen prueba test simulacro quiz evaluación preguntas nota entrevista práctica dominio historial",
   Negrita: "bold grueso resaltar",
   Cursiva: "italic italica inclinada",
@@ -828,6 +830,12 @@ export function Topbar() {
       etiqueta: "Repaso con tarjetas",
       icono: <GraduationCap size={15} />,
       accion: () => abrir("repaso"),
+    },
+    {
+      etiqueta: "Conversar con la IA",
+      icono: <MessageSquare size={15} />,
+      titulo: "Preguntas libres o sobre lo seleccionado, con modos de tutor, en un panel aparte o escribiendo en la cara",
+      accion: () => abrirConversacionConSeleccion(),
     },
     {
       etiqueta: "Cuestionario con IA",
