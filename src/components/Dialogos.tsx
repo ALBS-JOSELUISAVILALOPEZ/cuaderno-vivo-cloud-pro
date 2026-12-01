@@ -72,7 +72,7 @@ export function Dialogos() {
     case 'ia':
       return <DialogoIA key={k} accion={x.accion as AccionIA | undefined} />
     case 'cuestionario':
-      return <DialogoCuestionario key={k} caraId={x.caraId} />
+      return <DialogoCuestionario key={k} caraId={x.caraId} alcance={x.alcance} />
     case 'voz':
       return <DialogoVoz key={k} />
     case 'guia':

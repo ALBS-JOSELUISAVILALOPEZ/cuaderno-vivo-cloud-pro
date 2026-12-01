@@ -3,7 +3,7 @@ import type { JSONContent } from '@tiptap/core'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { esquemaCV } from '../editor/extensiones'
 import { nodoProtocolo, nodoRepregunta } from './protocolo'
-import { partesRepregunta, preguntasDelPunto6 } from './repaso'
+import { anotarEnDia, calificarConPuntaje, claveDia, inicioDeManana, instruccionRepaso, parsearRepaso, partesRepregunta, preguntasDelPunto6 } from './repaso'
 
 const nodo = (j: JSONContent) => esquemaCV().nodeFromJSON(j)
 const p = (...partes: [string, boolean?][]): JSONContent => ({
@@ -47,5 +47,48 @@ describe('repaso: punto 6', () => {
       { pregunta: '¿Base de cálculo?', respuesta: 'Sueldo + 1/6 de gratificación.' },
       { pregunta: '¿Plazo de depósito?', respuesta: '' },
     ])
+  })
+})
+
+describe('repaso corregido por la IA', () => {
+  const ahora = new Date(2026, 11, 1, 16, 51).getTime()
+  const manana = new Date(2026, 11, 2, 0, 0).getTime()
+
+  it('lo fallado vuelve mañana temprano; lo bien sube de caja', () => {
+    expect(inicioDeManana(ahora)).toBe(manana)
+    expect(calificarConPuntaje({ caja: 4, proxima: 0, vistas: 3 }, 1, ahora)).toEqual({ caja: 5, vistas: 4, proxima: ahora + 14 * 86_400_000 })
+    expect(calificarConPuntaje({ caja: 4, proxima: 0, vistas: 3 }, 0.5, ahora)).toEqual({ caja: 3, vistas: 4, proxima: manana })
+    expect(calificarConPuntaje({ caja: 4, proxima: 0, vistas: 3 }, 0, ahora)).toEqual({ caja: 1, vistas: 4, proxima: manana })
+    expect(calificarConPuntaje(undefined, 0.5, ahora)).toEqual({ caja: 1, vistas: 1, proxima: manana })
+  })
+
+  it('la instrucción lleva la tarjeta, el cuaderno y su respuesta', () => {
+    const t = instruccionRepaso('¿Cuándo se deposita la CTS?', 'Mayo y noviembre', 'en mayo')
+    expect(t).toContain('¿Cuándo se deposita la CTS?')
+    expect(t).toContain('Mayo y noviembre')
+    expect(t).toContain('en mayo')
+    expect(t).toContain('No agregues datos')
+    // sin respuesta en el cuaderno, pide verificar
+    expect(instruccionRepaso('x', '(sin respuesta escrita todavía)', '')).toContain('verifica')
+  })
+
+  it('lee la corrección y redondea el puntaje a 0, 0,5 o 1', () => {
+    expect(parsearRepaso('```json\n{"puntaje":0.5,"comentario":"Falta noviembre.","explicacion":"Son dos depósitos.",}\n```')).toEqual({ puntaje: 0.5, comentario: 'Falta noviembre.', explicacion: 'Son dos depósitos.' })
+    expect(parsearRepaso('{"puntaje":90,"comentario":"Bien","explicacion":"no hace falta"}')).toEqual({ puntaje: 1, comentario: 'Bien', explicacion: '' })
+    expect(parsearRepaso('{"puntaje":0.1}')?.puntaje).toBe(0)
+    expect(parsearRepaso('no entendí')).toBeNull()
+    expect(parsearRepaso('{"puntaje":"x"}')).toBeNull()
+  })
+
+  it('el resumen del día guarda la última respuesta de cada tarjeta y se reinicia al cambiar de día', () => {
+    let d = { dia: claveDia(ahora), items: [] as { id: string; frente: string; puntaje: number; hora: number }[] }
+    d = anotarEnDia(d, { id: 'a', frente: 'A', puntaje: 0, hora: ahora }, ahora)
+    d = anotarEnDia(d, { id: 'a', frente: 'A', puntaje: 1, hora: ahora + 1 }, ahora)
+    d = anotarEnDia(d, { id: 'b', frente: 'B'.repeat(300), puntaje: 0.5, hora: ahora + 2 }, ahora)
+    expect(d.items.map((x) => [x.id, x.puntaje])).toEqual([['a', 1], ['b', 0.5]])
+    expect(d.items[1].frente.length).toBe(200)
+    const otro = anotarEnDia(d, { id: 'c', frente: 'C', puntaje: 1, hora: manana + 5 }, manana + 5)
+    expect(otro.dia).toBe('2026-12-02')
+    expect(otro.items.map((x) => x.id)).toEqual(['c'])
   })
 })

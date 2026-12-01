@@ -94,7 +94,7 @@ const mananaTemprano = () => {
 const icono = (p: number | null | undefined) => (p === null || p === undefined ? '…' : p >= 1 ? '✓' : p > 0 ? '½' : '✗')
 const claseNota = (p: number | null | undefined) => (p === null || p === undefined ? 'pendiente' : p >= 1 ? 'bien' : p > 0 ? 'medio' : 'mal')
 
-export function DialogoCuestionario({ caraId: caraInicial }: { caraId?: string }) {
+export function DialogoCuestionario({ caraId: caraInicial, alcance: alcanceInicial }: { caraId?: string; alcance?: string }) {
   const b = useStore((s) => s.biblioteca)
   const cuadernoId = useStore((s) => s.ui.cuadernoId)
   const historial = useStore((s) => s.biblioteca.meta.historialCuestionarios) ?? HISTORIAL_VACIO
@@ -103,7 +103,7 @@ export function DialogoCuestionario({ caraId: caraInicial }: { caraId?: string }
   const caraActiva = caraFija ?? caraDestino()
 
   const [pestana, setPestana] = useState<Pestana>('nuevo')
-  const [alcance, setAlcance] = useState<Alcance>(seleccion ? 'seleccion' : caraInicial ? 'cara' : 'cuaderno')
+  const [alcance, setAlcance] = useState<Alcance>(alcanceInicial === 'hoy' ? 'hoy' : seleccion ? 'seleccion' : caraInicial ? 'cara' : 'cuaderno')
   const [enfoque, setEnfoque] = useState<Enfoque>('material')
   const [tema, setTema] = useState('')
   const [cantidad, setCantidad] = useState(10)

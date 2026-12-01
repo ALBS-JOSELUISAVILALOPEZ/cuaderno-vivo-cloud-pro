@@ -173,3 +173,102 @@ export function ordenar(ts: Tarjeta[], estados: Record<string, EstadoTarjeta>, a
     return (ea?.caja ?? 0) - (eb?.caja ?? 0)
   })
 }
+
+/* ------------------------------------------------------------ repaso corregido por la IA */
+
+/** Medianoche de mañana (hora de este equipo): lo que fallas vuelve mañana temprano. */
+export function inicioDeManana(ahora = Date.now()): number {
+  const d = new Date(ahora)
+  d.setHours(24, 0, 0, 0)
+  return d.getTime()
+}
+
+/**
+ * Nuevo estado según el puntaje de la IA: 1 sube de caja; 0,5 baja una caja y vuelve mañana;
+ * 0 vuelve a la caja 1 y mañana.
+ */
+export function calificarConPuntaje(e: EstadoTarjeta | undefined, puntaje: number, ahora = Date.now()): EstadoTarjeta {
+  if (puntaje >= 1) return calificar(e, true, ahora)
+  const caja = puntaje > 0 ? Math.max(1, (e?.caja ?? 1) - 1) : 1
+  return { caja, vistas: (e?.vistas ?? 0) + 1, proxima: inicioDeManana(ahora) }
+}
+
+export interface RevisionIA {
+  /** 1 correcta, 0,5 incompleta, 0 incorrecta */
+  puntaje: number
+  comentario: string
+  /** Re-explicación en palabras sencillas (si no estuvo bien). */
+  explicacion: string
+}
+
+export function instruccionRepaso(frente: string, dorso: string, respuesta: string): string {
+  const sinDorso = !dorso.trim() || dorso.includes(SIN_RESPUESTA)
+  return `Eres un tutor paciente que ayuda a un profesional de RR. HH. de Perú a repasar sus apuntes. Él respondió una tarjeta de repaso con sus propias palabras. Escribe en español y háblale de tú.
+
+Compara su respuesta con la de su cuaderno. Acepta sinónimos, otro orden y sus propias palabras si la idea es correcta; no castigues la ortografía.${sinDorso ? ' La tarjeta no tiene respuesta escrita en el cuaderno: corrige con lo que sabes con seguridad y, si una cifra o norma puede haber cambiado, dilo con la palabra «verifica».' : ' No agregues datos, cifras ni normas que no estén en la respuesta del cuaderno.'}
+Puntaje: 1 = correcta, 0.5 = incompleta o con un error menor, 0 = incorrecta o en blanco.
+- «comentario»: 1 a 3 líneas: qué tiene bien y qué le falta o qué está mal.
+- «explicacion»: si el puntaje no es 1, vuelve a explicar la idea en palabras sencillas con un ejemplo corto (máximo 6 líneas); si es 1, déjalo vacío.
+
+Responde SOLO con JSON válido: {"puntaje":1,"comentario":"…","explicacion":"…"}
+
+TARJETA (pregunta):
+"""
+${frente}
+"""
+
+RESPUESTA DE SU CUADERNO:
+"""
+${sinDorso ? '(no tiene)' : dorso}
+"""
+
+SU RESPUESTA:
+"""
+${respuesta.trim() || '(en blanco)'}
+"""`
+}
+
+/** Lee la corrección de la IA; null si no se entiende. */
+export function parsearRepaso(texto: string): RevisionIA | null {
+  const limpio = texto.replace(/```(?:json)?\s*([\s\S]*?)```/i, '$1')
+  const i = limpio.indexOf('{')
+  const j = limpio.lastIndexOf('}')
+  if (i < 0 || j <= i) return null
+  let o: Record<string, unknown>
+  try {
+    o = JSON.parse(limpio.slice(i, j + 1).replace(/,\s*}/g, '}')) as Record<string, unknown>
+  } catch {
+    return null
+  }
+  const n = Number(o.puntaje)
+  if (!Number.isFinite(n)) return null
+  const p = n > 1 ? n / 100 : n
+  const puntaje = p >= 0.75 ? 1 : p >= 0.25 ? 0.5 : 0
+  const s = (x: unknown) => (typeof x === 'string' ? x.trim().slice(0, 2000) : '')
+  return { puntaje, comentario: s(o.comentario), explicacion: puntaje < 1 ? s(o.explicacion) : '' }
+}
+
+/* ------------------------------------------------------------ resumen del día */
+
+export interface RepasoDelDia {
+  /** «2026-12-01» (fecha de este equipo) */
+  dia: string
+  items: { id: string; frente: string; puntaje: number; hora: number; caraId?: string }[]
+}
+
+export const claveDia = (t = Date.now()) => {
+  const d = new Date(t)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+export async function leerDia(ahora = Date.now()): Promise<RepasoDelDia> {
+  const d = await leerClave<RepasoDelDia>('repaso:dia')
+  return d && d.dia === claveDia(ahora) && Array.isArray(d.items) ? d : { dia: claveDia(ahora), items: [] }
+}
+
+/** Anota una tarjeta repasada hoy (la última respuesta de cada tarjeta es la que cuenta). */
+export function anotarEnDia(d: RepasoDelDia, item: RepasoDelDia['items'][number], ahora = Date.now()): RepasoDelDia {
+  const base = d.dia === claveDia(ahora) ? d.items.filter((x) => x.id !== item.id) : []
+  return { dia: claveDia(ahora), items: [...base, { ...item, frente: item.frente.slice(0, 200) }].slice(-500) }
+}
+export const guardarDia = (d: RepasoDelDia) => escribirClave('repaso:dia', d)
