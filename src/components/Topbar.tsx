@@ -298,11 +298,15 @@ function BarraTinta() {
   )
 }
 
+
+/** Las más usadas van directo en el menú Insertar; el resto, en el diálogo de calculadoras. */
+const MENU_CALC = ['cts', 'gratificacion', 'vacaciones', 'horasExtra', 'tareo', 'planilla']
 export function Topbar() {
   const ui = useStore(useShallow((s) => ({ tema: s.ui.tema, zoom: s.ui.zoom, vista: s.ui.vista, lectura: s.ui.lectura, sidebar: s.ui.sidebarAbierto, tinta: s.ui.tinta.activa })))
   const barraMovil = useStore((s) => s.ui.barraMovil)
   const barrasOcultas = useStore((s) => s.ui.barrasOcultas)
   const comentariosLado = useStore((s) => s.ui.comentariosLado)
+  const revisarCodigo = useStore((s) => s.ui.revisarCodigo)
   const historial = useStore((s) => s.historial.length)
   const rehacer = useStore((s) => s.rehacerPila.length)
   const [dictando, setDictando] = useState(false)
@@ -372,7 +376,8 @@ export function Topbar() {
     { etiqueta: 'Esquema / diagrama', icono: <Shapes size={15} />, accion: () => conEditor((ed) => ed.chain().focus().insertarEsquema().run()) },
     { etiqueta: 'Índice dentro de la hoja', icono: <ListTree size={15} />, accion: () => abrir('indiceHoja') },
     { separador: true, etiqueta: 'Calculadora en la hoja' },
-    ...CALCULADORAS.map((c) => ({ etiqueta: c.corto, icono: <Calculator size={15} />, accion: () => conEditor((ed) => ed.chain().focus().insertarCalculadora(c.id).run()) })),
+    ...CALCULADORAS.filter((c) => MENU_CALC.includes(c.id)).map((c) => ({ etiqueta: c.corto, icono: <Calculator size={15} />, accion: () => conEditor((ed) => ed.chain().focus().insertarCalculadora(c.id).run()) })),
+    { etiqueta: `Todas las calculadoras (${CALCULADORAS.length})…`, icono: <Calculator size={15} />, accion: () => abrir('calculadoras') },
     { separador: true },
     { etiqueta: 'Bloque de código', icono: <SquareCode size={15} />, atajo: 'Ctrl+Alt+C', accion: () => conEditor((ed) => ed.chain().focus().toggleCodeBlock().run()) },
     { etiqueta: 'Lista de tareas', icono: <ListChecks size={15} />, accion: () => conEditor((ed) => ed.chain().focus().toggleTaskList().run()) },
@@ -397,6 +402,7 @@ export function Topbar() {
     { etiqueta: 'Comentarios al margen derecho', icono: <MessageSquare size={15} />, activo: comentariosLado === 'derecha', accion: () => st().setUI({ comentariosLado: 'derecha' }) },
     { etiqueta: 'Comentarios al margen izquierdo', icono: <MessageSquare size={15} />, activo: comentariosLado === 'izquierda', accion: () => st().setUI({ comentariosLado: 'izquierda' }) },
     { etiqueta: 'Comentarios solo en el panel', icono: <MessageSquare size={15} />, activo: comentariosLado === 'ocultos', accion: () => st().setUI({ comentariosLado: 'ocultos' }) },
+    { etiqueta: 'Revisar el código mientras escribo', icono: <SquareCode size={15} />, activo: revisarCodigo, titulo: 'Subraya los errores en los bloques de código, explica cómo corregirlos y autocompleta (en Excel: =S…)', accion: () => st().setUI({ revisarCodigo: !st().ui.revisarCodigo }) },
     { etiqueta: 'Ocultar las barras de arriba', icono: <PanelTopClose size={15} />, activo: barrasOcultas, atajo: 'Ctrl+F1', titulo: 'Aparecen al llevar el mouse al borde de arriba', accion: () => st().setUI({ barrasOcultas: !st().ui.barrasOcultas }) },
     { etiqueta: 'Vista continua', icono: <FileStack size={15} />, activo: ui.vista === 'continua', accion: () => st().setUI({ vista: 'continua' }) },
     { etiqueta: 'Vista doble (Cara A y B lado a lado)', icono: <Columns2 size={15} />, activo: ui.vista === 'doble', accion: () => st().setUI({ vista: 'doble' }) },

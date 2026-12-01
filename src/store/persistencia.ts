@@ -92,7 +92,7 @@ export function iniciarAutoguardado() {
     if (s.sucios !== prev.sucios || s.estructuraSucia !== prev.estructuraSucia) {
       if (s.sucios.size || s.estructuraSucia) programar()
     }
-    if (s.ui.tema !== prev.ui.tema || s.ui.zoom !== prev.ui.zoom || s.ui.cuadernoId !== prev.ui.cuadernoId || s.ui.vista !== prev.ui.vista || s.ui.sidebarAbierto !== prev.ui.sidebarAbierto || s.ui.panel !== prev.ui.panel || s.ui.barrasOcultas !== prev.ui.barrasOcultas || s.ui.comentariosLado !== prev.ui.comentariosLado) {
+    if (s.ui.tema !== prev.ui.tema || s.ui.zoom !== prev.ui.zoom || s.ui.cuadernoId !== prev.ui.cuadernoId || s.ui.vista !== prev.ui.vista || s.ui.sidebarAbierto !== prev.ui.sidebarAbierto || s.ui.panel !== prev.ui.panel || s.ui.barrasOcultas !== prev.ui.barrasOcultas || s.ui.comentariosLado !== prev.ui.comentariosLado || s.ui.revisarCodigo !== prev.ui.revisarCodigo) {
       void escribirClave('ui', {
         tema: s.ui.tema,
         zoom: s.ui.zoom,
@@ -103,6 +103,7 @@ export function iniciarAutoguardado() {
         panel: s.ui.panel,
         barrasOcultas: s.ui.barrasOcultas,
         comentariosLado: s.ui.comentariosLado,
+        revisarCodigo: s.ui.revisarCodigo,
       })
     }
   })

@@ -8,6 +8,7 @@ import type { Editor } from '@tiptap/core'
 import { useState } from 'react'
 import { Check, Copy, Download, FileText, Trash2, ExternalLink } from 'lucide-react'
 import { blobDeDataURL, copiarAlPortapapeles, descargar, tamanoLegible } from '../../lib/archivos'
+import { EstadoCodigo, PanelCodigo, useVerificacion } from './CodigoRevision'
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -288,9 +289,12 @@ export const BloqueCodigo = CodeBlockLowlight.extend({
   tabSize: 4,
 })
 
-function VistaCodigo({ node, updateAttributes, editor }: ReactNodeViewProps) {
+function VistaCodigo({ node, updateAttributes, editor, getPos }: ReactNodeViewProps) {
   const [copiado, setCopiado] = useState(false)
+  const [panel, setPanel] = useState(false)
   const lang = (node.attrs.language as string) || 'plaintext'
+  const texto = node.textContent
+  const v = useVerificacion(lang, texto)
   return (
     <NodeViewWrapper className="cv-codigo-bloque">
       <div className="cv-codigo-cab" contentEditable={false}>
@@ -314,7 +318,9 @@ function VistaCodigo({ node, updateAttributes, editor }: ReactNodeViewProps) {
           {copiado ? <Check size={14} /> : <Copy size={14} />}
           <span>{copiado ? 'Copiado' : 'Copiar'}</span>
         </button>
+        <EstadoCodigo v={v} abierto={panel} onClick={() => setPanel((x) => !x)} />
       </div>
+      {panel && v?.revisado && <PanelCodigo v={v} lang={lang} texto={texto} editor={editor} getPos={getPos as () => number | undefined} onCerrar={() => setPanel(false)} />}
       <pre className={`cv-codigo hljs language-${lang}`}>
         <NodeViewContent<'code'> as="code" />
       </pre>

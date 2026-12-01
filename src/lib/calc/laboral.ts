@@ -1,4 +1,8 @@
 import { evaluar, leerVariables } from './formula'
+import { PARAMETROS, bool, num, r2, soles } from './parametros'
+import { AGRARIO, COMERCIO, CONVENIO, INDEMNIZACION, JORNADA_ATIPICA, PLANILLA, SALUD, SUBSIDIOS, TAREO, UTILIDADES } from './sectores'
+
+export { PARAMETROS, r2, soles }
 
 /**
  * Calculadoras laborales de Perú. Los parámetros (UIT, RMV, jornales, tasas)
@@ -8,12 +12,6 @@ import { evaluar, leerVariables } from './formula'
  *   Jornales de construcción civil 2026 (convenio FTCCP–CAPECO firmado el 5-12-2025):
  *   operario S/ 89.30, oficial S/ 69.75, peón S/ 62.80
  */
-export const PARAMETROS = {
-  uit: 5500,
-  rmv: 1130,
-  asignacionFamiliarPct: 10,
-} as const
-
 export type Valor = number | string | boolean
 export type Entradas = Record<string, Valor>
 
@@ -51,20 +49,11 @@ export interface DefCalculadora {
   corto: string
   base: string
   campos: Campo[]
+  /** Grupo en el que aparece en la lista (beneficios, planilla, jornada, sectores…). */
+  grupo?: string
   /** al cambiar un campo se pueden ajustar otros (p. ej. preset de categoría) */
   alCambiar?: (campo: string, e: Entradas) => Entradas
   calcular: (e: Entradas) => Resultado
-}
-
-export const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
-const num = (v: Valor | undefined, d = 0) => {
-  const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v.replace(',', '.')) : v ? 1 : 0
-  return Number.isFinite(n) ? n : d
-}
-const bool = (v: Valor | undefined) => v === true || v === 'true' || v === 1 || v === '1'
-
-export function soles(n: number): string {
-  return 'S/ ' + r2(n).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
 const REGIMEN_EMPRESA = [
@@ -509,7 +498,17 @@ export const PERSONALIZADA: DefCalculadora = {
   },
 }
 
-export const CALCULADORAS: DefCalculadora[] = [CTS, GRATIFICACION, VACACIONES, QUINTA, BUC, HORAS_EXTRA, HE_CONSTRUCCION, PERSONALIZADA]
+export const GRUPOS_CALC = ['Beneficios sociales', 'Planilla y EsSalud', 'Jornada y tareo', 'Por sector', 'Cese', 'Tuya'] as const
+
+const conGrupo = (grupo: string, ...defs: DefCalculadora[]) => defs.map((d) => ({ ...d, grupo }))
+export const CALCULADORAS: DefCalculadora[] = [
+  ...conGrupo('Beneficios sociales', CTS, GRATIFICACION, VACACIONES, UTILIDADES),
+  ...conGrupo('Planilla y EsSalud', PLANILLA, QUINTA, SUBSIDIOS),
+  ...conGrupo('Jornada y tareo', HORAS_EXTRA, TAREO, JORNADA_ATIPICA),
+  ...conGrupo('Por sector', BUC, HE_CONSTRUCCION, AGRARIO, SALUD, COMERCIO, CONVENIO),
+  ...conGrupo('Cese', INDEMNIZACION),
+  ...conGrupo('Tuya', PERSONALIZADA),
+]
 
 export function calculadora(id: string): DefCalculadora {
   return CALCULADORAS.find((c) => c.id === id) ?? CTS

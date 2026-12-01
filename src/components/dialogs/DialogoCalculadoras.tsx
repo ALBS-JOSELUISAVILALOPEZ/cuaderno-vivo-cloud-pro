@@ -3,7 +3,7 @@ import { Calculator, Copy, History, Plus, RotateCcw, Trash2 } from 'lucide-react
 import { Modal } from './Modal'
 import { editorDestino } from './util'
 import { getStore } from '../../store/useStore'
-import { CALCULADORAS, calculadora, entradasPorDefecto, PARAMETROS, type Entradas } from '../../lib/calc/laboral'
+import { CALCULADORAS, calculadora, entradasPorDefecto, GRUPOS_CALC, PARAMETROS, type Entradas } from '../../lib/calc/laboral'
 import { FormCalculadora, resumenTexto } from '../calc/FormCalculadora'
 import { leerClave, escribirClave } from '../../lib/storage'
 import { copiarAlPortapapeles } from '../../lib/archivos'
@@ -94,11 +94,20 @@ export function DialogoCalculadoras({ tipo: tipoInicial }: { tipo?: string }) {
     >
       <div className="cv-calc-dialogo">
         <nav className="cv-calc-tabs" aria-label="Calculadoras">
-          {CALCULADORAS.map((c) => (
-            <button key={c.id} className={c.id === tipo ? 'on' : ''} aria-current={c.id === tipo} onClick={() => setTipo(c.id)}>
-              {c.corto}
-            </button>
-          ))}
+          {GRUPOS_CALC.map((g) => {
+            const lista = CALCULADORAS.filter((c) => (c.grupo ?? 'Tuya') === g)
+            if (!lista.length) return null
+            return (
+              <div key={g} className="cv-calc-grupo" role="group" aria-label={g}>
+                <span className="cv-calc-grupo-tit">{g}</span>
+                {lista.map((c) => (
+                  <button key={c.id} className={c.id === tipo ? 'on' : ''} aria-current={c.id === tipo} onClick={() => setTipo(c.id)} title={c.nombre}>
+                    {c.corto}
+                  </button>
+                ))}
+              </div>
+            )
+          })}
           <p className="cv-calc-param">
             UIT 2026: S/ {PARAMETROS.uit.toLocaleString('es-PE')}
             <br />
@@ -124,6 +133,7 @@ export function DialogoCalculadoras({ tipo: tipoInicial }: { tipo?: string }) {
                       className="cv-calc-hist-item"
                       title="Cargar estos valores"
                       onClick={() => {
+                        if (!CALCULADORAS.some((c) => c.id === h.tipo)) return getStore().avisar('Esa calculadora ya no existe', 'error')
                         setTipo(h.tipo)
                         setTodas((t) => ({ ...t, [h.tipo]: h.entradas }))
                       }}

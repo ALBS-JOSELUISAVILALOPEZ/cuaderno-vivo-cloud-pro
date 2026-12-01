@@ -12,6 +12,17 @@ import { sembrarBiblioteca } from './lib/semilla'
 import { prepararDescargas } from './lib/archivos'
 import { iniciarSincronizacion } from './lib/autosync'
 
+/**
+ * Tras publicar una versión nueva, una pestaña abierta desde antes ya no encuentra las partes que se cargan
+ * aparte (el revisor de código, la IA). No se recarga sola (se perdería lo último que escribiste): se avisa.
+ */
+let avisoVersion = false
+window.addEventListener('vite:preloadError', () => {
+  if (avisoVersion) return
+  avisoVersion = true
+  getStore().avisar('Hay una versión nueva de la app. Espera a que diga «Guardado» y recarga la página (F5) para usar esta función.', 'info')
+})
+
 async function arrancar() {
   void prepararDescargas() // dentro de la vista de Claude, las descargas pasan por su permiso
   const motor = await iniciarAlmacen()

@@ -15,6 +15,7 @@ import { Protocolo, ProtocoloGrupo, ProtocoloParte, ProtocoloRotulo, ProtocoloTi
 import { Comentario, NotaMarginal, ResaltadosCV, SaltoCara } from './extensions/marcas'
 import { TextoPlanoCompacto } from './extensions/portapapeles'
 import { EntreCaras } from './extensions/entreCaras'
+import { VerificadorCodigo } from './extensions/verificadorCodigo'
 import { Figura } from './nodos/Figura'
 import { Adjunto, BloqueCodigo, Video } from './nodos/Medios'
 import { CalculadoraNodo } from './nodos/Calculadora'
@@ -71,6 +72,7 @@ export function crearExtensiones(opciones: { placeholder?: string } = {}): AnyEx
     Video,
     Adjunto,
     BloqueCodigo,
+    VerificadorCodigo,
     CalculadoraNodo,
     Esquema,
     IndiceCuaderno,

@@ -71,6 +71,8 @@ export interface UIState {
   barrasOcultas: boolean
   /** Dónde se ven los comentarios de cada cara: en una franja a su derecha, a su izquierda, o solo en el panel. */
   comentariosLado: 'derecha' | 'izquierda' | 'ocultos'
+  /** Revisar el código mientras se escribe (subrayado, ⚠ y autocompletar). */
+  revisarCodigo: boolean
   tinta: { activa: boolean; herramienta: HerramientaTinta; color: string; grosor: number }
   guardado: { estado: 'guardado' | 'guardando' | 'pendiente' | 'error'; hora: number; mensaje?: string }
   dialogo: Dialogo | null
@@ -235,6 +237,7 @@ const uiInicial = (): UIState => ({
   barraMovil: false,
   barrasOcultas: false,
   comentariosLado: 'derecha',
+  revisarCodigo: true,
   tinta: { activa: false, herramienta: 'lapiz', color: '#1d4ed8', grosor: 2 },
   guardado: { estado: 'guardado', hora: ahora() },
   dialogo: null,

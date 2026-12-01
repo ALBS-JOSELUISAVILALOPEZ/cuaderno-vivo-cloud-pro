@@ -7,7 +7,7 @@ import { enSerie, usuarioActual, yaSincronizo } from '../../lib/sync'
 import { leerClave, motorActual } from '../../lib/storage'
 import { estadoImagenes } from '../../lib/imagenesNube'
 import { fijarAutomatica, llevarALaNube, marcarAlDia, sincronizarAhora, traerDeLaNube, useNube, vigilarSesion } from '../../lib/autosync'
-import { guardarAjustesIA, leerAjustesIA } from '../../lib/ia'
+import { clavesDelServidor, guardarAjustesIA, leerAjustesIA, PROVEEDORES, type AjustesIA, type ProveedorIA } from '../../lib/ia'
 
 type Pestana = 'general' | 'nube' | 'ia'
 
@@ -251,46 +251,131 @@ function Nube() {
 }
 
 function IA() {
-  const [clave, setClave] = useState('')
-  const [guardada, setGuardada] = useState(false)
+  const [a, setA] = useState<AjustesIA | null>(null)
+  const [servidor, setServidor] = useState<Record<ProveedorIA, boolean> | null | 'cargando'>('cargando')
+  const [cambios, setCambios] = useState(false)
   useEffect(() => {
-    void leerAjustesIA().then((a) => {
-      if (a?.clave) {
-        setClave(a.clave)
-        setGuardada(true)
-      }
-    })
+    void leerAjustesIA().then(setA)
+    void clavesDelServidor().then(setServidor)
   }, [])
+  if (!a) return <p className="cv-ayuda">Cargando…</p>
+  const cambiar = (n: Partial<AjustesIA>) => {
+    setA({ ...a, ...n })
+    setCambios(true)
+  }
+  const guardar = async () => {
+    const limpio: AjustesIA = {
+      ...a,
+      claves: Object.fromEntries(Object.entries(a.claves).map(([k, v]) => [k, (v ?? '').trim()]).filter(([, v]) => v)),
+      modelos: Object.fromEntries(Object.entries(a.modelos).map(([k, v]) => [k, (v ?? '').trim()]).filter(([, v]) => v)),
+    }
+    await guardarAjustesIA(limpio)
+    setA(limpio)
+    setCambios(false)
+    getStore().avisar('Ajustes de IA guardados')
+  }
   return (
     <>
-      <p className="cv-ayuda">Sin clave, el asistente copia la instrucción para que la pegues en Claude y luego pegues la respuesta. Con una clave de API de Anthropic, la app pide la respuesta sola (cada uso se cobra en tu cuenta de la API).</p>
-      <p className="cv-aviso">La clave se guarda solo en este navegador. Úsala únicamente en tu equipo personal y créala con un límite de gasto.</p>
-      <Campo etiqueta="Clave de API (sk-ant-…)" id="ia-key">
-        <input id="ia-key" type="password" value={clave} onChange={(e) => { setClave(e.target.value); setGuardada(false) }} autoComplete="off" />
+      <p className="cv-ayuda">Elige qué IA usa el asistente y el arreglo de código. Sin clave, la app copia la instrucción para que la pegues en la IA y luego pegues la respuesta.</p>
+      <Campo etiqueta="IA por defecto" id="ia-prov">
+        <div className="cv-opciones-fila" role="radiogroup" id="ia-prov">
+          {PROVEEDORES.map((p) => (
+            <label key={p.id} className={`cv-chip ${a.proveedor === p.id ? 'on' : ''}`}>
+              <input type="radio" name="ia-prov" checked={a.proveedor === p.id} onChange={() => cambiar({ proveedor: p.id })} />
+              {p.nombre} <small>({p.empresa})</small>
+            </label>
+          ))}
+        </div>
       </Campo>
+      <Campo etiqueta="¿Dónde están las claves?" id="ia-via">
+        <div className="cv-opciones-fila" role="radiogroup" id="ia-via">
+          <label className={`cv-chip ${a.via === 'servidor' ? 'on' : ''}`}>
+            <input type="radio" name="ia-via" checked={a.via === 'servidor'} onChange={() => cambiar({ via: 'servidor' })} /> En el servidor (Vercel) · recomendado
+          </label>
+          <label className={`cv-chip ${a.via === 'navegador' ? 'on' : ''}`}>
+            <input type="radio" name="ia-via" checked={a.via === 'navegador'} onChange={() => cambiar({ via: 'navegador' })} /> En este navegador
+          </label>
+        </div>
+      </Campo>
+      {a.via === 'servidor' ? (
+        <div className="cv-caja-suave">
+          <p className="cv-ayuda">Las claves quedan guardadas en Vercel, nunca en el navegador ni en el código. Solo las usa quien entra con su cuenta (Archivo › Nube) y está en la lista de correos permitidos.</p>
+          {servidor === 'cargando' ? (
+            <p className="cv-ayuda">Revisando el servidor…</p>
+          ) : servidor === null ? (
+            <p className="cv-aviso">Aquí no hay servidor (vista local o archivo abierto con doble clic). Funciona en la página publicada en Vercel. Si quieres usar la IA aquí, elige «En este navegador».</p>
+          ) : (
+            <ul className="cv-lista-estado">
+              {PROVEEDORES.map((p) => (
+                <li key={p.id} className={servidor[p.id] ? 'ok' : 'falta'}>
+                  {servidor[p.id] ? '✓' : '✗'} {p.nombre}: {servidor[p.id] ? 'clave guardada en Vercel' : 'sin clave en Vercel'}
+                </li>
+              ))}
+            </ul>
+          )}
+          <details>
+            <summary>Cómo guardar las claves en Vercel (una sola vez)</summary>
+            <ol className="cv-pasos">
+              <li>Entra a vercel.com › tu proyecto cuaderno-vivo-cloud-pro › Settings › Environment Variables.</li>
+              <li>
+                Agrega las que vayas a usar (marca Production y Preview): <code>ANTHROPIC_API_KEY</code> (Claude), <code>OPENAI_API_KEY</code> (ChatGPT), <code>GEMINI_API_KEY</code> (Gemini).
+              </li>
+              <li>
+                Agrega <code>IA_CORREOS_PERMITIDOS</code> con tu correo (si son varios, sepáralos con comas). Sin esta lista el servidor no responde a nadie, para que nadie más gaste tus claves.
+              </li>
+              <li>En Deployments, vuelve a publicar (Redeploy) para que tome las variables.</li>
+            </ol>
+            <p className="cv-ayuda">
+              Las claves se crean en:{' '}
+              {PROVEEDORES.map((p, i) => (
+                <span key={p.id}>
+                  {i > 0 && ' · '}
+                  <a href={p.pagina} target="_blank" rel="noreferrer">
+                    {p.nombre}
+                  </a>
+                </span>
+              ))}
+              . Ponles un límite de gasto en cada cuenta.
+            </p>
+          </details>
+        </div>
+      ) : (
+        <div className="cv-caja-suave">
+          <p className="cv-aviso">Las claves se guardan solo en este navegador. Úsalas únicamente en tu equipo personal y créalas con un límite de gasto.</p>
+          {PROVEEDORES.map((p) => (
+            <Campo key={p.id} etiqueta={`Clave de ${p.nombre} (${p.pista})`} id={`ia-key-${p.id}`}>
+              <input id={`ia-key-${p.id}`} type="password" autoComplete="off" value={a.claves[p.id] ?? ''} onChange={(e) => cambiar({ claves: { ...a.claves, [p.id]: e.target.value } })} />
+            </Campo>
+          ))}
+        </div>
+      )}
+      <details>
+        <summary>Modelos (cámbialos solo si la empresa retira el que viene por defecto)</summary>
+        {PROVEEDORES.map((p) => (
+          <Campo key={p.id} etiqueta={`Modelo de ${p.nombre}`} id={`ia-mod-${p.id}`} ayuda={`Por defecto: ${p.modelo}`}>
+            <input id={`ia-mod-${p.id}`} value={a.modelos[p.id] ?? ''} placeholder={p.modelo} onChange={(e) => cambiar({ modelos: { ...a.modelos, [p.id]: e.target.value } })} />
+          </Campo>
+        ))}
+      </details>
       <div className="cv-fila-botones">
-        <button
-          className="btn primario"
-          onClick={async () => {
-            await guardarAjustesIA({ clave: clave.trim() })
-            setGuardada(true)
-            getStore().avisar(clave.trim() ? 'Clave guardada' : 'Clave borrada')
-          }}
-        >
+        <button className="btn primario" onClick={guardar} disabled={!cambios}>
           Guardar
         </button>
-        <button
-          className="btn"
-          onClick={async () => {
-            setClave('')
-            await guardarAjustesIA({ clave: '' })
-            setGuardada(false)
-            getStore().avisar('Clave borrada')
-          }}
-        >
-          Borrar clave
-        </button>
-        {guardada && clave && <span className="cv-etq ok">Guardada</span>}
+        {a.via === 'navegador' && Object.values(a.claves).some((v) => v) && (
+          <button
+            className="btn"
+            onClick={async () => {
+              const limpio = { ...a, claves: {} }
+              await guardarAjustesIA(limpio)
+              setA(limpio)
+              setCambios(false)
+              getStore().avisar('Claves borradas de este navegador')
+            }}
+          >
+            Borrar las claves de este navegador
+          </button>
+        )}
+        {!cambios && <span className="cv-etq ok">Guardado</span>}
       </div>
     </>
   )

@@ -5,7 +5,7 @@ import { anchoUtilPx, caraDestino, editorDestino, textoSeleccionado } from './ut
 import { carasDeCuaderno, getStore, numeracion, useStore } from '../../store/useStore'
 import { cuadernosEnAlcance, textoPlano, type AlcanceIndice } from '../../lib/indice'
 import { calificar, guardarEstados, guardarPropias, leerEstados, leerPropias, ordenar, tarjetasDeCuadernos, type EstadoTarjeta, type Tarjeta } from '../../lib/repaso'
-import { ACCIONES_IA, IDIOMAS, instruccion, leerAjustesIA, parsearPreguntas, pedirAClaude, type AccionIA } from '../../lib/ia'
+import { ACCIONES_IA, IDIOMAS, instruccion, leerAjustesIA, parsearPreguntas, pedirAccion, proveedor as datosProveedor, puedePedir, PROVEEDORES, type AccionIA, type AjustesIA, type ProveedorIA } from '../../lib/ia'
 import { defVersion, parsearProtocolo } from '../../lib/protocolo'
 import { htmlAJSON, markdownAHTML } from '../../lib/import/importar'
 import { copiarAlPortapapeles } from '../../lib/archivos'
@@ -189,7 +189,8 @@ export function DialogoIA({ accion: accionInicial }: { accion?: AccionIA }) {
   const [hasta, setHasta] = useState(Math.min(Math.max(0, caras.length - 1), iActiva + 1))
   const [accion, setAccion] = useState<AccionIA>(accionInicial ?? 'protocolo')
   const [idioma, setIdioma] = useState('en')
-  const [clave, setClave] = useState('')
+  const [ajustes, setAjustes] = useState<AjustesIA | null>(null)
+  const [prov, setProv] = useState<ProveedorIA>('claude')
   const [respuesta, setRespuesta] = useState('')
   const [pidiendo, setPidiendo] = useState(false)
   const [error, setError] = useState('')
@@ -206,18 +207,23 @@ export function DialogoIA({ accion: accionInicial }: { accion?: AccionIA }) {
   }
 
   useEffect(() => {
-    void leerAjustesIA().then((a) => a?.clave && setClave(a.clave))
+    void leerAjustesIA().then((a) => {
+      setAjustes(a)
+      setProv(a.proveedor)
+    })
   }, [])
+  const directo = !!ajustes && puedePedir(ajustes, prov)
+  const nombreIA = datosProveedor(prov).nombre
 
   const copiar = async () => {
     const ok = await copiarAlPortapapeles(instruccion(accion, texto, { idioma }))
-    getStore().avisar(ok ? 'Instrucción copiada. Pégala en Claude y luego pega aquí la respuesta.' : 'No se pudo copiar', ok ? 'info' : 'error')
+    getStore().avisar(ok ? `Instrucción copiada. Pégala en ${nombreIA} y luego pega aquí la respuesta.` : 'No se pudo copiar', ok ? 'info' : 'error')
   }
   const pedir = async () => {
     setPidiendo(true)
     setError('')
     try {
-      setRespuesta(await pedirAClaude(clave, accion, texto, { idioma }))
+      setRespuesta(await pedirAccion(accion, texto, { idioma, proveedor: prov }))
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -307,22 +313,37 @@ export function DialogoIA({ accion: accionInicial }: { accion?: AccionIA }) {
       <p className="cv-ayuda">{ACCIONES_IA.find((a) => a.id === accion)?.detalle}</p>
       {!texto && <p className="cv-aviso">No hay texto para trabajar. Selecciona algo en la hoja o escribe en la cara.</p>}
       <div className="cv-fila-botones">
-        {clave ? (
+        <label className="cv-elegir-ia">
+          IA:{' '}
+          <select value={prov} onChange={(e) => setProv(e.target.value as ProveedorIA)} aria-label="IA que responde">
+            {PROVEEDORES.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nombre}
+              </option>
+            ))}
+          </select>
+        </label>
+        {directo ? (
           <button className="btn primario" disabled={!texto || pidiendo} onClick={pedir}>
-            <Sparkles size={14} /> {pidiendo ? 'Pidiendo a Claude…' : 'Pedir a Claude'}
+            <Sparkles size={14} /> {pidiendo ? `Pidiendo a ${nombreIA}…` : `Pedir a ${nombreIA}`}
           </button>
         ) : (
           <>
             <button className="btn primario" disabled={!texto} onClick={copiar}>
               <Copy size={14} /> 1. Copiar instrucción
             </button>
-            <a className="btn" href="https://claude.ai/new" target="_blank" rel="noreferrer">
-              <ExternalLink size={14} /> 2. Abrir Claude
+            <a className="btn" href={datosProveedor(prov).abrir} target="_blank" rel="noreferrer">
+              <ExternalLink size={14} /> 2. Abrir {nombreIA}
             </a>
           </>
         )}
+        {directo && (
+          <button className="btn" disabled={!texto} onClick={copiar} title="Para pegarla tú mismo en la IA">
+            <Copy size={14} /> Copiar instrucción
+          </button>
+        )}
       </div>
-      {!clave && <p className="cv-ayuda">3. Pega abajo la respuesta. (Si guardas tu clave de API en Ajustes › IA, la app pide la respuesta sola.)</p>}
+      {!directo && <p className="cv-ayuda">3. Pega abajo la respuesta. (Si guardas las claves en Ajustes › IA, la app pide la respuesta sola.)</p>}
       {error && <p className="cv-aviso">{error}</p>}
       <Campo etiqueta="Respuesta" id="ia-resp">
         <textarea id="ia-resp" className="cv-area-texto" rows={10} value={respuesta} onChange={(e) => setRespuesta(e.target.value)} placeholder="Aquí aparece (o pegas) la respuesta. Puedes corregirla antes de insertarla." />
