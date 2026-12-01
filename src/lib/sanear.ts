@@ -11,8 +11,9 @@ import type { Schema } from '@tiptap/pm/model'
  *   3 = calculadora en partes (calcHoja, calcTexto, calcDato, calcFila, calcAviso)
  *   4 = calculadora estirable y con estilo (atributos «ancho», «alinear», «ajuste» y «estilo» de
  *       calcHoja) e historial de cálculos en su propia fila de la nube
+ *   5 = historial de cuestionarios con IA en su propia fila de la nube (historial-cuest)
  */
-export const ESQUEMA_APP = 4
+export const ESQUEMA_APP = 5
 
 export const MENSAJE_APP_ANTIGUA = 'La nube tiene datos de una versión más nueva de la app. Recarga la página (Ctrl + F5) para usarla; no se subió ni se bajó nada.'
 

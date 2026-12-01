@@ -160,6 +160,22 @@ export interface CalculoGuardado {
   /** Total al guardar (para verlo en la lista sin recalcular). */ total?: number;
 }
 
+/** Resultado de un cuestionario con IA (Herramientas › Cuestionario). */
+export interface ResultadoCuestionario {
+  id: string;
+  /** Cuándo se entregó (milisegundos). */ fecha: number;
+  titulo: string;
+  /** Qué se evaluó, en palabras («Cuaderno Legislación laboral», «Tema: Oracle HCM»). */ alcance: string;
+  /** Número de preguntas. */ n: number;
+  puntos: number;
+  /** Nota sobre 20. */ nota: number;
+  segundos: number;
+  /** Simulacro con tiempo: minutos de límite. */ limiteMin?: number;
+  /** Puntos y preguntas por cara: id de la cara → [puntos, preguntas]. */ porCara: Record<string, [number, number]>;
+  /** Cada pregunta (solo en los más recientes): enunciado, tipo, puntaje, tu respuesta, la correcta, comentario y cara. */
+  detalle?: { e: string; t: string; p: number | null; r?: string; ok?: string; c?: string; cara?: string }[];
+}
+
 export interface Biblioteca {
   version: number;
   meta: {
@@ -170,6 +186,7 @@ export interface Biblioteca {
     /** Última versión del protocolo elegida al insertar. */ versionProtocolo?: string;
     /** Norma para el aspecto de los títulos (APA 7, IEEE…); ver lib/normasTitulos. */ normaTitulos?: string;
     /** Cálculos guardados con nombre, fecha y hora (los más nuevos primero). En la nube va en su propia fila. */ historialCalc?: CalculoGuardado[];
+    /** Cuestionarios con IA ya entregados (los más nuevos primero). En la nube va en su propia fila. */ historialCuestionarios?: ResultadoCuestionario[];
   };
   tomoIds: string[];
   tomos: Record<string, Tomo>;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aFilas, deFilas, firma, ID_HIST_CALC } from './sync'
+import { aFilas, deFilas, firma, ID_HIST_CALC, ID_HIST_CUEST } from './sync'
 import { ESQUEMA_APP } from './sanear'
 import { bibliotecaVacia, getStore } from '../store/useStore'
 import { sembrarBiblioteca } from './semilla'
@@ -56,6 +56,30 @@ describe('sincronización: filas y huellas', () => {
     const meta2 = filas2.find((f) => f.id === 'meta')!
     expect({ ...meta2.data, actualizado: 0 }).toEqual({ ...meta.data, actualizado: 0 })
     expect(firma(filas2.find((f) => f.id === ID_HIST_CALC)!)).not.toBe(firma(fh))
+  })
+
+  it('el historial de cuestionarios va en su propia fila, con el de cálculos aparte', () => {
+    const { b } = biblioteca()
+    const caraId = Object.keys(b.caras)[0]
+    const cuest = [{ id: 'cu1', fecha: 1764600000000, titulo: 'Cuaderno X · 10 preguntas', alcance: 'Cuaderno X', n: 10, puntos: 7.5, nota: 15, segundos: 300, porCara: { [caraId]: [3, 4] as [number, number] } }]
+    const calc = [{ id: 'hc1', tipo: 'cts', nombre: 'CTS', fecha: 1764600000000, entradas: {} }]
+    getStore().setMeta({ historialCuestionarios: cuest, historialCalc: calc })
+    const s = getStore()
+    const filas = aFilas(s.biblioteca, s.contenidos)
+    const meta = filas.find((f) => f.id === 'meta')!
+    expect('historialCuestionarios' in meta.data).toBe(false)
+    expect('historialCalc' in meta.data).toBe(false)
+    const fc = filas.find((f) => f.id === ID_HIST_CUEST)!
+    expect(fc.kind).toBe('meta')
+    expect(fc.data.esquema).toBe(ESQUEMA_APP)
+    // en cualquier orden de filas, cada lista vuelve a su lugar y la meta se lee bien
+    const r = deFilas([fc, filas.find((f) => f.id === ID_HIST_CALC)!, ...filas.filter((f) => f.id !== ID_HIST_CUEST && f.id !== ID_HIST_CALC)])
+    expect(r.biblioteca.meta.historialCuestionarios).toEqual(cuest)
+    expect(r.biblioteca.meta.historialCalc).toEqual(calc)
+    expect(r.biblioteca.meta.autor).toBe(b.meta.autor)
+    // sin la fila «meta», tampoco se toma una fila de historial como meta
+    const r2 = deFilas(filas.filter((f) => f.id !== 'meta'))
+    expect((r2.biblioteca.meta as Record<string, unknown>).lista).toBeUndefined()
   })
 
   it('mover una cara de hoja cambia su huella', () => {

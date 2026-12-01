@@ -15,6 +15,7 @@ import {
   FileStack,
   FilePlus2,
   FolderPlus,
+  ClipboardCheck,
   GraduationCap,
   Highlighter,
   History,
@@ -515,6 +516,7 @@ function BarraTinta() {
 
 /** Otras palabras con las que se encuentra cada opción en el buscador (sinónimos, inglés, lo que uno escribiría). */
 const CLAVES: Record<string, string> = {
+  "Cuestionario con IA": "examen prueba test simulacro quiz evaluación preguntas nota entrevista práctica dominio historial",
   Negrita: "bold grueso resaltar",
   Cursiva: "italic italica inclinada",
   Subrayado: "underline subrayar",
@@ -826,6 +828,12 @@ export function Topbar() {
       etiqueta: "Repaso con tarjetas",
       icono: <GraduationCap size={15} />,
       accion: () => abrir("repaso"),
+    },
+    {
+      etiqueta: "Cuestionario con IA",
+      icono: <ClipboardCheck size={15} />,
+      titulo: "Examen o simulacro de una cara, hoja, cuaderno, libro, tomo o toda la biblioteca, con nota",
+      accion: () => abrir("cuestionario"),
     },
     {
       etiqueta: "Asistente IA (experimental)",

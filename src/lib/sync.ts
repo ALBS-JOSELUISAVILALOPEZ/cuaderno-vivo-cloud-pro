@@ -112,12 +112,25 @@ export function enSerie<T>(f: () => Promise<T>): Promise<T> {
 
 /** Fila aparte para el historial de las calculadoras: la fila «meta» sigue siendo chica y se sube solo lo que cambió. */
 export const ID_HIST_CALC = 'historial-calc'
+/** Fila aparte para el historial de los cuestionarios con IA. */
+export const ID_HIST_CUEST = 'historial-cuest'
+
+/** Listas de la meta que van en su propia fila (cada una se sube solo cuando cambia). */
+const FILAS_APARTE = [
+  { id: ID_HIST_CALC, clave: 'historialCalc', titulo: 'historial de calculadoras', posicion: 1 },
+  { id: ID_HIST_CUEST, clave: 'historialCuestionarios', titulo: 'historial de cuestionarios', posicion: 2 },
+] as const
+const IDS_APARTE = new Set<string>(FILAS_APARTE.map((f) => f.id))
 
 export function aFilas(b: Biblioteca, c: Contenidos): Fila[] {
-  const { historialCalc, ...meta } = b.meta
+  const meta: Record<string, unknown> = { ...b.meta }
+  for (const f of FILAS_APARTE) delete meta[f.clave]
   const filas: Fila[] = [{ id: 'meta', kind: 'meta', parent_id: null, position: 0, title: 'meta', data: { ...meta, version: b.version, esquema: ESQUEMA_APP }, content: null, deleted: false }]
-  // lleva «esquema»: una app anterior que la lea primero también se detiene y pide recargar
-  if (historialCalc) filas.push({ id: ID_HIST_CALC, kind: 'meta', parent_id: null, position: 1, title: 'historial de calculadoras', data: { esquema: ESQUEMA_APP, lista: historialCalc }, content: null, deleted: false })
+  // cada una lleva «esquema»: una app anterior que la lea primero también se detiene y pide recargar
+  for (const f of FILAS_APARTE) {
+    const lista = b.meta[f.clave]
+    if (lista) filas.push({ id: f.id, kind: 'meta', parent_id: null, position: f.posicion, title: f.titulo, data: { esquema: ESQUEMA_APP, lista }, content: null, deleted: false })
+  }
   b.tomoIds.forEach((tid, i) => {
     const t = b.tomos[tid]
     filas.push({ id: tid, kind: 'tomo', parent_id: null, position: i, title: t.titulo, data: { creado: t.creado, ...(t.descripcion ? { descripcion: t.descripcion } : {}) }, content: null, deleted: false })
@@ -154,15 +167,17 @@ export function deFilas(filas: Fila[]): { biblioteca: Biblioteca; contenidos: Co
   const c: Contenidos = {}
   const vivas = filas.filter((f) => !f.deleted)
   const hijos = (kind: Fila['kind'], padre: string | null) => vivas.filter((f) => f.kind === kind && f.parent_id === padre).sort((a, z) => a.position - z.position)
-  const meta = vivas.find((f) => f.id === 'meta') ?? vivas.find((f) => f.kind === 'meta' && f.id !== ID_HIST_CALC)
+  const meta = vivas.find((f) => f.id === 'meta') ?? vivas.find((f) => f.kind === 'meta' && !IDS_APARTE.has(f.id))
   if (meta) {
-    const { esquema: _e, historialCalc: _h, ...resto } = meta.data as Biblioteca['meta'] & { esquema?: number }
-    void _e
-    void _h
-    b.meta = { ...b.meta, ...resto }
+    const resto: Record<string, unknown> = { ...meta.data }
+    delete resto.esquema
+    for (const f of FILAS_APARTE) delete resto[f.clave]
+    b.meta = { ...b.meta, ...(resto as Partial<Biblioteca['meta']>) }
   }
-  const hist = vivas.find((f) => f.id === ID_HIST_CALC)
-  if (hist && Array.isArray(hist.data.lista)) b.meta.historialCalc = hist.data.lista as Biblioteca['meta']['historialCalc']
+  for (const f of FILAS_APARTE) {
+    const fila = vivas.find((x) => x.id === f.id)
+    if (fila && Array.isArray(fila.data.lista)) (b.meta as Record<string, unknown>)[f.clave] = fila.data.lista
+  }
   for (const t of hijos('tomo', null)) {
     b.tomos[t.id] = { id: t.id, titulo: t.title, libroIds: [], creado: Number(t.data.creado) || Date.now(), ...desc(t) }
     b.tomoIds.push(t.id)

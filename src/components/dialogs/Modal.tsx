@@ -15,6 +15,9 @@ interface Props {
 export function Modal({ titulo, children, pie, ancho = 520, onCerrar, icono }: Props) {
   const caja = useRef<HTMLDivElement>(null)
   const cerrar = onCerrar ?? (() => getStore().cerrarDialogo())
+  // Esc usa siempre el «cerrar» más reciente (el de la primera vez podía tener datos viejos)
+  const cerrarActual = useRef(cerrar)
+  cerrarActual.current = cerrar
   useEffect(() => {
     const previo = document.activeElement as HTMLElement | null
     const primero = caja.current?.querySelector<HTMLElement>('input:not([type=hidden]), textarea, select, button.primario')
@@ -22,7 +25,7 @@ export function Modal({ titulo, children, pie, ancho = 520, onCerrar, icono }: P
     const tecla = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation()
-        cerrar()
+        cerrarActual.current()
       }
       if (e.key === 'Tab' && caja.current) {
         const f = Array.from(caja.current.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')).filter((el) => !el.hasAttribute('disabled'))
@@ -47,7 +50,6 @@ export function Modal({ titulo, children, pie, ancho = 520, onCerrar, icono }: P
         if ((!a || a === document.body) && previo?.isConnected) previo.focus?.()
       }, 0)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   return (
     <div className="cv-velo" onMouseDown={(e) => e.target === e.currentTarget && cerrar()}>
