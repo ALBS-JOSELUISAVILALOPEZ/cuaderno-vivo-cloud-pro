@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { ArrowDownToLine, Check, Copy, GraduationCap, Maximize2, MessageSquare, Minimize2, Pencil, Plus, Quote, RotateCcw, Send, Trash2, Volume2, X } from 'lucide-react'
 import {
   borrarConversacion,
@@ -125,6 +125,8 @@ function Panel() {
   const [internet, setInternet] = useState(false)
   const [enCara, setEnCara] = useState(false)
   const [ancho, setAncho] = useState(false)
+  // las opciones se pliegan al conversar, para dejar más espacio a los mensajes
+  const [opciones, setOpciones] = useState(true)
   const [texto, setTexto] = useState('')
   const [citado, setCitado] = useState<Citado | null>(null)
   const [pidiendo, setPidiendo] = useState(false)
@@ -153,6 +155,27 @@ function Panel() {
     // solo al cambiar de conversación
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conv?.id])
+  // el panel empieza justo debajo de las barras (que crecen con la barra de tablas o al angostar la ventana)
+  const [arriba, setArriba] = useState(110)
+  useEffect(() => {
+    const barras = document.querySelector<HTMLElement>('.cv-barras')
+    if (!barras) return
+    const medir = () => {
+      const b = barras.classList.contains('ocultas') ? 8 : barras.getBoundingClientRect().bottom
+      setArriba(Math.max(8, Math.min(Math.round(b) + 8, window.innerHeight - 220)))
+    }
+    medir()
+    const ro = new ResizeObserver(medir)
+    ro.observe(barras)
+    const mo = new MutationObserver(medir)
+    mo.observe(barras, { attributes: true, attributeFilter: ['class'] })
+    window.addEventListener('resize', medir)
+    return () => {
+      ro.disconnect()
+      mo.disconnect()
+      window.removeEventListener('resize', medir)
+    }
+  }, [])
   const nMensajes = conv?.mensajes.length ?? 0
   useEffect(() => {
     lista$.current?.scrollTo({ top: lista$.current.scrollHeight, behavior: 'smooth' })
@@ -200,6 +223,7 @@ function Panel() {
     const mensajes = [...c.mensajes, m]
     cambiarConversacion(c.id, (x) => ({ ...x, modo, mensajes: [...x.mensajes, m] }))
     setTexto('')
+    setOpciones(false)
     setCitado(null)
     void pedir(c.id, mensajes)
   }
@@ -242,7 +266,7 @@ function Panel() {
 
 
   return (
-    <aside className={`cv-conv no-imprimir ${ancho ? 'ancho' : ''}`} aria-label="Conversación con la IA">
+    <aside className={`cv-conv no-imprimir ${ancho ? 'ancho' : ''}`} aria-label="Conversación con la IA" style={{ '--cv-conv-arriba': `${arriba}px` } as CSSProperties}>
       <header className="cv-conv-cab">
         <MessageSquare size={16} />
         <strong>Conversar con la IA</strong>
@@ -289,7 +313,19 @@ function Panel() {
             </button>
           ))}
       </div>
-      <div className="cv-conv-opciones">
+      {!opciones && (
+        <div className="cv-conv-resumen">
+          <span>
+            {info.nombre} · {CONTEXTOS.find((c) => c.id === contexto)?.nombre} · {nombreIA}
+            {internet && prov === 'claude' ? ' · internet' : ''}
+            {enCara ? ' · también en la cara' : ''}
+          </span>
+          <button className="btn-link" onClick={() => setOpciones(true)}>
+            Cambiar
+          </button>
+        </div>
+      )}
+      <div className="cv-conv-opciones" hidden={!opciones}>
         <label>
           Modo
           <select value={modo} onChange={(e) => setModo(e.target.value as ModoTutor)}>
@@ -326,6 +362,11 @@ function Panel() {
         <label className="cv-check" title="Cada pregunta y respuesta se escribe también donde está el cursor en la hoja (texto normal, editable)">
           <input type="checkbox" checked={enCara} onChange={(e) => setEnCara(e.target.checked)} /> Escribir también en la cara
         </label>
+        {nMensajes > 0 && (
+          <button className="btn-link" onClick={() => setOpciones(false)}>
+            Ocultar opciones
+          </button>
+        )}
       </div>
       {(lista.length > MUCHAS_CONVERSACIONES || nMensajes > MUCHOS_MENSAJES) && (
         <p className="cv-aviso cv-conv-orden">
@@ -335,7 +376,7 @@ function Panel() {
         </p>
       )}
       <p className="cv-ayuda cv-conv-modo">
-        {info.detalle} <UsoIA limites={ajustes?.limites} corto />
+        {opciones && info.detalle} <UsoIA limites={ajustes?.limites} corto />
       </p>
       <div className="cv-conv-mensajes" ref={lista$} aria-live="polite">
         {!nMensajes && !pidiendo && (

@@ -5882,7 +5882,7 @@ li.mal > .cv-cuest-marca {
 .cv-conv {
   position: fixed;
   right: 12px;
-  top: 110px;
+  top: var(--cv-conv-arriba, 110px);
   bottom: 12px;
   width: min(440px, calc(100vw - 24px));
   z-index: 60;
@@ -6219,4 +6219,23 @@ li.mal > .cv-cuest-marca {
   .cv-plantillas-lista {
     max-height: 30vh;
   }
+}
+.cv-conv-resumen {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--texto-2, var(--texto));
+  border-bottom: 1px solid var(--borde);
+}
+.cv-conv-resumen span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cv-conv-opciones[hidden] {
+  display: none;
 }
