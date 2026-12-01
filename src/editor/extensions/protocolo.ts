@@ -15,6 +15,7 @@ import {
   type ContenidoProtocolo,
   type VersionProtocolo,
 } from '../../lib/protocolo'
+import { ponerAtributos } from '../atributosNodo'
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -267,7 +268,7 @@ export function trRotulosEditables(state: EditorState): Transaction | null {
   const tr = state.tr
   const schema = state.schema
   for (const { pos, nodo } of cambios.reverse()) {
-    tr.setNodeMarkup(pos, undefined, { ...nodo.attrs, rotulo: 'nodo' })
+    ponerAtributos(tr, pos, { rotulo: 'nodo' })
     if (!nodo.attrs.continuacion && !(nodo.firstChild && esCabecera(nodo.firstChild))) {
       const info = infoParte(String(nodo.attrs.parte), nodo.attrs)
       tr.insert(pos + 1, cabeceraParte(info).map((j) => schema.nodeFromJSON(j)))

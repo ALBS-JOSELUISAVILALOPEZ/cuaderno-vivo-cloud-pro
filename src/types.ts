@@ -150,6 +150,16 @@ export interface Cara {
   actualizado: number;
 }
 
+/** Un cálculo guardado en el historial de las calculadoras. */
+export interface CalculoGuardado {
+  id: string;
+  /** Calculadora (cts, gratificacion…). */ tipo: string;
+  /** Nombre que le diste, p. ej. «CTS mayo Transensa obras». */ nombre: string;
+  /** Fecha y hora en que se guardó (milisegundos). */ fecha: number;
+  /** Datos escritos. */ entradas: Record<string, string | number | boolean>;
+  /** Total al guardar (para verlo en la lista sin recalcular). */ total?: number;
+}
+
 export interface Biblioteca {
   version: number;
   meta: {
@@ -159,6 +169,7 @@ export interface Biblioteca {
     /** false = la Biblioteca no antepone «Tomo N ·» */ numerarTomos?: boolean;
     /** Última versión del protocolo elegida al insertar. */ versionProtocolo?: string;
     /** Norma para el aspecto de los títulos (APA 7, IEEE…); ver lib/normasTitulos. */ normaTitulos?: string;
+    /** Cálculos guardados con nombre, fecha y hora (los más nuevos primero). En la nube va en su propia fila. */ historialCalc?: CalculoGuardado[];
   };
   tomoIds: string[];
   tomos: Record<string, Tomo>;

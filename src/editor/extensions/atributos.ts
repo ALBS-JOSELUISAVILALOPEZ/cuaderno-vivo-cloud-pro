@@ -2,6 +2,7 @@ import { Extension, type CommandProps } from '@tiptap/core'
 import { Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { MM } from '../../lib/paper'
+import { ponerAtributos } from '../atributosNodo'
 
 /** Tipos de bloque que pueden partirse entre caras o moverse por el paginado. */
 export const TIPOS_BLOQUE = [
@@ -119,7 +120,7 @@ export const AtributosBloque = Extension.create({
       let cambio = false
       state.doc.nodesBetween(from, to, (node, pos) => {
         if (TIPOS_TEXTO.includes(node.type.name)) {
-          if (dispatch) tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...fn(node.attrs) })
+          if (dispatch) ponerAtributos(tr, pos, fn(node.attrs))
           cambio = true
         }
       })
@@ -231,7 +232,7 @@ export const TeclasMargen = Extension.create({
         const resto = Math.round((margen - pasoEspacioMm(view, pos)) * 10) / 10
         attrs = { ...par.attrs, margenIzq: resto >= 0.5 ? resto : null }
       }
-      view.dispatch(state.tr.setNodeMarkup(pos, undefined, attrs).scrollIntoView())
+      view.dispatch(ponerAtributos(state.tr, pos, attrs).scrollIntoView())
       return true
     }
     const avanzar = () => {
@@ -246,7 +247,7 @@ export const TeclasMargen = Extension.create({
       // en el tope no salta a la línea de abajo: para eso está la flecha abajo
       if (margen >= tope) return true
       const nuevo = Math.min(tope, Math.round((margen + pasoEspacioMm(view, pos)) * 10) / 10)
-      view.dispatch(state.tr.setNodeMarkup(pos, undefined, { ...par.attrs, margenIzq: nuevo }).scrollIntoView())
+      view.dispatch(ponerAtributos(state.tr, pos, { margenIzq: nuevo }).scrollIntoView())
       return true
     }
     return {

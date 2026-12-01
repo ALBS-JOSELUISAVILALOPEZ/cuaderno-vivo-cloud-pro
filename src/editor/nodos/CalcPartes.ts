@@ -1,10 +1,11 @@
 import { Node, mergeAttributes, type Editor, type JSONContent } from '@tiptap/core'
-import { NodeSelection, Plugin, PluginKey, Selection, TextSelection, type EditorState } from '@tiptap/pm/state'
+import { NodeSelection, Plugin, PluginKey, Selection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import type { EditorView, NodeView, ViewMutationRecord } from '@tiptap/pm/view'
 import { calculadora, calcularSeguro, entradasPorDefecto, formatear, soles, type Campo, type DefCalculadora, type Entradas, type Fila, type Resultado, type Valor } from '../../lib/calc/laboral'
 import { uid } from '../../lib/ids'
 import { todosLosEditores } from '../registro'
+import { ponerAtributos } from '../atributosNodo'
 
 /**
  * Calculadora dentro de la hoja, dividida en partes como el protocolo:
@@ -24,8 +25,75 @@ declare module '@tiptap/core' {
 }
 
 export const ATOMOS_CALC = ['calcDato', 'calcFila', 'calcAviso']
-const ESCALA_MIN = 60
-const ESCALA_MAX = 200
+
+/** Letra de una parte de la calculadora (tamaño en %, negrita, cursiva). */
+export interface LetraParte {
+  tam?: number
+  negrita?: boolean
+  cursiva?: boolean
+}
+export type ParteCalc = 'titulo' | 'subtitulos' | 'etiquetas' | 'casillas' | 'filas' | 'total' | 'notas'
+/** Colores y letra de cada parte de la calculadora (lo que no se cambia, queda como siempre). */
+export interface EstiloCalc {
+  acento?: string
+  tituloFondo?: string
+  tituloTexto?: string
+  fondo?: string
+  texto?: string
+  subtitulos?: string
+  etiquetas?: string
+  casillas?: string
+  casillasTexto?: string
+  filas?: string
+  montos?: string
+  total?: string
+  notas?: string
+  letra?: Partial<Record<ParteCalc, LetraParte>>
+}
+const VARS_COLOR: [keyof EstiloCalc, string][] = [
+  ['acento', '--calc-acento'],
+  ['tituloFondo', '--calc-titulo-fondo'],
+  ['tituloTexto', '--calc-titulo-texto'],
+  ['fondo', '--calc-fondo'],
+  ['texto', '--calc-texto'],
+  ['subtitulos', '--calc-subtitulos'],
+  ['etiquetas', '--calc-etiquetas'],
+  ['casillas', '--calc-casillas'],
+  ['casillasTexto', '--calc-casillas-texto'],
+  ['filas', '--calc-filas'],
+  ['montos', '--calc-montos'],
+  ['total', '--calc-total'],
+  ['notas', '--calc-notas'],
+]
+const colorValido = (c: unknown): c is string => typeof c === 'string' && /^#[0-9a-f]{3,8}$/i.test(c)
+
+/** Variables CSS de la calculadora (colores, letra por parte, ancho y ubicación). */
+export function estiloCalcCss(a: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {}
+  const e = (a.estilo ?? {}) as EstiloCalc
+  for (const [k, v] of VARS_COLOR) if (colorValido(e[k])) out[v] = e[k] as string
+  for (const [parte, l] of Object.entries(e.letra ?? {}) as [ParteCalc, LetraParte][]) {
+    if (!l) continue
+    if (typeof l.tam === 'number' && l.tam >= 50 && l.tam <= 250) out[`--calc-${parte}-tam`] = `${l.tam / 100}`
+    if (typeof l.negrita === 'boolean') out[`--calc-${parte}-peso`] = l.negrita ? '700' : '400'
+    if (typeof l.cursiva === 'boolean') out[`--calc-${parte}-estilo`] = l.cursiva ? 'italic' : 'normal'
+  }
+  return out
+}
+
+export const ANCHO_MIN = 30
+/** Ancho en % de la cara (30 a 100). */
+export const anchoDe = (a: Record<string, unknown>) => {
+  const n = Number(a.ancho)
+  return Number.isFinite(n) && n > 0 ? Math.max(ANCHO_MIN, Math.min(100, Math.round(n))) : 100
+}
+/**
+ * Tamaño de la letra (A−/A+). Los bordes izquierdo y derecho solo cambian el ancho (el contenido se
+ * acomoda); la esquina y el borde de abajo cambian ancho y letra a la vez (todo se achica igual).
+ */
+export const ESCALA_MIN = 40
+export const ESCALA_MAX = 200
+export const letraDe = (a: Record<string, unknown>) => Math.max(ESCALA_MIN, Math.min(ESCALA_MAX, Math.round(Number(a.escala) || 100)))
 
 // ───────────────────────── Estado calculado (con caché) ─────────────────────────
 
@@ -112,7 +180,7 @@ export function migrarCalculadoras(json: JSONContent): JSONContent {
 
 // ───────────────────────── Mitades en otras caras ─────────────────────────
 
-const firmaAttrs = (a: Record<string, unknown>) => JSON.stringify([a.tipo, a.entradas, a.escala, a.filasMax])
+const firmaAttrs = (a: Record<string, unknown>) => JSON.stringify([a.tipo, a.entradas, a.escala, a.filasMax, a.ancho, a.alinear, a.ajuste, a.estilo])
 const claveDe = (a: Record<string, unknown>) => (a.calcId ? `${a.calcId}|${a.splitId ?? ''}` : '')
 
 interface Mitad {
@@ -145,6 +213,72 @@ function mitades(calcId: string, splitId: string | null, propia?: Mitad): Mitad[
   return out
 }
 
+/**
+ * Borra un tramo que entra a medias en una calculadora sin romperla: dentro de ella solo se borra
+ * texto (título, subtítulos, notas; una nota entera se quita) y quedan sus datos, filas y avisos.
+ * Lo de fuera de la calculadora se borra como siempre, y una calculadora que queda entera dentro del
+ * tramo se borra entera. Devuelve false si el tramo no toca ninguna calculadora a medias.
+ */
+export function borrarCuidandoCalc(tr: Transaction, from: number, to: number): boolean {
+  if (to <= from) return false
+  const parciales: { pos: number; node: PMNode }[] = []
+  tr.doc.nodesBetween(from, to, (n, pos) => {
+    if (n.type.name === 'calcHoja') {
+      if (pos < from || pos + n.nodeSize > to) parciales.push({ pos, node: n })
+      return false
+    }
+    return !n.isTextblock
+  })
+  if (!parciales.length) return false
+  const fuera: [number, number][] = []
+  const dentro: [number, number][] = []
+  let cursor = from
+  for (const { pos, node } of parciales) {
+    const fin = pos + node.nodeSize
+    if (cursor < pos) fuera.push([cursor, pos])
+    let off = pos + 1
+    node.forEach((h) => {
+      const a = off
+      const b = off + h.nodeSize
+      if (h.type.name === 'calcTexto') {
+        if (from <= a && to >= b && h.attrs.rol === 'nota') dentro.push([a, b])
+        else {
+          const x = Math.max(from, a + 1)
+          const y = Math.min(to, b - 1)
+          if (x < y) dentro.push([x, y])
+        }
+      }
+      off = b
+    })
+    cursor = Math.max(cursor, fin)
+  }
+  if (cursor < to) fuera.push([cursor, to])
+  // de atrás hacia adelante: lo ya borrado no mueve lo que falta
+  const todos = [...fuera.map((r) => ({ r, fuera: true })), ...dentro.map((r) => ({ r, fuera: false }))].sort((x, y) => y.r[0] - x.r[0])
+  for (const { r, fuera: f } of todos) {
+    if (f) tr.deleteRange(r[0], r[1])
+    else tr.delete(r[0], r[1])
+  }
+  return true
+}
+
+/**
+ * La última parte (en el orden de lectura) de una calculadora partida entre caras; sin partir, ella
+ * misma. Todas las caras están en la página, así que el orden de lectura es el del documento.
+ */
+export function ultimaParte(view: EditorView, pos: number): Mitad | null {
+  const node = view.state.doc.nodeAt(pos)
+  if (!node || node.type.name !== 'calcHoja') return null
+  const propia = { view, pos, node }
+  let ult: Mitad = propia
+  for (const m of mitades(node.attrs.calcId, node.attrs.splitId, propia)) {
+    if (m.view === ult.view) {
+      if (m.pos > ult.pos) ult = m
+    } else if (ult.view.dom.compareDocumentPosition(m.view.dom) & 4 /* DOCUMENT_POSITION_FOLLOWING */) ult = m
+  }
+  return ult
+}
+
 let sincronizando = false
 
 /** Copia datos, tamaño y filas a las otras mitades (sin entrar en su historial de deshacer). */
@@ -156,7 +290,7 @@ function propagar(origen: EditorView, a: Record<string, unknown>) {
     const tr = ed.state.tr
     cadaHoja(ed.state.doc, (n, pos) => {
       if (n.attrs.calcId === a.calcId && n.attrs.splitId === a.splitId && firmaAttrs(n.attrs) !== f) {
-        tr.setNodeMarkup(pos, undefined, { ...n.attrs, tipo: a.tipo, entradas: a.entradas, escala: a.escala, filasMax: a.filasMax })
+        ponerAtributos(tr, pos, { tipo: a.tipo, entradas: a.entradas, escala: a.escala, filasMax: a.filasMax, ancho: a.ancho, alinear: a.alinear, ajuste: a.ajuste, estilo: a.estilo })
       }
     })
     if (!tr.docChanged) continue
@@ -200,7 +334,7 @@ function asegurarFilas(view: EditorView, pos: number, hoja: PMNode) {
   for (let i = max + 1; i <= necesarias; i++) nuevas.push(tipo.create({ i }))
   const tr = d.view.state.tr.insert(donde, nuevas)
   const actual = tr.doc.nodeAt(d.pos)
-  if (actual?.type.name === 'calcHoja') tr.setNodeMarkup(d.pos, undefined, { ...actual.attrs, filasMax: necesarias })
+  if (actual?.type.name === 'calcHoja') ponerAtributos(tr, d.pos, { filasMax: necesarias })
   tr.setMeta('addToHistory', false)
   d.view.dispatch(tr)
   const nueva = d.view.state.doc.nodeAt(d.pos)
@@ -243,6 +377,15 @@ function pluginSincro() {
       // Con una fila, un dato o un aviso seleccionado, una tecla no lo reemplaza por texto.
       handleKeyDown(view, ev) {
         const s = view.state.selection
+        // Retroceso/Supr con un tramo que entra a medias en una calculadora: se borra el texto, no sus datos
+        if ((ev.key === 'Backspace' || ev.key === 'Delete') && s instanceof TextSelection && !s.empty && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+          const tr = view.state.tr
+          if (borrarCuidandoCalc(tr, s.from, s.to)) {
+            view.dispatch(tr.scrollIntoView())
+            return true
+          }
+          return false
+        }
         if (!(s instanceof NodeSelection) || !ATOMOS_CALC.includes(s.node.type.name)) return false
         if (ev.key === 'Enter' && s.node.type.name === 'calcDato') {
           const el = view.nodeDOM(s.from) as HTMLElement | null
@@ -251,8 +394,17 @@ function pluginSincro() {
         }
         return ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey
       },
-      handleTextInput(view) {
+      handleTextInput(view, _from, _to, text) {
         const s = view.state.selection
+        if (s instanceof TextSelection && !s.empty) {
+          const tr = view.state.tr
+          if (!borrarCuidandoCalc(tr, s.from, s.to)) return false
+          const p = tr.mapping.map(s.from, -1)
+          const $p = tr.doc.resolve(p)
+          if ($p.parent.inlineContent) tr.insertText(text, p)
+          view.dispatch(tr.scrollIntoView())
+          return true
+        }
         return s instanceof NodeSelection && ATOMOS_CALC.includes(s.node.type.name)
       },
     },
@@ -313,14 +465,101 @@ class VistaHoja implements NodeView {
     this.barra.className = 'cv-calc-barra'
     this.barra.contentEditable = 'false'
     this.barra.append(
-      boton('A−', 'Achicar la calculadora (texto y montos)', () => this.escalar(-10)),
-      boton('A+', 'Agrandar la calculadora (texto y montos)', () => this.escalar(10)),
+      boton('A−', 'Letra más chica (texto y montos)', () => this.escalar(-10)),
+      boton('A+', 'Letra más grande (texto y montos)', () => this.escalar(10)),
+      boton('🎨 Estilo', 'Colores, letra de cada parte, ancho y texto al costado', () => this.panel('estilo')),
+      boton('🕘 Historial', 'Guardar este cálculo con un nombre y ver los cálculos guardados por fecha y hora', () => this.panel('historial')),
       boton('Quitar', 'Quitar la calculadora (en todas sus caras; Ctrl+Z la devuelve en esta)', () => this.quitar()),
     )
     this.contentDOM = document.createElement('div')
     this.contentDOM.className = 'cv-calc-cuerpo'
-    this.dom.append(this.barra, this.contentDOM)
+    // asas para estirar o achicar desde los bordes y la esquina
+    this.asas = document.createElement('div')
+    this.asas.className = 'cv-calc-asas'
+    this.asas.contentEditable = 'false'
+    for (const [lado, titulo] of [
+      ['der', 'Arrastra para hacerla más angosta o más ancha (el contenido se acomoda)'],
+      ['izq', 'Arrastra para hacerla más angosta o más ancha desde la izquierda'],
+      ['abajo', 'Arrastra hacia arriba o abajo para achicarla o agrandarla entera (letra incluida)'],
+      ['esq', 'Arrastra la esquina para achicarla o agrandarla entera (letra incluida)'],
+    ] as const) {
+      const a = document.createElement('div')
+      a.className = `cv-asa cv-calc-asa ${lado}`
+      a.title = titulo
+      a.addEventListener('pointerdown', (e) => this.estirar(e, lado))
+      this.asas.append(a)
+    }
+    this.dom.append(this.barra, this.contentDOM, this.asas)
     this.aplicar()
+  }
+
+  private asas: HTMLElement
+
+  /** Estilo e historial se abren en un panel flotante (lo dibuja la app). */
+  private panel(cual: 'estilo' | 'historial') {
+    window.dispatchEvent(new CustomEvent('cv-panel-calc', { detail: { cual, view: this.view, getPos: this.getPos, ancla: this.dom } }))
+  }
+
+  /** Arrastrar un borde o la esquina: el ancho cambia y la letra lo sigue (se guarda al soltar). */
+  private estirar(e: PointerEvent, lado: 'der' | 'izq' | 'abajo' | 'esq') {
+    if (!this.view.editable || e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    const caja = this.view.dom as HTMLElement
+    const rc = caja.getBoundingClientRect()
+    const esc = rc.width / (caja.offsetWidth || 1) || 1
+    const anchoCara = caja.clientWidth * esc
+    const r0 = this.dom.getBoundingClientRect()
+    const a0 = anchoDe(this.node.attrs)
+    const e0 = letraDe(this.node.attrs)
+    const x0 = e.clientX
+    const y0 = e.clientY
+    let ancho = a0
+    let escala = e0
+    let alinear = String(this.node.attrs.alinear || 'izquierda')
+    if (lado === 'der' && alinear === 'derecha') alinear = 'izquierda'
+    if (lado === 'izq' && alinear === 'izquierda') alinear = 'derecha'
+    this.dom.classList.add('cv-estirando')
+    const mover = (ev: PointerEvent) => {
+      if (lado === 'der' || lado === 'izq') {
+        const nuevo = lado === 'der' ? ((ev.clientX - r0.left) / anchoCara) * 100 : ((r0.right - ev.clientX) / anchoCara) * 100
+        ancho = Math.max(ANCHO_MIN, Math.min(100, Math.round(nuevo)))
+      } else {
+        // esquina o borde de abajo: todo crece o se achica en la misma proporción
+        const rv = Math.max(0.2, (r0.height + (ev.clientY - y0)) / r0.height)
+        const rh = Math.max(0.2, (r0.width + (ev.clientX - x0)) / r0.width)
+        let f = lado === 'esq' ? Math.max(rv, rh) : rv
+        f = Math.max(ANCHO_MIN / a0, ESCALA_MIN / e0, Math.min(f, ESCALA_MAX / e0))
+        ancho = Math.max(ANCHO_MIN, Math.min(100, Math.round(a0 * f)))
+        escala = Math.max(ESCALA_MIN, Math.min(ESCALA_MAX, Math.round(e0 * f)))
+      }
+      this.mostrar({ ...this.node.attrs, ancho, alinear, escala })
+    }
+    const soltar = () => {
+      window.removeEventListener('pointermove', mover)
+      window.removeEventListener('pointerup', soltar)
+      this.dom.classList.remove('cv-estirando')
+      const pos = this.getPos()
+      if (typeof pos !== 'number' || (ancho === a0 && escala === e0 && alinear === this.node.attrs.alinear)) return this.aplicar()
+      this.view.dispatch(ponerAtributos(this.view.state.tr, pos, { ancho, alinear, escala }))
+    }
+    window.addEventListener('pointermove', mover)
+    window.addEventListener('pointerup', soltar)
+  }
+
+  /** Ancho, ubicación, letra y colores en el recuadro. */
+  private mostrar(a: Record<string, unknown>) {
+    const st = this.dom.style
+    const ancho = anchoDe(a)
+    const letra = letraDe(a)
+    st.fontSize = letra === 100 ? '' : `${letra}%`
+    st.width = ancho < 100 ? `${ancho}%` : ''
+    this.dom.dataset.alinear = ancho < 100 ? String(a.alinear || 'izquierda') : ''
+    this.dom.dataset.ajuste = ancho < 100 && a.ajuste === 'costado' ? 'costado' : ''
+    this.dom.classList.toggle('angosta', ancho < 55)
+    const vars = estiloCalcCss(a)
+    for (const prop of Array.from(st)) if (prop.startsWith('--calc-') && !(prop in vars)) st.removeProperty(prop)
+    for (const [k, v] of Object.entries(vars)) st.setProperty(k, v)
   }
 
   private aplicar() {
@@ -333,10 +572,10 @@ class VistaHoja implements NodeView {
     else delete d.continuacion
     if (a.flujo) d.flujo = '1'
     else delete d.flujo
-    const escala = Number(a.escala) || 100
-    this.dom.style.fontSize = escala === 100 ? '' : `${escala}%`
+    this.mostrar(a)
     const editable = this.view.editable
     this.barra.hidden = !editable
+    this.asas.hidden = !editable
     if (this.attrsPrevios !== a || this.editablePrevio !== editable) {
       this.attrsPrevios = a
       this.editablePrevio = editable
@@ -354,7 +593,7 @@ class VistaHoja implements NodeView {
     const actual = Number(this.node.attrs.escala) || 100
     const escala = Math.max(ESCALA_MIN, Math.min(ESCALA_MAX, actual + paso))
     if (escala === actual) return
-    this.view.dispatch(this.view.state.tr.setNodeMarkup(pos, undefined, { ...this.node.attrs, escala }))
+    this.view.dispatch(ponerAtributos(this.view.state.tr, pos, { escala }))
   }
 
   private quitar() {
@@ -393,12 +632,13 @@ class VistaHoja implements NodeView {
   }
 
   stopEvent(e: Event) {
-    return this.barra.contains(e.target as globalThis.Node)
+    const t = e.target as globalThis.Node
+    return this.barra.contains(t) || this.asas.contains(t)
   }
 
   ignoreMutation(m: ViewMutationRecord) {
     if (m.type === 'selection') return false
-    return m.target === this.dom || this.barra.contains(m.target)
+    return m.target === this.dom || this.barra.contains(m.target) || this.asas.contains(m.target)
   }
 }
 
@@ -426,7 +666,7 @@ class VistaDato implements NodeView {
     const campo = String(this.node.attrs.campo)
     let nuevas: Entradas = { ...e, [campo]: v }
     if (def.alCambiar) nuevas = def.alCambiar(campo, nuevas)
-    this.view.dispatch(this.view.state.tr.setNodeMarkup(h.pos, undefined, { ...h.hoja.attrs, entradas: nuevas }))
+    this.view.dispatch(ponerAtributos(this.view.state.tr, h.pos, { entradas: nuevas }))
   }
 
   private construir(c: Campo) {
@@ -468,8 +708,47 @@ class VistaDato implements NodeView {
       control = inp
     }
     control.id = id
-    // las teclas se quedan en la casilla (Ctrl+Z, flechas, Retroceso no van a la hoja)
-    control.addEventListener('keydown', (e) => e.stopPropagation())
+    // las teclas se quedan en la casilla (Ctrl+Z, Retroceso no van a la hoja); Esc y las flechas salen
+    ;(control as HTMLElement).addEventListener('keydown', (e) => {
+      e.stopPropagation()
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        this.salir(0)
+        return
+      }
+      if (control instanceof HTMLTextAreaElement) return
+      // listas y casillas de marcar: las flechas solo mueven (la lista se abre con Alt+↓, Espacio o clic)
+      if (control instanceof HTMLSelectElement || (control as HTMLInputElement).type === 'checkbox') {
+        if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
+          e.preventDefault()
+          this.salir(-1)
+        } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') {
+          e.preventDefault()
+          this.salir(1)
+        }
+        return
+      }
+      const inp = control as HTMLInputElement
+      let ini = true
+      let fin = true
+      try {
+        if (inp.selectionStart != null && inp.selectionEnd != null) {
+          ini = inp.selectionStart === 0 && inp.selectionEnd === 0
+          fin = inp.selectionStart === inp.value.length && inp.selectionEnd === inp.value.length
+        }
+      } catch {
+        /* en las de número no se sabe dónde está el cursor */
+      }
+      const sinCursor = inp.type === 'number'
+      if (e.key === 'ArrowUp' || (e.key === 'ArrowLeft' && ini && !sinCursor)) {
+        e.preventDefault()
+        this.salir(-1)
+      } else if (e.key === 'ArrowDown' || (e.key === 'ArrowRight' && fin && !sinCursor) || e.key === 'Enter') {
+        e.preventDefault()
+        this.salir(1)
+      }
+    })
     const etiqueta = document.createElement('label')
     etiqueta.htmlFor = id
     etiqueta.className = 'cv-calc-dato-et'
@@ -480,6 +759,56 @@ class VistaDato implements NodeView {
       this.dom.append(etiqueta)
     } else this.dom.append(etiqueta, control)
     this.control = control
+  }
+
+  /**
+   * Salir de la casilla: Esc deja el dato seleccionado (Supr lo quita, Enter vuelve a la casilla);
+   * las flechas pasan a la parte anterior o siguiente (otra casilla, un texto o una fila), como en
+   * las líneas de un bloque de código.
+   */
+  private salir(dir: -1 | 0 | 1) {
+    const p = this.getPos()
+    if (typeof p !== 'number') return
+    const view = this.view
+    const { state } = view
+    if (dir === 0) {
+      view.dispatch(state.tr.setSelection(NodeSelection.create(state.doc, p)))
+      view.focus()
+      return
+    }
+    const $p = state.doc.resolve(p)
+    const hoja = $p.parent
+    let k = $p.index() + dir
+    let borde = dir > 0 ? p + this.node.nodeSize : p
+    while (k >= 0 && k < hoja.childCount) {
+      const h = hoja.child(k)
+      const hPos = dir > 0 ? borde : borde - h.nodeSize
+      const el = view.nodeDOM(hPos) as HTMLElement | null
+      if (!el?.classList?.contains('cv-oculto')) {
+        if (h.type.name === 'calcDato') {
+          const c = el?.querySelector<HTMLInputElement>('input, select, textarea')
+          if (c && !c.disabled) {
+            c.focus()
+            try {
+              c.select?.()
+            } catch {
+              /* casilla sin texto que seleccionar */
+            }
+            return
+          }
+        }
+        const sel = h.isTextblock ? TextSelection.create(state.doc, dir > 0 ? hPos + 1 : hPos + h.nodeSize - 1) : NodeSelection.create(state.doc, hPos)
+        view.dispatch(state.tr.setSelection(sel).scrollIntoView())
+        view.focus()
+        return
+      }
+      borde = dir > 0 ? borde + h.nodeSize : borde - h.nodeSize
+      k += dir
+    }
+    // fuera de la calculadora
+    const s = Selection.findFrom(state.doc.resolve(dir > 0 ? $p.after() : $p.before()), dir, true)
+    view.dispatch(state.tr.setSelection(s ?? NodeSelection.create(state.doc, p)).scrollIntoView())
+    view.focus()
   }
 
   private refrescar() {
@@ -758,6 +1087,14 @@ export const CalcHoja = Node.create({
       entradas: { default: null, rendered: false },
       escala: { default: 100, rendered: false },
       filasMax: { default: -1, rendered: false },
+      /** % del ancho de la cara (al estirar o achicar desde los bordes) */
+      ancho: { default: 100, rendered: false },
+      /** izquierda, centro o derecha (si no ocupa todo el ancho) */
+      alinear: { default: 'izquierda', rendered: false },
+      /** «linea»: sola en su línea; «costado»: el texto sigue al lado */
+      ajuste: { default: 'linea', rendered: false },
+      /** colores y letra por parte */
+      estilo: { default: null, rendered: false },
     }
   },
   parseHTML: () => [
@@ -773,14 +1110,36 @@ export const CalcHoja = Node.create({
           /* datos dañados: se usan los de siempre */
         }
         const n = Number(h.getAttribute('data-filas-max'))
+        let estilo: EstiloCalc | null = null
+        try {
+          estilo = JSON.parse(h.getAttribute('data-estilo') || 'null')
+        } catch {
+          /* sin estilo */
+        }
+        const alinear = h.getAttribute('data-alinear')
         // lo pegado es una calculadora nueva: no queda enlazada con la original
-        return { calcId: uid('calc'), tipo: h.getAttribute('data-calc-hoja') || 'cts', entradas, escala: Number(h.getAttribute('data-escala')) || 100, filasMax: Number.isFinite(n) ? n : -1 }
+        return {
+          calcId: uid('calc'),
+          tipo: h.getAttribute('data-calc-hoja') || 'cts',
+          entradas,
+          escala: Number(h.getAttribute('data-escala')) || 100,
+          filasMax: Number.isFinite(n) ? n : -1,
+          ancho: Number(h.getAttribute('data-ancho')) || 100,
+          alinear: alinear === 'centro' || alinear === 'derecha' ? alinear : 'izquierda',
+          ajuste: h.getAttribute('data-ajuste') === 'costado' ? 'costado' : 'linea',
+          estilo,
+        }
       },
     },
   ],
   renderHTML({ node, HTMLAttributes }) {
     enHTML = estadoCalc(node)
     const escala = Number(node.attrs.escala) || 100
+    const ancho = anchoDe(node.attrs)
+    const letra = letraDe(node.attrs)
+    const estilo = Object.entries(estiloCalcCss(node.attrs)).map(([k, v]) => `${k}: ${v}`)
+    if (letra !== 100) estilo.push(`font-size: ${letra}%`)
+    if (ancho < 100) estilo.push(`width: ${ancho}%`)
     return [
       'div',
       mergeAttributes(HTMLAttributes, {
@@ -788,8 +1147,10 @@ export const CalcHoja = Node.create({
         'data-entradas': JSON.stringify(enHTML.e),
         'data-escala': String(escala),
         'data-filas-max': String(node.attrs.filasMax),
+        ...(ancho < 100 ? { 'data-ancho': String(ancho), 'data-alinear': String(node.attrs.alinear || 'izquierda'), 'data-ajuste': String(node.attrs.ajuste || 'linea') } : {}),
+        ...(node.attrs.estilo ? { 'data-estilo': JSON.stringify(node.attrs.estilo) } : {}),
         class: 'cv-calc-hoja',
-        ...(escala !== 100 ? { style: `font-size: ${escala}%` } : {}),
+        ...(estilo.length ? { style: estilo.join('; ') } : {}),
       }),
       ['div', { class: 'cv-calc-cuerpo' }, 0],
     ]

@@ -1,37 +1,31 @@
 import { useEffect, useState } from 'react'
-import { Calculator, Copy, History, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { Calculator, Copy, History, Plus, RotateCcw } from 'lucide-react'
 import { Modal } from './Modal'
 import { editorDestino } from './util'
-import { getStore } from '../../store/useStore'
+import { getStore, useStore } from '../../store/useStore'
 import { CALCULADORAS, calculadora, entradasPorDefecto, GRUPOS_CALC, PARAMETROS, type Entradas } from '../../lib/calc/laboral'
 import { FormCalculadora, resumenTexto } from '../calc/FormCalculadora'
+import { HistorialCalc } from '../calc/HistorialCalc'
 import { leerClave, escribirClave } from '../../lib/storage'
 import { copiarAlPortapapeles } from '../../lib/archivos'
-import { ahora, formatoFecha, uid } from '../../lib/ids'
-
-interface EntradaHist {
-  id: string
-  tipo: string
-  entradas: Entradas
-  resumen: string
-  fecha: number
-}
+import { guardarCalculo } from '../../lib/calc/historial'
 
 const CLAVE_ENTRADAS = 'calc:entradas'
-const CLAVE_HIST = 'calc:historial'
 
-/** Calculadoras laborales (Perú). Los valores escritos se recuerdan y hay historial. */
+/**
+ * Calculadoras laborales (Perú). Los valores escritos se recuerdan. Cada calculadora insertada queda
+ * en el historial (con nombre, fecha y hora), y también puedes guardar un cálculo sin insertarlo.
+ */
 export function DialogoCalculadoras({ tipo: tipoInicial }: { tipo?: string }) {
   const [tipo, setTipo] = useState(tipoInicial ?? CALCULADORAS[0].id)
   const [todas, setTodas] = useState<Record<string, Entradas>>({})
-  const [hist, setHist] = useState<EntradaHist[]>([])
   const [verHist, setVerHist] = useState(false)
+  const nHist = useStore((s) => s.biblioteca.meta.historialCalc?.length ?? 0)
   const def = calculadora(tipo)
   const entradas = todas[tipo] ?? entradasPorDefecto(def)
 
   useEffect(() => {
     void leerClave<Record<string, Entradas>>(CLAVE_ENTRADAS).then((v) => v && setTodas(v))
-    void leerClave<EntradaHist[]>(CLAVE_HIST).then((v) => v && setHist(v))
   }, [])
 
   const cambiar = (e: Entradas) => {
@@ -40,17 +34,6 @@ export function DialogoCalculadoras({ tipo: tipoInicial }: { tipo?: string }) {
     void escribirClave(CLAVE_ENTRADAS, n)
   }
   const reiniciar = () => cambiar(entradasPorDefecto(def))
-  const guardarHist = () => {
-    const h = [{ id: uid('calc'), tipo, entradas, resumen: resumenTexto(tipo, entradas), fecha: ahora() }, ...hist].slice(0, 60)
-    setHist(h)
-    void escribirClave(CLAVE_HIST, h)
-    getStore().avisar('Guardado en el historial')
-  }
-  const borrarHist = (id: string) => {
-    const h = hist.filter((x) => x.id !== id)
-    setHist(h)
-    void escribirClave(CLAVE_HIST, h)
-  }
   const insertar = () => {
     const ed = editorDestino()
     if (!ed) {
@@ -58,8 +41,9 @@ export function DialogoCalculadoras({ tipo: tipoInicial }: { tipo?: string }) {
       return
     }
     ed.chain().focus().insertarCalculadora(tipo, entradas).run()
+    const h = guardarCalculo(tipo, entradas)
     getStore().cerrarDialogo()
-    getStore().avisar('Calculadora insertada: sigue calculando en vivo dentro de la hoja')
+    getStore().avisar(`Calculadora insertada y guardada en el historial como «${h.nombre}» (cámbiale el nombre en 🕘 Historial)`)
   }
   const copiar = async () => {
     const ok = await copiarAlPortapapeles(resumenTexto(tipo, entradas))
@@ -73,8 +57,8 @@ export function DialogoCalculadoras({ tipo: tipoInicial }: { tipo?: string }) {
       ancho={860}
       pie={
         <>
-          <button className="btn" onClick={() => setVerHist(!verHist)}>
-            <History size={14} /> Historial ({hist.length})
+          <button className="btn" onClick={() => setVerHist(!verHist)} aria-expanded={verHist}>
+            <History size={14} /> Historial ({nHist})
           </button>
           <span className="cv-espaciador" />
           <button className="btn" onClick={() => getStore().cerrarDialogo()}>
@@ -82,9 +66,6 @@ export function DialogoCalculadoras({ tipo: tipoInicial }: { tipo?: string }) {
           </button>
           <button className="btn" onClick={copiar}>
             <Copy size={14} /> Copiar
-          </button>
-          <button className="btn" onClick={guardarHist}>
-            <History size={14} /> Guardar
           </button>
           <button className="btn primario" onClick={insertar}>
             <Plus size={14} /> Insertar en la hoja
@@ -124,29 +105,13 @@ export function DialogoCalculadoras({ tipo: tipoInicial }: { tipo?: string }) {
           <FormCalculadora def={def} entradas={entradas} onChange={cambiar} />
           {verHist && (
             <section className="cv-calc-hist" aria-label="Historial de cálculos">
-              <h4>Historial</h4>
-              {!hist.length && <p className="cv-vacio">Aún no guardaste cálculos.</p>}
-              <ul>
-                {hist.map((h) => (
-                  <li key={h.id}>
-                    <button
-                      className="cv-calc-hist-item"
-                      title="Cargar estos valores"
-                      onClick={() => {
-                        if (!CALCULADORAS.some((c) => c.id === h.tipo)) return getStore().avisar('Esa calculadora ya no existe', 'error')
-                        setTipo(h.tipo)
-                        setTodas((t) => ({ ...t, [h.tipo]: h.entradas }))
-                      }}
-                    >
-                      <small>{formatoFecha(h.fecha)}</small>
-                      <pre>{h.resumen}</pre>
-                    </button>
-                    <button className="btn-icono peligro" title="Borrar del historial" onClick={() => borrarHist(h.id)}>
-                      <Trash2 size={14} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <h4>Historial de cálculos</h4>
+              <HistorialCalc
+                tipo={tipo}
+                entradas={entradas}
+                textoUsar="Cargar estos datos"
+                onUsar={(h) => setTodas((t) => ({ ...t, [h.tipo]: { ...entradasPorDefecto(calculadora(h.tipo)), ...h.entradas } }))}
+              />
             </section>
           )}
         </div>

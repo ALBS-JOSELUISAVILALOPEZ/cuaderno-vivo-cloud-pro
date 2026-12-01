@@ -17,6 +17,7 @@ import type { Cara, Trama } from '../types'
 import { CapaTinta } from './drawing/CapaTinta'
 import { Regla } from './Regla'
 import { FranjaComentarios } from './FranjaComentarios'
+import { ponerAtributos } from '../editor/atributosNodo'
 
 const NOMBRE_TRAMA: Record<Trama, string> = { liso: 'Liso', rayado: 'Rayado', cuadriculado: 'Cuadriculado', punteado: 'Punteado' }
 
@@ -334,7 +335,7 @@ function fijarInicioLinea(view: EditorView, antes: number, xMm: number | null) {
   if (!par) return
   const tr = view.state.tr
   if ((par.attrs.margenIzq ?? null) !== xMm || Number(par.attrs.sangria || 0) > 0) {
-    tr.setNodeMarkup(antes, undefined, { ...par.attrs, margenIzq: xMm, sangria: 0 })
+    ponerAtributos(tr, antes, { margenIzq: xMm, sangria: 0 })
   }
   tr.setSelection(TextSelection.create(tr.doc, antes + 1))
   view.dispatch(tr)

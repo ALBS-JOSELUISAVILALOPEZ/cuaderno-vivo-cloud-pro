@@ -19,6 +19,7 @@ import {
 } from "../../lib/codigo/catalogo";
 import {
   ACCIONES,
+  MODOS_FIJAR,
   armarAccion,
   armarLlamada,
   armarReferencia,
@@ -27,6 +28,7 @@ import {
   leerArgumentos,
   tieneFunciones,
   type Accion,
+  type Fijar,
 } from "../../lib/codigo/plantillas";
 import { copiarAlPortapapeles } from "../../lib/archivos";
 import { getStore } from "../../store/useStore";
@@ -105,18 +107,24 @@ function insertarEnBloque(
     .run();
 }
 
+/**
+ * El panel queda montado aunque se cierre (solo se oculta): al volver a abrirlo sigue lo que estabas
+ * armando. Cada vez que se abre recuerda dónde está el cursor del bloque, para insertar ahí.
+ */
 export default function CrearCodigo({
   lang,
   texto,
   editor,
   getPos,
   onCerrar,
+  visible = true,
 }: {
   lang: string;
   texto: string;
   editor: Editor;
   getPos: () => number | undefined;
   onCerrar: () => void;
+  visible?: boolean;
 }) {
   const conFunciones = tieneFunciones(lang);
   const acciones = ACCIONES[lang] ?? [];
@@ -125,14 +133,19 @@ export default function CrearCodigo({
   );
   const raiz = useRef<HTMLDivElement>(null);
   // dónde estaba el cursor al abrir: ahí se inserta (si estaba en este bloque)
-  const [cursor] = useState(() => {
+  const cursorDelBloque = (): Cursor => {
     const p = getPos();
     const n = typeof p === "number" ? editor.state.doc.nodeAt(p) : null;
     const { from, to } = editor.state.selection;
     return n && typeof p === "number" && from > p && to <= p + n.nodeSize - 1
       ? { from, to }
       : null;
-  });
+  };
+  const [cursor, setCursor] = useState<Cursor>(cursorDelBloque);
+  useEffect(() => {
+    if (visible) setCursor(cursorDelBloque());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
   const onKey = (e: React.KeyboardEvent) => {
     e.stopPropagation();
     if (e.key === "Escape") onCerrar();
@@ -177,20 +190,25 @@ export default function CrearCodigo({
             className={modo === "accion" ? "on" : ""}
             onClick={() => setModo("accion")}
           >
-            Fórmulas listas ({acciones.length})
+            Fórmulas para casos comunes ({acciones.length})
           </button>
         </div>
       )}
-      {modo === "funcion" && conFunciones ? (
-        <ConFuncion
-          lang={lang}
-          texto={texto}
-          editor={editor}
-          getPos={getPos}
-          onCerrar={onCerrar}
-          cursor={cursor}
-        />
-      ) : (
+      {/* los dos quedan montados: cambiar de pestaña no borra lo que llenaste */}
+      {conFunciones && (
+        <div hidden={modo !== "funcion"}>
+          <ConFuncion
+            lang={lang}
+            texto={texto}
+            editor={editor}
+            getPos={getPos}
+            onCerrar={onCerrar}
+            cursor={cursor}
+            visible={visible && modo === "funcion"}
+          />
+        </div>
+      )}
+      <div hidden={modo !== "accion"}>
         <ConAccion
           lang={lang}
           acciones={acciones}
@@ -198,8 +216,9 @@ export default function CrearCodigo({
           getPos={getPos}
           onCerrar={onCerrar}
           cursor={cursor}
+          conFunciones={conFunciones}
         />
-      )}
+      </div>
     </div>
   );
 }
@@ -301,6 +320,7 @@ function ConFuncion({
   getPos,
   onCerrar,
   cursor,
+  visible,
 }: {
   lang: string;
   texto: string;
@@ -308,6 +328,7 @@ function ConFuncion({
   getPos: () => number | undefined;
   onCerrar: () => void;
   cursor: Cursor;
+  visible: boolean;
 }) {
   const excel = lang === "excel";
   const [q, setQ] = useState("");
@@ -329,14 +350,18 @@ function ConFuncion({
     hoja: "",
     desde: "",
     hasta: "",
-    fija: false,
+    fija: "no" as Fijar,
     tabla: "",
     columna: "",
   });
   const buscador = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    buscador.current?.focus({ preventScroll: true });
-  }, []);
+    if (!visible) return;
+    const r = requestAnimationFrame(() =>
+      buscador.current?.focus({ preventScroll: true }),
+    );
+    return () => cancelAnimationFrame(r);
+  }, [visible]);
   const lista = useMemo(() => buscarFunciones(lang, q), [lang, q]);
 
   const args = useMemo(
@@ -551,14 +576,23 @@ function ConFuncion({
                 className="mono"
               />
             </label>
-            <label className="fila">
-              <input
-                type="checkbox"
-                checked={ref.fija}
-                onChange={(e) => setRef({ ...ref, fija: e.target.checked })}
-              />{" "}
-              Fijar con $ (no cambia al copiar la fórmula)
-            </label>
+            <fieldset className="cv-crear-fijar">
+              <legend>Fijar con $ (como F4 en Excel)</legend>
+              {MODOS_FIJAR.map((m) => (
+                <label key={m.valor} title={m.ayuda}>
+                  <input
+                    type="radio"
+                    name="fijar"
+                    checked={ref.fija === m.valor}
+                    onChange={() => setRef({ ...ref, fija: m.valor })}
+                  />{" "}
+                  {m.etiqueta} <code>{m.ejemplo}</code>
+                </label>
+              ))}
+              <span className="cv-ayuda">
+                {MODOS_FIJAR.find((m) => m.valor === ref.fija)?.ayuda}
+              </span>
+            </fieldset>
           </div>
         ) : (
           <div className="cv-crear-ref-campos">
@@ -596,8 +630,9 @@ function ConFuncion({
         </div>
         {excel && (
           <p className="cv-ayuda">
-            Una hoja con espacios va entre comillas simples: 'Hoja 1'!A1. Con $
-            la referencia queda fija al copiar la fórmula a otras celdas.
+            Una hoja con espacios va entre comillas simples: 'Hoja 1'!A1. El $
+            fija la columna, la fila o las dos cuando copias la fórmula a otras
+            celdas (en Excel se cambia con F4).
           </p>
         )}
       </details>
@@ -624,6 +659,7 @@ function ConAccion({
   getPos,
   onCerrar,
   cursor,
+  conFunciones,
 }: {
   lang: string;
   acciones: Accion[];
@@ -631,9 +667,25 @@ function ConAccion({
   getPos: () => number | undefined;
   onCerrar: () => void;
   cursor: Cursor;
+  conFunciones: boolean;
 }) {
   const [elegida, setElegida] = useState<Accion | null>(null);
   const [valores, setValores] = useState<Record<string, string>>({});
+  const [q, setQ] = useState("");
+  const grupos = useMemo(() => {
+    const t = sinTildes(q.trim().toLowerCase());
+    const lista = t
+      ? acciones.filter((a) =>
+          sinTildes(`${a.nombre} ${a.desc} ${a.grupo ?? ""}`.toLowerCase()).includes(t),
+        )
+      : acciones;
+    const m = new Map<string, Accion[]>();
+    for (const a of lista) {
+      const g = a.grupo ?? "General";
+      m.set(g, [...(m.get(g) ?? []), a]);
+    }
+    return [...m.entries()];
+  }, [acciones, q]);
   if (!acciones.length)
     return (
       <p className="cv-ayuda">
@@ -642,23 +694,49 @@ function ConAccion({
     );
   if (!elegida)
     return (
-      <ul className="cv-crear-lista">
-        {acciones.map((a) => (
-          <li key={a.nombre}>
-            <button
-              onClick={() => {
-                setElegida(a);
-                setValores(
-                  Object.fromEntries(a.campos.map((c) => [c.id, c.defecto])),
-                );
-              }}
-            >
-              <strong>{a.nombre}</strong>
-              <span>{a.desc}</span>
-            </button>
-          </li>
+      <div className="cv-crear-cuerpo">
+        <p className="cv-ayuda">
+          {conFunciones
+            ? "Fórmulas completas para tareas típicas (redondear montos, buscar un dato, contar con condición…). Eliges una, cambias sus datos y la insertas ya revisada."
+            : "Código completo para tareas típicas de este lenguaje. Eliges una, cambias sus datos (nombres de tablas, columnas, variables…) y lo insertas ya revisado."}
+        </p>
+        {acciones.length > 8 && (
+          <label className="cv-crear-buscar">
+            <Search size={14} />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Buscar: unir tablas, fechas, archivo, error…"
+              aria-label="Buscar acción"
+            />
+          </label>
+        )}
+        {grupos.map(([g, lista]) => (
+          <div key={g} className="cv-crear-grupo">
+            {grupos.length > 1 && <h5>{g}</h5>}
+            <ul className="cv-crear-lista">
+              {lista.map((a) => (
+                <li key={a.nombre}>
+                  <button
+                    onClick={() => {
+                      setElegida(a);
+                      setValores(
+                        Object.fromEntries(a.campos.map((c) => [c.id, c.defecto])),
+                      );
+                    }}
+                  >
+                    <strong>{a.nombre}</strong>
+                    <span>{a.desc}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
         ))}
-      </ul>
+        {!grupos.length && (
+          <p className="cv-ayuda">No encontré esa acción. Prueba con otra palabra.</p>
+        )}
+      </div>
     );
   const codigo = armarAccion(elegida, valores);
   return (

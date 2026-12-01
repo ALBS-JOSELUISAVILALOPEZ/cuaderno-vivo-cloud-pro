@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { aFilas, deFilas, firma } from './sync'
+import { aFilas, deFilas, firma, ID_HIST_CALC } from './sync'
+import { ESQUEMA_APP } from './sanear'
 import { bibliotecaVacia, getStore } from '../store/useStore'
 import { sembrarBiblioteca } from './semilla'
 
@@ -28,6 +29,33 @@ describe('sincronización: filas y huellas', () => {
     const despues = aFilas(s.biblioteca, s.contenidos)
     const cambiadas = despues.filter((f) => antes[f.id] !== firma(f)).map((f) => f.id)
     expect(cambiadas).toEqual([caraId])
+  })
+
+  it('el historial de cálculos va en su propia fila y vuelve igual', () => {
+    const { b } = biblioteca()
+    const hist = [{ id: 'hc1', tipo: 'cts', nombre: 'CTS mayo Transensa obras', fecha: 1764600000000, entradas: { sueldo: 2500 }, total: 1458.33 }]
+    getStore().setMeta({ historialCalc: hist })
+    const s = getStore()
+    const filas = aFilas(s.biblioteca, s.contenidos)
+    const meta = filas.find((f) => f.id === 'meta')!
+    const fh = filas.find((f) => f.id === ID_HIST_CALC)!
+    expect('historialCalc' in meta.data).toBe(false)
+    expect(fh.kind).toBe('meta')
+    // una app anterior que lea esta fila primero también ve que la nube es más nueva
+    expect(fh.data.esquema).toBe(ESQUEMA_APP)
+    const r = deFilas(filas)
+    expect(r.biblioteca.meta.historialCalc).toEqual(hist)
+    expect(r.biblioteca.meta.autor).toBe(b.meta.autor)
+    // aunque la fila del historial venga primero, la «meta» se lee bien
+    const r2 = deFilas([fh, ...filas.filter((f) => f.id !== ID_HIST_CALC)])
+    expect(r2.biblioteca.meta.autor).toBe(b.meta.autor)
+    expect(r2.biblioteca.meta.historialCalc).toEqual(hist)
+    // guardar un cálculo no cambia la huella de la fila «meta» (solo la del historial)
+    getStore().setMeta({ historialCalc: [...hist, { ...hist[0], id: 'hc2' }] })
+    const filas2 = aFilas(getStore().biblioteca, getStore().contenidos)
+    const meta2 = filas2.find((f) => f.id === 'meta')!
+    expect({ ...meta2.data, actualizado: 0 }).toEqual({ ...meta.data, actualizado: 0 })
+    expect(firma(filas2.find((f) => f.id === ID_HIST_CALC)!)).not.toBe(firma(fh))
   })
 
   it('mover una cara de hoja cambia su huella', () => {

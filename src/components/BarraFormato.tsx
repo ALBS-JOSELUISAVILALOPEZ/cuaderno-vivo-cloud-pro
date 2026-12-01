@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { cadenaSeleccionCaras } from '../editor/seleccionCaras'
 import { atajoLocal } from '../lib/teclas'
 import { useEditorState } from '@tiptap/react'
 import type { Editor } from '@tiptap/core'
@@ -105,7 +106,8 @@ export function BarraFormato() {
   const [menuLista, setMenuLista] = useState<'vin' | 'num' | null>(null)
 
   const sin = !editor || !estado || lectura
-  const cadena = () => (editor as Editor).chain().focus()
+  // con una selección que cruza caras, el formato se aplica a todas
+  const cadena = () => cadenaSeleccionCaras() ?? (editor as Editor).chain().focus()
   const base = caraActiva?.props.tamanoBasePx ?? 15
   const tamActual = estado?.fontSize ? parseFloat(estado.fontSize) : base
   const setTam = (n: number) => {

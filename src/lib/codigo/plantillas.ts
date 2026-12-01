@@ -228,23 +228,36 @@ export function ayudaArgumento(nombre: string): string {
 
 // ───────────────────────── Referencias a otra hoja ─────────────────────────
 
+/**
+ * Cómo se fija una referencia al copiar la fórmula (lo que hace F4 en Excel, en este orden):
+ * todo $A$1 → solo la fila A$1 → solo la columna $A1 → nada A1.
+ */
+export type Fijar = "no" | "todo" | "fila" | "columna";
+export const MODOS_FIJAR: { valor: Fijar; etiqueta: string; ejemplo: string; ayuda: string }[] = [
+  { valor: "no", etiqueta: "Sin fijar", ejemplo: "A1", ayuda: "Al copiar la fórmula, cambian la columna y la fila." },
+  { valor: "todo", etiqueta: "Fijar todo", ejemplo: "$A$1", ayuda: "Al copiar, siempre apunta a la misma celda (F4 una vez)." },
+  { valor: "fila", etiqueta: "Fijar solo la fila", ejemplo: "A$1", ayuda: "Al copiar hacia abajo la fila no cambia; hacia el costado la columna sí (F4 dos veces)." },
+  { valor: "columna", etiqueta: "Fijar solo la columna", ejemplo: "$A1", ayuda: "Al copiar hacia el costado la columna no cambia; hacia abajo la fila sí (F4 tres veces)." },
+];
+
 /** Arma una referencia como 'Hoja 1'!$A$1:$B$10. */
 export function armarReferencia(
   hoja: string,
   desde: string,
   hasta: string,
-  fija: boolean,
+  fija: boolean | Fijar,
   libro = "",
 ): string {
+  const modo: Fijar = fija === true ? "todo" : fija === false ? "no" : fija;
+  const col = modo === "todo" || modo === "columna" ? "$" : "";
+  const fil = modo === "todo" || modo === "fila" ? "$" : "";
   const celda = (c: string) => {
     const m = c
       .trim()
       .toUpperCase()
       .match(/^\$?([A-Z]{1,3})?\$?(\d+)?$/);
     if (!m || (!m[1] && !m[2])) return c.trim();
-    return fija
-      ? `${m[1] ? `$${m[1]}` : ""}${m[2] ? `$${m[2]}` : ""}`
-      : `${m[1] ?? ""}${m[2] ?? ""}`;
+    return `${m[1] ? `${col}${m[1]}` : ""}${m[2] ? `${fil}${m[2]}` : ""}`;
   };
   const rango = desde.trim()
     ? `${celda(desde)}${hasta.trim() ? `:${celda(hasta)}` : ""}`
@@ -287,6 +300,8 @@ export interface Accion {
   campos: Campo[];
   /** El código con {id} donde va cada campo. */
   codigo: string;
+  /** Tema para agrupar la lista (Consultas, Fechas, Archivos…). */
+  grupo?: string;
 }
 
 const c = (

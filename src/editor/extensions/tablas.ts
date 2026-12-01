@@ -4,6 +4,7 @@ import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { columnResizingPluginKey, TableMap } from '@tiptap/pm/tables'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
+import { ponerAtributos } from '../atributosNodo'
 
 export type AlineaTabla = 'left' | 'center' | 'right'
 export type DensidadTabla = 'compacta' | 'normal' | 'amplia'
@@ -107,7 +108,7 @@ export const TablaCV = Table.extend({
           if (dispatch) {
             t.node.descendants((n, p) => {
               if (n.type.name === 'tableCell' || n.type.name === 'tableHeader') {
-                tr.setNodeMarkup(t.start + p, undefined, { ...n.attrs, colwidth: Array(n.attrs.colspan).fill(ancho) })
+                ponerAtributos(tr, t.start + p, { colwidth: Array(n.attrs.colspan).fill(ancho) })
                 return false
               }
               return true
@@ -120,7 +121,7 @@ export const TablaCV = Table.extend({
         ({ state, tr, dispatch }: CommandProps) => {
           const f = findParentNode((n) => n.type.name === 'tableRow')(state.selection)
           if (!f) return false
-          if (dispatch) tr.setNodeMarkup(f.pos, undefined, { ...f.node.attrs, alto: px })
+          if (dispatch) ponerAtributos(tr, f.pos, { alto: px })
           return true
         },
     }
@@ -221,7 +222,7 @@ function congelarAnchos(view: EditorView, celdaPos: number): void {
       const rect = map.findCell(p)
       const cw: number[] = []
       for (let c = rect.left; c < rect.right; c++) cw.push(reales[c] || 100)
-      tr.setNodeMarkup(tablaPos + 1 + p, undefined, { ...n.attrs, colwidth: cw })
+      ponerAtributos(tr, tablaPos + 1 + p, { colwidth: cw })
       return false
     }
     return true
@@ -280,7 +281,7 @@ function pluginAltoFila() {
             for (let d = $p.depth; d >= 0; d--) if ($p.node(d).type.name === 'tableRow') filaPos = $p.before(d)
             const nodo = filaPos >= 0 ? view.state.doc.nodeAt(filaPos) : view.state.doc.nodeAt(arrastre.pos)
             const posFinal = filaPos >= 0 ? filaPos : arrastre.pos
-            if (nodo && nodo.type.name === 'tableRow') view.dispatch(view.state.tr.setNodeMarkup(posFinal, undefined, { ...nodo.attrs, alto: h }))
+            if (nodo && nodo.type.name === 'tableRow') view.dispatch(ponerAtributos(view.state.tr, posFinal, { alto: h }))
             arrastre = null
           }
           window.addEventListener('mousemove', mover)

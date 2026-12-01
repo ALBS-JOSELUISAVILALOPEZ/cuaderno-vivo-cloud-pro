@@ -11,7 +11,7 @@ import excel from "highlight.js/lib/languages/excel";
 import { Plugin, PluginKey, Selection, TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import type { Editor } from "@tiptap/core";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useCallback, useRef, useState } from "react";
 import {
   Check,
   Copy,
@@ -28,6 +28,7 @@ import {
   tamanoLegible,
 } from "../../lib/archivos";
 import { EstadoCodigo, PanelCodigo, useVerificacion } from "./CodigoRevision";
+import { Flotante } from "../../components/Flotante";
 
 // «Crear fórmula» y las acciones guiadas se cargan solo al abrirlas (no pesan al abrir la app)
 const CrearCodigo = lazy(() => import("./CrearCodigo"));
@@ -616,6 +617,15 @@ function VistaCodigo({
 }: ReactNodeViewProps) {
   const [copiado, setCopiado] = useState(false);
   const [abierto, setAbierto] = useState<"revision" | "crear" | null>(null);
+  // «Crear fórmula» queda montado después de abrirlo una vez: al cerrarlo y volver, sigue lo avanzado
+  const [crearMontado, setCrearMontado] = useState(false);
+  const cab = useRef<HTMLDivElement>(null);
+  const ancla = useCallback(
+    () =>
+      (cab.current?.closest(".cv-codigo-bloque") as HTMLElement | null) ??
+      cab.current,
+    [],
+  );
   const panel = abierto === "revision";
   const setPanel = (f: (x: boolean) => boolean) =>
     setAbierto((a) => (f(a === "revision") ? "revision" : null));
@@ -625,7 +635,7 @@ function VistaCodigo({
   const gp = getPos as () => number | undefined;
   return (
     <NodeViewWrapper className="cv-codigo-bloque">
-      <div className="cv-codigo-cab" contentEditable={false}>
+      <div className="cv-codigo-cab" contentEditable={false} ref={cab}>
         <select
           value={lang}
           disabled={!editor.isEditable}
@@ -659,7 +669,10 @@ function VistaCodigo({
         {CON_CREAR.has(lang) && (
           <button
             className={`btn-icono cv-cod-crear ${abierto === "crear" ? "on" : ""}`}
-            onClick={() => setAbierto((a) => (a === "crear" ? null : "crear"))}
+            onClick={() => {
+              setCrearMontado(true);
+              setAbierto((a) => (a === "crear" ? null : "crear"));
+            }}
             aria-expanded={abierto === "crear"}
             title={
               lang === "excel" || lang === "dax"
@@ -694,27 +707,39 @@ function VistaCodigo({
           </select>
         )}
       </div>
+      {/* los paneles flotan sobre la página: no empujan el bloque a otra cara ni se cortan */}
       {panel && v?.revisado && (
-        <PanelCodigo
-          v={v}
-          lang={lang}
-          texto={texto}
-          editor={editor}
-          getPos={gp}
-          onCerrar={() => setAbierto(null)}
-        />
-      )}
-      {abierto === "crear" && (
-        <Suspense fallback={<div className="cv-cod-panel">Cargando…</div>}>
-          <CrearCodigo
-            key={lang}
+        <Flotante ancla={ancla} etiqueta="Revisión del código">
+          <PanelCodigo
+            v={v}
             lang={lang}
             texto={texto}
             editor={editor}
             getPos={gp}
             onCerrar={() => setAbierto(null)}
           />
-        </Suspense>
+        </Flotante>
+      )}
+      {crearMontado && CON_CREAR.has(lang) && (
+        <Flotante
+          ancla={ancla}
+          visible={abierto === "crear"}
+          etiqueta={
+            lang === "excel" || lang === "dax" ? "Crear fórmula" : "Acciones guiadas"
+          }
+        >
+          <Suspense fallback={<div className="cv-cod-panel">Cargando…</div>}>
+            <CrearCodigo
+              key={lang}
+              lang={lang}
+              texto={texto}
+              editor={editor}
+              getPos={gp}
+              visible={abierto === "crear"}
+              onCerrar={() => setAbierto(null)}
+            />
+          </Suspense>
+        </Flotante>
       )}
       <pre className={`cv-codigo hljs language-${lang}`}>
         <NodeViewContent<"code"> as="code" />

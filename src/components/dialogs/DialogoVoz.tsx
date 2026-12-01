@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { textoSeleccionCaras } from '../../editor/seleccionCaras'
 import { Pause, Play, Square, Volume2 } from 'lucide-react'
 import { Modal, Campo } from './Modal'
 import { editorDestino } from './util'
@@ -22,7 +23,8 @@ export function DialogoVoz() {
   const [genero, setGenero] = useState<'todas' | 'mujer' | 'hombre'>('todas')
   const [soloEspanol, setSoloEspanol] = useState(true)
   const ed = editorDestino()
-  const seleccion = ed && !ed.state.selection.empty ? ed.state.doc.textBetween(ed.state.selection.from, ed.state.selection.to, '\n') : ''
+  // lo seleccionado, aunque cruce varias caras
+  const seleccion = textoSeleccionCaras() || (ed && !ed.state.selection.empty ? ed.state.doc.textBetween(ed.state.selection.from, ed.state.selection.to, '\n') : '')
   const [que, setQue] = useState<Que>(seleccion ? 'seleccion' : 'cara')
   const caras = useMemo(() => (cuadernoId ? carasDeCuaderno(b, cuadernoId) : []), [b, cuadernoId])
   const iActiva = Math.max(0, caras.findIndex((c) => c.id === caraActiva))

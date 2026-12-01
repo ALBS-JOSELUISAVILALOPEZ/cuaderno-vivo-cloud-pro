@@ -87,6 +87,12 @@ describe("crear fórmula", () => {
   });
   it("arma referencias a otra hoja", () => {
     expect(armarReferencia("", "a1", "b10", false)).toBe("A1:B10");
+    // las cuatro formas de F4
+    expect(armarReferencia("", "B2", "", "todo")).toBe("$B$2");
+    expect(armarReferencia("", "B2", "", "fila")).toBe("B$2");
+    expect(armarReferencia("", "B2", "", "columna")).toBe("$B2");
+    expect(armarReferencia("", "$B$2", "", "no")).toBe("B2");
+    expect(armarReferencia("", "A", "A", "columna")).toBe("$A:$A");
     expect(armarReferencia("Hoja2", "A1", "", true)).toBe("Hoja2!$A$1");
     expect(armarReferencia("Hoja 1", "A2", "D100", true)).toBe(
       "'Hoja 1'!$A$2:$D$100",

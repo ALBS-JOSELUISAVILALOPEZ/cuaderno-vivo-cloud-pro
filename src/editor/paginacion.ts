@@ -506,6 +506,29 @@ function prepararSiguiente(caraId: string): boolean {
   return false
 }
 
+/**
+ * Deja en la cara la parte izquierda de un bloque partido borrando desde el corte hasta el final, en
+ * vez de reemplazar el bloque: el bloque sigue siendo «el mismo» para el historial de deshacer. Luego
+ * pone los atributos de la parte izquierda (splitId) a lo largo del borde del corte. Si el resultado
+ * no queda idéntico a «izq», devuelve false (y se usa el reemplazo de siempre).
+ */
+function recortarEnSitio(tr: Transaction, pos: number, indice: number, corte: number, izq: PMNode): boolean {
+  try {
+    tr.delete(corte, tr.doc.content.size)
+    const ajustar = (enPos: number, objetivo: PMNode): boolean => {
+      const actual = tr.doc.nodeAt(enPos)
+      if (!actual || actual.type !== objetivo.type || actual.childCount !== objetivo.childCount) return false
+      for (const k of Object.keys(objetivo.attrs)) if (actual.attrs[k] !== objetivo.attrs[k]) tr.setNodeAttribute(enPos, k, objetivo.attrs[k])
+      if (objetivo.isTextblock || !objetivo.lastChild || !actual.lastChild) return true
+      return ajustar(enPos + actual.nodeSize - 1 - actual.lastChild.nodeSize, objetivo.lastChild)
+    }
+    if (!ajustar(pos, izq)) return false
+    return tr.doc.childCount === indice + 1 && !!tr.doc.lastChild?.eq(izq)
+  } catch {
+    return false
+  }
+}
+
 function empujar(caraId: string, ed: Editor, corte: number) {
   if (!prepararSiguiente(caraId)) return
   esperandoHoja.delete(caraId)
@@ -559,9 +582,15 @@ function empujar(caraId: string, ed: Editor, corte: number) {
     tamTotal -= ult.nodeSize
   }
 
-  const tr = view.state.tr
-  if (izq) tr.replaceWith(pos, doc.content.size, izq)
-  else tr.delete(desde, doc.content.size)
+  let tr = view.state.tr
+  if (izq) {
+    // Se recorta el bloque en su sitio (no se reemplaza): así Ctrl+Z de lo que cambiaste en él
+    // (un dato, el ancho, la letra…) sigue funcionando después de que el paginado lo parta.
+    if (!recortarEnSitio(tr, pos, i, efectivo, izq)) {
+      tr = view.state.tr
+      tr.replaceWith(pos, doc.content.size, izq)
+    }
+  } else tr.delete(desde, doc.content.size)
   tr.setMeta('addToHistory', false).setMeta('paginacion', true)
   if (cursor != null) {
     try {

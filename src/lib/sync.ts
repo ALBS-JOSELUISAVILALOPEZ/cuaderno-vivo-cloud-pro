@@ -110,8 +110,14 @@ export function enSerie<T>(f: () => Promise<T>): Promise<T> {
   return r
 }
 
+/** Fila aparte para el historial de las calculadoras: la fila «meta» sigue siendo chica y se sube solo lo que cambió. */
+export const ID_HIST_CALC = 'historial-calc'
+
 export function aFilas(b: Biblioteca, c: Contenidos): Fila[] {
-  const filas: Fila[] = [{ id: 'meta', kind: 'meta', parent_id: null, position: 0, title: 'meta', data: { ...b.meta, version: b.version, esquema: ESQUEMA_APP }, content: null, deleted: false }]
+  const { historialCalc, ...meta } = b.meta
+  const filas: Fila[] = [{ id: 'meta', kind: 'meta', parent_id: null, position: 0, title: 'meta', data: { ...meta, version: b.version, esquema: ESQUEMA_APP }, content: null, deleted: false }]
+  // lleva «esquema»: una app anterior que la lea primero también se detiene y pide recargar
+  if (historialCalc) filas.push({ id: ID_HIST_CALC, kind: 'meta', parent_id: null, position: 1, title: 'historial de calculadoras', data: { esquema: ESQUEMA_APP, lista: historialCalc }, content: null, deleted: false })
   b.tomoIds.forEach((tid, i) => {
     const t = b.tomos[tid]
     filas.push({ id: tid, kind: 'tomo', parent_id: null, position: i, title: t.titulo, data: { creado: t.creado, ...(t.descripcion ? { descripcion: t.descripcion } : {}) }, content: null, deleted: false })
@@ -148,12 +154,15 @@ export function deFilas(filas: Fila[]): { biblioteca: Biblioteca; contenidos: Co
   const c: Contenidos = {}
   const vivas = filas.filter((f) => !f.deleted)
   const hijos = (kind: Fila['kind'], padre: string | null) => vivas.filter((f) => f.kind === kind && f.parent_id === padre).sort((a, z) => a.position - z.position)
-  const meta = vivas.find((f) => f.kind === 'meta')
+  const meta = vivas.find((f) => f.id === 'meta') ?? vivas.find((f) => f.kind === 'meta' && f.id !== ID_HIST_CALC)
   if (meta) {
-    const { esquema: _e, ...resto } = meta.data as Biblioteca['meta'] & { esquema?: number }
+    const { esquema: _e, historialCalc: _h, ...resto } = meta.data as Biblioteca['meta'] & { esquema?: number }
     void _e
+    void _h
     b.meta = { ...b.meta, ...resto }
   }
+  const hist = vivas.find((f) => f.id === ID_HIST_CALC)
+  if (hist && Array.isArray(hist.data.lista)) b.meta.historialCalc = hist.data.lista as Biblioteca['meta']['historialCalc']
   for (const t of hijos('tomo', null)) {
     b.tomos[t.id] = { id: t.id, titulo: t.title, libroIds: [], creado: Number(t.data.creado) || Date.now(), ...desc(t) }
     b.tomoIds.push(t.id)

@@ -8,6 +8,8 @@ import { Espacio } from './components/Espacio'
 import { Dialogos } from './components/Dialogos'
 import { Toast, TooltipNota } from './components/Avisos'
 import { useAtajosGlobales, moverCara } from './hooks/useAtajosGlobales'
+import { instalarSeleccionCaras } from './editor/seleccionCaras'
+import { PanelesCalc } from './components/calc/PanelesCalc'
 
 export default function App() {
   const tema = useStore((s) => s.ui.tema)
@@ -67,6 +69,9 @@ export default function App() {
     const z = Math.max(0.3, Math.min(1, Math.floor(((window.innerWidth - 24) / 800) * 20) / 20))
     st.setUI({ sidebarAbierto: false, ...(st.ui.zoom === 1 ? { zoom: z } : {}) })
   }, [cargado])
+
+  // seleccionar arrastrando de una cara a otra (y Shift+clic, Ctrl+A dos veces)
+  useEffect(() => instalarSeleccionCaras(), [])
 
   useEffect(() => {
     document.documentElement.dataset.theme = tema === 'oscuro' ? 'dark' : 'light'
@@ -136,6 +141,7 @@ export default function App() {
         </div>
       )}
       <Dialogos />
+      <PanelesCalc />
       <Toast />
       <TooltipNota />
     </div>
