@@ -1,3 +1,5 @@
+import { Suspense, type ReactNode } from 'react'
+import { cargaPerezosa } from './cargaPerezosa'
 import { BookOpen } from 'lucide-react'
 import { useStore, getStore } from '../store/useStore'
 import { Modal } from './dialogs/Modal'
@@ -9,9 +11,13 @@ import { DialogoExportar, DialogoImportar } from './dialogs/DialogosArchivo'
 import { DialogoAjustes, DialogoAtajos } from './dialogs/DialogosAjustes'
 import { DialogoIA, DialogoRepaso } from './dialogs/DialogosEstudio'
 import { DialogoVoz } from './dialogs/DialogoVoz'
-import { DialogoCuestionario } from './dialogs/DialogoCuestionario'
 import type { NivelNodo } from '../types'
 import type { AccionIA } from '../lib/ia'
+
+// Ventanas grandes que se descargan solo al abrirlas (la página inicial pesa menos)
+const DialogoCuestionario = cargaPerezosa(() => import('./dialogs/DialogoCuestionario').then((m) => m.DialogoCuestionario))
+const DialogoPlantillasApuntes = cargaPerezosa(() => import('./dialogs/DialogoPlantillasApuntes').then((m) => m.DialogoPlantillasApuntes))
+const Perezoso = ({ children }: { children: ReactNode }) => <Suspense fallback={null}>{children}</Suspense>
 
 /** Muestra la ventana que pida el estado (ui.dialogo). */
 export function Dialogos() {
@@ -45,6 +51,12 @@ export function Dialogos() {
       return <DialogoAdjunto key={k} />
     case 'protocolo':
       return <DialogoProtocolo key={k} />
+    case 'plantillasApuntes':
+      return (
+        <Perezoso key={k}>
+          <DialogoPlantillasApuntes />
+        </Perezoso>
+      )
     case 'repregunta':
       return <DialogoRepregunta key={k} />
     case 'enlace':
@@ -72,7 +84,11 @@ export function Dialogos() {
     case 'ia':
       return <DialogoIA key={k} accion={x.accion as AccionIA | undefined} />
     case 'cuestionario':
-      return <DialogoCuestionario key={k} caraId={x.caraId} alcance={x.alcance} />
+      return (
+        <Perezoso key={k}>
+          <DialogoCuestionario caraId={x.caraId} alcance={x.alcance} />
+        </Perezoso>
+      )
     case 'voz':
       return <DialogoVoz key={k} />
     case 'guia':
@@ -97,7 +113,7 @@ function DialogoGuia() {
         <h3>Escribir</h3>
         <p>Haz clic en cualquier parte de la hoja para escribir allí; un clic en otra parte de una línea vacía la mueve ahí (al borde izquierdo, si tocas el borde). En una línea vacía, la flecha derecha corre el inicio un espacio a la derecha y la flecha izquierda o Retroceso un espacio a la izquierda; Supr borra lo que está a la derecha y las flechas arriba y abajo cambian de línea. El tamaño de letra se escribe en la casilla (Enter) o se elige de la lista; el tamaño y el tipo de letra se aplican solo a lo seleccionado o a lo que escribas a continuación. Tab y Shift+Tab cambian el nivel de las listas (1 → 1.1 → 1.1.1).</p>
         <h3>Estudiar</h3>
-        <p>Inserta un Protocolo de 6 partes en la versión que elijas (con íconos y Oracle HCM u otras ERP, con íconos y Oracle HCM, o la original con la implementación larga), con o sin el punto 6 de preguntas y respuestas, o pega un contenido ya listo para repartirlo. Con el cursor dentro de un protocolo, la barra «Protocolo» agrega una pregunta o quita una parte. Las repreguntas, notas al margen y comentarios se anclan al texto. Repaso convierte tus protocolos y repreguntas en tarjetas.</p>
+        <p>Inserta un Protocolo de 6 partes en la versión que elijas (con íconos y Oracle HCM u otras ERP, con íconos y Oracle HCM, o la original con la implementación larga), con o sin el punto 6 de preguntas y respuestas, o pega un contenido ya listo para repartirlo. Con el cursor dentro de un protocolo, la barra «Protocolo» agrega una pregunta o quita una parte. Las repreguntas, notas al margen y comentarios se anclan al texto. Repaso convierte tus protocolos y repreguntas en tarjetas (y, con una IA, corrige lo que respondes con tus palabras). En Insertar › Plantilla de apuntes tienes Cornell, SQ3R, Feynman, Eisenhower y 26 más. En Herramientas: Cuestionario con IA (examen o simulacro con nota, historial y «Qué domino») y Conversar con la IA (en un panel o escrito en la cara).</p>
         <h3>Biblioteca e Índice</h3>
         <p>La Biblioteca organiza (crear, renombrar, mover, duplicar, eliminar). El Índice temático reúne los temas del encabezado de cada cara, títulos, protocolos, tablas y figuras, y lleva a cada uno con un clic.</p>
         <h3>Tus datos</h3>

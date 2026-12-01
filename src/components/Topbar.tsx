@@ -80,13 +80,14 @@ import {
   AlignRight,
   AlignJustify,
   RemoveFormatting,
+  LayoutTemplate,
 } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { useStore, getStore } from "../store/useStore";
 import { Menu, type ItemMenu } from "./Menu";
 import { BuscadorOpciones, type Opcion } from "./BuscadorOpciones";
 import { editorDestino } from "./dialogs/util";
-import { abrirConversacionConSeleccion } from "./PanelConversacion";
+import { abrirConversacionConSeleccion } from "./ConversacionPerezosa";
 import { CALCULADORAS } from "../lib/calc/laboral";
 import { guardarAhora } from "../store/persistencia";
 import { useNube } from "../lib/autosync";
@@ -518,6 +519,7 @@ function BarraTinta() {
 /** Otras palabras con las que se encuentra cada opción en el buscador (sinónimos, inglés, lo que uno escribiría). */
 const CLAVES: Record<string, string> = {
   "Conversar con la IA": "chat preguntar tutor conversación explicar entrevista feynman claude chatgpt gemini internet",
+  "Plantilla de apuntes (Cornell, SQ3R…)": "cornell sq3r feynman kanban eisenhower ishikawa 5w1h zettelkasten bullet journal gtd mapa conceptual tabla esquema resumen tarjetas plantillas metodo apuntes notas",
   "Cuestionario con IA": "examen prueba test simulacro quiz evaluación preguntas nota entrevista práctica dominio historial",
   Negrita: "bold grueso resaltar",
   Cursiva: "italic italica inclinada",
@@ -758,6 +760,11 @@ export function Topbar() {
       etiqueta: "Repregunta",
       icono: <MessageCircleQuestion size={15} />,
       accion: () => abrir("repregunta"),
+    },
+    {
+      etiqueta: "Plantilla de apuntes (Cornell, SQ3R…)",
+      icono: <LayoutTemplate size={15} />,
+      accion: () => abrir("plantillasApuntes"),
     },
     {
       etiqueta: "Nota al margen",

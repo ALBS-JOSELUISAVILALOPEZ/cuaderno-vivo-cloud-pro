@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowDownToLine, Check, Copy, GraduationCap, Maximize2, MessageSquare, Minimize2, Pencil, Plus, Quote, RotateCcw, Send, Trash2, Volume2, X } from 'lucide-react'
 import {
-  abrirConversacion,
   borrarConversacion,
   cambiarConversacion,
   cargarConversaciones,
@@ -93,6 +92,7 @@ function pasarALaCara(ms: Mensaje[], conFoco = true): boolean {
   return true
 }
 
+/** El panel (se carga aparte, solo cuando lo abres). */
 export function PanelConversacion() {
   useConversacion()
   const abierto = panelAbierto()
@@ -456,12 +456,4 @@ function Panel() {
       </footer>
     </aside>
   )
-}
-
-/** Abre el panel citando lo que esté seleccionado en la hoja. */
-export function abrirConversacionConSeleccion() {
-  const ed = editorDestino()
-  const t = textoSeleccionado(ed)
-  const caraId = getStore().ui.caraActivaId
-  abrirConversacion(t.trim() && caraId ? { texto: t, caraId } : null)
 }

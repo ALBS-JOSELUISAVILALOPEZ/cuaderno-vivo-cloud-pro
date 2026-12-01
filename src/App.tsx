@@ -11,7 +11,7 @@ import { useAtajosGlobales, moverCara } from './hooks/useAtajosGlobales'
 import { instalarSeleccionCaras } from './editor/seleccionCaras'
 import { PanelesCalc } from './components/calc/PanelesCalc'
 import { Lector } from './components/Lector'
-import { PanelConversacion } from './components/PanelConversacion'
+import { ConversacionPerezosa } from './components/ConversacionPerezosa'
 
 export default function App() {
   const tema = useStore((s) => s.ui.tema)
@@ -145,7 +145,7 @@ export default function App() {
       <Dialogos />
       <PanelesCalc />
       <Lector />
-      <PanelConversacion />
+      <ConversacionPerezosa />
       <Toast />
       <TooltipNota />
     </div>
