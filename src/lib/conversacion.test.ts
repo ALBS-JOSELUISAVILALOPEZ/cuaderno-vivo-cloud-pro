@@ -9,7 +9,6 @@ import {
   conversaciones,
   instruccionConversacion,
   LIMITE_CHARLA,
-  MAX_MENSAJES,
   nuevaConversacion,
   sanearHtml,
   tituloDe,
@@ -74,13 +73,21 @@ describe('conversación: HTML seguro y fuentes', () => {
 
 describe('conversación: lista guardada', () => {
   beforeEach(() => _reiniciarConversaciones())
-  it('crea, titula con la primera pregunta, limita mensajes y borra', () => {
+  it('crea, titula con la primera pregunta, no recorta nada solo y borra', () => {
     const c = nuevaConversacion('libre', 'c1')
     expect(conversacionActual()?.id).toBe('c1')
     cambiarConversacion(c.id, (x) => ({ ...x, mensajes: [m('yo', '¿Qué es la CTS?')] }))
     expect(conversacionActual()?.titulo).toBe('¿Qué es la CTS?')
-    cambiarConversacion(c.id, (x) => ({ ...x, mensajes: Array.from({ length: MAX_MENSAJES + 5 }, (_, i) => m('yo', `n${i}`)) }))
-    expect(conversacionActual()?.mensajes.length).toBe(MAX_MENSAJES)
+    cambiarConversacion(c.id, (x) => ({ ...x, mensajes: [...x.mensajes, ...Array.from({ length: 400 }, (_, i) => m('yo', `n${i}`))] }))
+    expect(conversacionActual()?.mensajes.length).toBe(401)
+    expect(conversacionActual()?.mensajes[0].texto).toBe('¿Qué es la CTS?')
+    for (let i = 0; i < 70; i++) {
+      const x = nuevaConversacion('libre', `k${i}`)
+      cambiarConversacion(x.id, (y) => ({ ...y, mensajes: [m('yo', `p${i}`)] }))
+    }
+    expect(conversaciones().length).toBe(71)
+    expect(conversaciones().some((x) => x.id === 'c1')).toBe(true)
+    for (let i = 0; i < 70; i++) borrarConversacion(`k${i}`)
     // una nueva vacía reemplaza a otra vacía, no a las que tienen mensajes
     nuevaConversacion('libre', 'c2')
     nuevaConversacion('libre', 'c3')

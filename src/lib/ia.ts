@@ -222,6 +222,7 @@ async function pedirClaudeNavegador(clave: string, modelo: string, prompt: strin
     if (r.stop_reason === 'refusal') throw new Error('Claude no quiso responder a este texto. Prueba con otro fragmento.')
     const salida = textoConFuentes(bloques as BloqueClaude[])
     if (!salida) throw new Error('La respuesta llegó vacía.')
+    if (r.stop_reason === 'pause_turn') return `${salida}\n\n[La búsqueda tomó demasiado tiempo: la respuesta puede estar incompleta. Pide que siga.]`
     if (r.stop_reason === 'max_tokens') return `${salida}\n\n[La respuesta se cortó por largo: usa un fragmento más corto.]`
     return salida
   } catch (e) {

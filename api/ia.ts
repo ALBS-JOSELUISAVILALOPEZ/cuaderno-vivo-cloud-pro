@@ -123,8 +123,16 @@ async function claude(prompt: string, modelo: string, esfuerzo: Esfuerzo, intern
     const herramientas: Anthropic.Beta.BetaToolUnion[] | undefined = internet ? [{ type: 'web_search_20260209', name: 'web_search', max_uses: 5 }] : undefined
     let r: Anthropic.Beta.BetaMessage | undefined
     const bloques: Anthropic.Beta.BetaContentBlock[] = []
-    // con búsqueda en internet, una respuesta larga puede venir «en pausa»: se le pide seguir (máximo 3 veces)
+    // con búsqueda en internet, una respuesta larga puede venir «en pausa»: se le pide seguir (máximo 3 veces),
+    // siempre dentro de los 300 s que Vercel da a la función
+    const inicio = Date.now()
+    let cortada = false
     for (let vuelta = 0; vuelta < 4; vuelta++) {
+      const resta = 285_000 - (Date.now() - inicio)
+      if (resta < 15_000) {
+        cortada = true
+        break
+      }
       r = await client.beta.messages
         .stream({
           model: modelo,
@@ -134,7 +142,7 @@ async function claude(prompt: string, modelo: string, esfuerzo: Esfuerzo, intern
           output_config: { effort: esfuerzo },
           ...(herramientas ? { tools: herramientas } : {}),
           messages: mensajes,
-        })
+        }, { timeout: resta, maxRetries: vuelta === 0 ? 1 : 0 })
         .finalMessage()
       bloques.push(...r.content)
       if (r.stop_reason !== 'pause_turn') break
@@ -144,6 +152,7 @@ async function claude(prompt: string, modelo: string, esfuerzo: Esfuerzo, intern
     if (r.stop_reason === 'refusal') throw new Fallo(422, 'Claude no quiso responder a este texto. Prueba con otro fragmento.')
     const salida = textoConFuentes(bloques)
     if (!salida) throw new Fallo(502, 'Claude devolvió una respuesta vacía.')
+    if (cortada || r.stop_reason === 'pause_turn') return `${salida}\n\n[La búsqueda tomó demasiado tiempo: la respuesta puede estar incompleta. Pide que siga.]`
     return r.stop_reason === 'max_tokens' ? `${salida}\n\n[La respuesta se cortó por largo: usa un fragmento más corto.]` : salida
   } catch (e) {
     if (e instanceof Fallo) throw e

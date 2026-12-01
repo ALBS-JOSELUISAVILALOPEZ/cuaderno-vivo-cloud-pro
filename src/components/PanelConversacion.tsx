@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowDownToLine, Check, Copy, GraduationCap, Maximize2, MessageSquare, Minimize2, Pencil, Plus, Quote, RotateCcw, Send, Trash2, Volume2, X } from 'lucide-react'
 import {
   borrarConversacion,
@@ -10,6 +10,8 @@ import {
   elegirConversacion,
   instruccionConversacion,
   MODOS_TUTOR,
+  MUCHAS_CONVERSACIONES,
+  MUCHOS_MENSAJES,
   nuevaConversacion,
   panelAbierto,
   sanearHtml,
@@ -57,6 +59,17 @@ export const sinMarkdown = (t: string) =>
     .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '$1')
     .trim()
 
+/** HTML de cada respuesta, calculado una sola vez (las conversaciones largas no se vuelven lentas). */
+const cacheHtml = new WeakMap<Mensaje, string>()
+function htmlDe(m: Mensaje): string {
+  let h = cacheHtml.get(m)
+  if (h === undefined) {
+    h = sanearHtml(markdownAHTML(m.texto))
+    cacheHtml.set(m, h)
+  }
+  return h
+}
+
 /** Caras que entran como apuntes según el contexto elegido. */
 function carasDelContexto(ctx: ContextoConv): string[] {
   const s = getStore()
@@ -88,8 +101,9 @@ function pasarALaCara(ms: Mensaje[], conFoco = true): boolean {
     .join('')
   const json = htmlAJSON(sanearHtml(html))
   const ch = conFoco ? ed.chain().focus() : ed.chain()
-  ch.insertContent(json.content ?? []).run()
-  return true
+  const ok = ch.insertContent(json.content ?? []).run()
+  if (!ok) getStore().avisar('No se pudo escribir en ese lugar de la hoja. Pon el cursor en una línea vacía y vuelve a intentar.', 'error')
+  return ok
 }
 
 /** El panel (se carga aparte, solo cuando lo abres). */
@@ -226,7 +240,6 @@ function Panel() {
     return `Hoja ${numeracion(b, id).hoja} · ${c.titulo}`
   }
 
-  const html = useMemo(() => new Map((conv?.mensajes ?? []).filter((m) => m.rol === 'ia').map((m) => [m.id, sanearHtml(markdownAHTML(m.texto))])), [conv?.mensajes])
 
   return (
     <aside className={`cv-conv no-imprimir ${ancho ? 'ancho' : ''}`} aria-label="Conversación con la IA">
@@ -314,6 +327,13 @@ function Panel() {
           <input type="checkbox" checked={enCara} onChange={(e) => setEnCara(e.target.checked)} /> Escribir también en la cara
         </label>
       </div>
+      {(lista.length > MUCHAS_CONVERSACIONES || nMensajes > MUCHOS_MENSAJES) && (
+        <p className="cv-aviso cv-conv-orden">
+          {nMensajes > MUCHOS_MENSAJES
+            ? 'Esta conversación ya es muy larga: la IA solo lee lo más reciente. Empieza una nueva (esta queda guardada) o pasa a la cara lo que quieras conservar.'
+            : `Tienes ${lista.length} conversaciones guardadas en este equipo. Pasa a la cara las que quieras conservar y borra las que ya no uses.`}
+        </p>
+      )}
       <p className="cv-ayuda cv-conv-modo">
         {info.detalle} <UsoIA limites={ajustes?.limites} corto />
       </p>
@@ -356,7 +376,7 @@ function Panel() {
                 </div>
               </div>
             ) : m.rol === 'ia' ? (
-              <div className="cv-conv-texto cv-md" dangerouslySetInnerHTML={{ __html: html.get(m.id) ?? '' }} />
+              <div className="cv-conv-texto cv-md" dangerouslySetInnerHTML={{ __html: htmlDe(m) }} />
             ) : (
               <div className="cv-conv-texto">{m.texto}</div>
             )}

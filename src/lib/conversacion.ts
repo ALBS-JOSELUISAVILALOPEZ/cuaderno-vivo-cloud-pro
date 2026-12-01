@@ -134,8 +134,9 @@ export function sanearHtml(html: string): string {
 
 /* ------------------------------------------------------------------ estado (panel) */
 
-export const MAX_CONVERSACIONES = 30
-export const MAX_MENSAJES = 300
+/** Desde aquí el panel sugiere ordenar (nunca se borra nada solo). */
+export const MUCHAS_CONVERSACIONES = 60
+export const MUCHOS_MENSAJES = 200
 
 interface Guardado {
   actual: string | null
@@ -174,7 +175,7 @@ export async function cargarConversaciones(): Promise<void> {
     // si ya empezaste a escribir antes de que terminara de cargar, se juntan (no se pierde nada)
     const previas = g.lista.filter((c) => c && typeof c.id === 'string' && Array.isArray(c.mensajes))
     const nuevas = datos.lista.filter((c) => !previas.some((p) => p.id === c.id))
-    datos = { actual: datos.actual ?? g.actual ?? null, lista: [...nuevas, ...previas].slice(0, MAX_CONVERSACIONES) }
+    datos = { actual: datos.actual ?? g.actual ?? null, lista: [...nuevas, ...previas] }
   }
   cargado = true
   if (porGuardar) guardar()
@@ -215,7 +216,7 @@ export const conversacionActual = (): Conversacion | null => datos.lista.find((c
 export function nuevaConversacion(modo: ModoTutor, id: string): Conversacion {
   const c: Conversacion = { id, titulo: 'Conversación nueva', creada: Date.now(), modo, mensajes: [] }
   // una conversación vacía anterior se reemplaza (no se llena la lista de vacías)
-  datos = { actual: c.id, lista: [c, ...datos.lista.filter((x) => x.mensajes.length)].slice(0, MAX_CONVERSACIONES) }
+  datos = { actual: c.id, lista: [c, ...datos.lista.filter((x) => x.mensajes.length)] }
   guardar()
   return c
 }
@@ -232,7 +233,7 @@ export function cambiarConversacion(id: string, f: (c: Conversacion) => Conversa
     lista: datos.lista.map((c) => {
       if (c.id !== id) return c
       const n = f(c)
-      return { ...n, mensajes: n.mensajes.slice(-MAX_MENSAJES), titulo: n.titulo === 'Conversación nueva' || !n.titulo ? tituloDe(n.mensajes) : n.titulo }
+      return { ...n, titulo: n.titulo === 'Conversación nueva' || !n.titulo ? tituloDe(n.mensajes) : n.titulo }
     }),
   }
   guardar()

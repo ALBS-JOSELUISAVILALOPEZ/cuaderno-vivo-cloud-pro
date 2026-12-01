@@ -525,7 +525,7 @@ export function nota(correcciones: (Correccion | undefined)[], n: number): { sob
   return { sobre20: Math.round(r * 200) / 10, porcentaje: Math.round(r * 100), puntos: redondear(puntos) }
 }
 
-export const MAX_HISTORIAL_CUESTIONARIOS = 200
+export const MAX_HISTORIAL_CUESTIONARIOS = 1000
 /** Los últimos con el detalle de cada pregunta; los anteriores solo con la nota y las caras. */
 export const CON_DETALLE = 25
 const corta = (s: string | undefined, n = 300) => (s && s.length > n ? s.slice(0, n - 1) + '…' : s || undefined)
