@@ -32,8 +32,8 @@ function Pie({ onAceptar, texto = 'Insertar', deshabilitado }: { onAceptar: () =
 /* ------------------------------------------------------------------ Tabla */
 
 export function DialogoTabla() {
-  const [filas, setFilas] = useState(3)
-  const [columnas, setColumnas] = useState(3)
+  const [filas, setFilas] = useState(1)
+  const [columnas, setColumnas] = useState(1)
   const [cabecera, setCabecera] = useState(true)
   const [ancho, setAncho] = useState<'completo' | 'tres' | 'mitad'>('completo')
   const insertar = () => {

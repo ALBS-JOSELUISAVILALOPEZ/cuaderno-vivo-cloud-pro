@@ -16,6 +16,24 @@ describe('Catálogo de calculadoras', () => {
       if (r.total) expect(Number.isFinite(r.total.valor), c.id).toBe(true)
     }
   })
+  it('las notas son fijas (en la hoja quedan como texto editable); lo que depende de los datos va en avisos', () => {
+    for (const c of CALCULADORAS) {
+      const base = c.calcular(entradasPorDefecto(c)).notas
+      const variantes: Record<string, unknown>[] = []
+      for (const campo of c.campos) {
+        const e: Record<string, unknown> = { ...entradasPorDefecto(c) }
+        if (campo.tipo === 'numero') e[campo.id] = Number(campo.defecto) * 2 + 7
+        else if (campo.tipo === 'check') e[campo.id] = !campo.defecto
+        else if (campo.tipo === 'select') for (const o of campo.opciones ?? []) variantes.push({ ...e, [campo.id]: o.valor })
+        variantes.push(e)
+      }
+      for (const v of variantes) {
+        const r = c.calcular(v as never)
+        if (r.error) continue
+        expect(r.notas, `${c.id}: ${JSON.stringify(v).slice(0, 120)}`).toEqual(base)
+      }
+    }
+  })
   it('no se rompen con campos vacíos o con texto', () => {
     for (const c of CALCULADORAS) {
       const vacias: Record<string, unknown> = {}
@@ -62,8 +80,8 @@ describe('Tareo', () => {
   })
   it('avisa del refrigerio corto y de las líneas que no entiende', () => {
     const r = TAREO.calcular({ ...entradasPorDefecto(TAREO), registro: 'lun 08:00 17:00 30\n08:00' })
-    expect(r.notas.join(' ')).toMatch(/30 min/)
-    expect(r.notas.join(' ')).toMatch(/No pude leer 1/)
+    expect(r.avisos!.join(' ')).toMatch(/30 min/)
+    expect(r.avisos!.join(' ')).toMatch(/No pude leer 1/)
   })
   it('sin marcaciones da un error claro', () => {
     expect(TAREO.calcular({ ...entradasPorDefecto(TAREO), registro: '' }).error).toBeTruthy()
@@ -115,7 +133,7 @@ describe('Comercio', () => {
   })
   it('avisa si no llega al mínimo nocturno', () => {
     const r = COMERCIO.calcular({ ...entradasPorDefecto(COMERCIO), sueldo: 1200, ventas: 0, nocturno: true, rmv: 1130 })
-    expect(r.notas.join(' ')).toMatch(/menor que el mínimo nocturno/)
+    expect(r.avisos!.join(' ')).toMatch(/menor que el mínimo nocturno/)
   })
 })
 
@@ -176,6 +194,33 @@ describe('Planilla', () => {
     const r = PLANILLA.calcular({ ...entradasPorDefecto(PLANILLA), basico: 20000, af: false, otros: 0, noRem: 0, sistema: 'afp', afpAporte: 10, afpPrima: 1.37, afpComision: 0, rma: 12000, quinta: 0, otrosDesc: 0, costo: false })
     // 2000 + 12000×1.37% = 164.4 → neto 17 835.6
     expect(r.total!.valor).toBe(17835.6)
+  })
+  it('boleta: ingresos, descuentos, neto, aportes, provisiones y costo, en ese orden', () => {
+    const r = PLANILLA.calcular({ ...entradasPorDefecto(PLANILLA), basico: 3000, af: true, sistema: 'onp', costo: true })
+    const secciones = r.filas.filter((f) => f.tipo === 'seccion').map((f) => f.etiqueta)
+    expect(secciones).toEqual(['Ingresos', 'Descuentos del trabajador', 'Aportes del empleador', 'Provisiones del mes', 'Costo laboral'])
+    // 3000 + 113 de asignación familiar; ONP 13% de 3113
+    expect(fila(r, 'Total ingresos')).toBeCloseTo(3113, 2)
+    expect(fila(r, 'Total descuentos')).toBeCloseTo(404.69, 2)
+    expect(r.total!.valor).toBeCloseTo(2708.31, 2)
+  })
+  it('días laborados: el básico es proporcional y la gratificación del mes no paga aportes', () => {
+    const r = PLANILLA.calcular({ ...entradasPorDefecto(PLANILLA), basico: 3000, dias: 15, af: false, sistema: 'onp', grati: true, gratiMonto: 0, costo: false })
+    expect(fila(r, 'Remuneración básica')).toBe(1500)
+    expect(fila(r, 'Gratificación')).toBe(3000)
+    expect(fila(r, 'Bonificación extraordinaria')).toBe(270)
+    // ONP solo sobre el básico del mes (1500 × 13% = 195)
+    expect(r.total!.valor).toBeCloseTo(1500 + 3000 + 270 - 195, 2)
+  })
+  it('pequeña empresa: provisiones a la mitad; microempresa: SIS y solo vacaciones', () => {
+    const peq = PLANILLA.calcular({ ...entradasPorDefecto(PLANILLA), regimen: 'pequena', basico: 1200, sistema: 'onp', costo: true })
+    expect(fila(peq, 'Gratificaciones')).toBeCloseTo(100, 4)
+    expect(fila(peq, 'Vacaciones')).toBeCloseTo(50, 4)
+    const mic = PLANILLA.calcular({ ...entradasPorDefecto(PLANILLA), regimen: 'micro', basico: 1200, sistema: 'onp', salud: 'sis', sisMonto: 15, costo: true })
+    expect(fila(mic, 'SIS')).toBe(15)
+    expect(fila(mic, 'Gratificaciones')).toBe(0)
+    expect(fila(mic, 'CTS')).toBe(0)
+    expect(fila(mic, 'Vacaciones')).toBeCloseTo(50, 4)
   })
   it('costo para la empresa con EsSalud y provisiones', () => {
     const r = PLANILLA.calcular({ ...entradasPorDefecto(PLANILLA), basico: 1200, af: false, otros: 0, noRem: 0, sistema: 'onp', costo: true, vidaLey: 0, sctr: 0, rmv: 1130 })

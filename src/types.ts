@@ -1,170 +1,196 @@
-import type { JSONContent } from '@tiptap/core'
+import type { JSONContent } from "@tiptap/core";
 
 /** Tamaños de hoja disponibles. "custom" usa anchoMm/altoMm. */
-export type TamanoHoja = 'A4' | 'A3' | 'A5' | 'Carta' | 'Legal' | 'Oficio' | 'custom'
-export type Orientacion = 'vertical' | 'horizontal'
-export type Trama = 'liso' | 'rayado' | 'cuadriculado' | 'punteado'
-export type ModoCara = 'paginado' | 'expandible'
-export type Alcance = 'cara' | 'hoja' | 'cuaderno' | 'libro' | 'tomo' | 'global'
+export type TamanoHoja =
+  | "A4"
+  | "A3"
+  | "A5"
+  | "Carta"
+  | "Legal"
+  | "Oficio"
+  | "custom";
+export type Orientacion = "vertical" | "horizontal";
+export type Trama = "liso" | "rayado" | "cuadriculado" | "punteado";
+export type ModoCara = "paginado" | "expandible";
+export type Alcance =
+  | "cara"
+  | "hoja"
+  | "cuaderno"
+  | "libro"
+  | "tomo"
+  | "global";
 
 export interface Margenes {
-  top: number
-  right: number
-  bottom: number
-  left: number
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
 }
 
 /** Propiedades físicas de una cara. Cada cara tiene las suyas (independientes). */
 export interface PropsCara {
   // Grupo 1: tamaño, orientación y márgenes
-  tamano: TamanoHoja
-  anchoMm: number
-  altoMm: number
-  orientacion: Orientacion
-  margenes: Margenes
+  tamano: TamanoHoja;
+  anchoMm: number;
+  altoMm: number;
+  orientacion: Orientacion;
+  margenes: Margenes;
   // Grupo 2: trama y regla
-  trama: Trama
-  tramaMm: number
-  tramaColor: string
-  regla: boolean
+  trama: Trama;
+  tramaMm: number;
+  tramaColor: string;
+  regla: boolean;
   // Grupo 3: color de la hoja
-  colorHoja: string
+  colorHoja: string;
   // Grupo 4: letra base de la cara (lo que se escribe sin formato propio)
-  fuenteBase: string
-  tamanoBasePx: number
-  interlineado: number
+  fuenteBase: string;
+  tamanoBasePx: number;
+  interlineado: number;
 }
 
-export type TipoCuaderno = 'estructurado' | 'sesion'
+export type TipoCuaderno = "estructurado" | "sesion";
 
 export interface Tomo {
-  id: string
-  titulo: string
+  id: string;
+  titulo: string;
   /** De qué trata (prólogo). Opcional y editable. */
-  descripcion?: string
-  libroIds: string[]
-  creado: number
+  descripcion?: string;
+  libroIds: string[];
+  creado: number;
 }
 
 export interface Libro {
-  id: string
-  tomoId: string
-  titulo: string
+  id: string;
+  tomoId: string;
+  titulo: string;
   /** De qué trata (prólogo). Opcional y editable. */
-  descripcion?: string
-  cuadernoIds: string[]
-  creado: number
+  descripcion?: string;
+  cuadernoIds: string[];
+  creado: number;
 }
 
 export interface Cuaderno {
-  id: string
-  libroId: string
-  titulo: string
+  id: string;
+  libroId: string;
+  titulo: string;
   /**
    * estructurado = temas en secuencia (p. ej. una ley, artículo por artículo).
    * sesion = «Exploratorio» en pantalla: temas independientes dentro de un mismo curso o programa.
    */
-  tipo: TipoCuaderno
+  tipo: TipoCuaderno;
   /** De qué trata (prólogo). Opcional y editable. */
-  descripcion?: string
-  hojaIds: string[]
-  creado: number
+  descripcion?: string;
+  hojaIds: string[];
+  creado: number;
 }
 
 export interface Hoja {
-  id: string
-  cuadernoId: string
-  titulo: string
-  caraIds: string[]
+  id: string;
+  cuadernoId: string;
+  titulo: string;
+  caraIds: string[];
   /** true si la creó el paginado automático al desbordarse la hoja anterior */
-  autoCreada?: boolean
+  autoCreada?: boolean;
   /**
    * Tipo de lo que hay en esta hoja: estructurado, exploratorio o ambos (una cara puede cerrar un
    * artículo y la otra abrir un tema libre). Sin valor, vale el tipo del cuaderno.
    */
-  tipos?: TipoCuaderno[]
-  creado: number
+  tipos?: TipoCuaderno[];
+  creado: number;
 }
 
 export interface NotaMarginal {
-  id: string
-  texto: string
-  color: string
-  creado: number
+  id: string;
+  texto: string;
+  color: string;
+  creado: number;
 }
 
 export interface ComentarioMsg {
-  id: string
-  autor: string
-  texto: string
-  fecha: number
+  id: string;
+  autor: string;
+  texto: string;
+  fecha: number;
 }
 
 export interface HiloComentario {
-  id: string
-  citado: string
-  mensajes: ComentarioMsg[]
-  resuelto: boolean
+  id: string;
+  citado: string;
+  mensajes: ComentarioMsg[];
+  resuelto: boolean;
 }
 
 export interface TrazoTinta {
-  id: string
-  herramienta: 'lapiz' | 'resaltador'
-  color: string
-  grosor: number
-  puntos: number[] // x,y,presion,x,y,presion... en mm relativos a la hoja
+  id: string;
+  herramienta: "lapiz" | "resaltador";
+  color: string;
+  grosor: number;
+  puntos: number[]; // x,y,presion,x,y,presion... en mm relativos a la hoja
 }
 
 export interface Cara {
-  id: string
-  hojaId: string
+  id: string;
+  hojaId: string;
   /** "Cara A", "Cara B", "Cara C"… editable */
-  titulo: string
+  titulo: string;
   /** Subtítulos del encabezado (ilimitados). Alimentan el Índice temático. */
-  temas: string[]
-  tags: string[]
-  props: PropsCara
-  modo: ModoCara
+  temas: string[];
+  tags: string[];
+  props: PropsCara;
+  modo: ModoCara;
   /** Al pasar de expandible a paginado se congela el alto alcanzado (mm). */
-  altoBloqueadoMm?: number
+  altoBloqueadoMm?: number;
   /** true si su contenido continúa el flujo de la cara anterior (paginado automático). */
-  enlazada?: boolean
-  notas: Record<string, NotaMarginal>
-  comentarios: Record<string, HiloComentario>
-  tinta: TrazoTinta[]
+  enlazada?: boolean;
+  notas: Record<string, NotaMarginal>;
+  comentarios: Record<string, HiloComentario>;
+  tinta: TrazoTinta[];
   /** Alto medido (px) en modo expandible, para reservar espacio sin montar el editor. */
-  altoMedidoPx?: number
-  actualizado: number
+  altoMedidoPx?: number;
+  actualizado: number;
 }
 
 export interface Biblioteca {
-  version: number
-  meta: { creado: number; actualizado: number; autor: string; /** false = la Biblioteca no antepone «Tomo N ·» */ numerarTomos?: boolean; /** Última versión del protocolo elegida al insertar. */ versionProtocolo?: string }
-  tomoIds: string[]
-  tomos: Record<string, Tomo>
-  libros: Record<string, Libro>
-  cuadernos: Record<string, Cuaderno>
-  hojas: Record<string, Hoja>
-  caras: Record<string, Cara>
+  version: number;
+  meta: {
+    creado: number;
+    actualizado: number;
+    autor: string;
+    /** false = la Biblioteca no antepone «Tomo N ·» */ numerarTomos?: boolean;
+    /** Última versión del protocolo elegida al insertar. */ versionProtocolo?: string;
+    /** Norma para el aspecto de los títulos (APA 7, IEEE…); ver lib/normasTitulos. */ normaTitulos?: string;
+  };
+  tomoIds: string[];
+  tomos: Record<string, Tomo>;
+  libros: Record<string, Libro>;
+  cuadernos: Record<string, Cuaderno>;
+  hojas: Record<string, Hoja>;
+  caras: Record<string, Cara>;
 }
 
-export type Contenidos = Record<string, JSONContent>
+export type Contenidos = Record<string, JSONContent>;
 
 export interface Snapshot {
-  id: string
-  nombre: string
-  fecha: number
-  auto: boolean
-  biblioteca: Biblioteca
-  contenidos: Contenidos
+  id: string;
+  nombre: string;
+  fecha: number;
+  auto: boolean;
+  biblioteca: Biblioteca;
+  contenidos: Contenidos;
 }
 
-export type NivelNodo = 'tomo' | 'libro' | 'cuaderno' | 'hoja' | 'cara'
+export type NivelNodo = "tomo" | "libro" | "cuaderno" | "hoja" | "cara";
 
 export interface RespaldoJSON {
-  formato: 'cuaderno-vivo-cloud-pro'
-  version: number
-  metadata: { exportado: string; creado: string; ultimaModificacion: string; autor: string; app: string }
-  biblioteca: Biblioteca
-  contenidos: Contenidos
+  formato: "cuaderno-vivo-cloud-pro";
+  version: number;
+  metadata: {
+    exportado: string;
+    creado: string;
+    ultimaModificacion: string;
+    autor: string;
+    app: string;
+  };
+  biblioteca: Biblioteca;
+  contenidos: Contenidos;
 }

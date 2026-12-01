@@ -24,6 +24,8 @@ export const TIPOS_BLOQUE = [
   'figura',
   'video',
   'calculadora',
+  'calcHoja',
+  'calcTexto',
   'esquema',
   'adjunto',
   'indiceCuaderno',
@@ -42,7 +44,7 @@ declare module '@tiptap/core' {
   }
 }
 
-const TIPOS_TEXTO = ['paragraph', 'heading']
+const TIPOS_TEXTO = ['paragraph', 'heading', 'calcTexto']
 
 /**
  * Atributos comunes:
@@ -290,5 +292,18 @@ export const AvisoLineaVacia = Extension.create<{ texto: string }>({
         },
       }),
     ]
+  },
+})
+
+/**
+ * Tab nunca saca el cursor de la hoja. Si nadie lo usó (p. ej. el primer elemento de una lista, que no
+ * puede bajar de nivel), el navegador pasaba el foco a un botón y la vista saltaba hacia arriba.
+ * Va al final (prioridad mínima): listas, tablas, código y sangría lo usan antes.
+ */
+export const TabSinSalir = Extension.create({
+  name: 'tabSinSalir',
+  priority: 1,
+  addKeyboardShortcuts() {
+    return { Tab: () => this.editor.isEditable, 'Shift-Tab': () => this.editor.isEditable }
   },
 })

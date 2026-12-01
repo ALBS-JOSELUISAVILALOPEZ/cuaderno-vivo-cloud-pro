@@ -134,6 +134,11 @@ function corteDentro(view: EditorView, nodo: PMNode, pos: number, limite: number
   if (nodo.isTextblock) return corteTexto(view, nodo, pos, limite, m)
   if (nodo.isAtom || nodo.isLeaf) return null
   const esTabla = nodo.type.name === 'table'
+  // el relleno y el borde de abajo del contenedor también ocupan sitio: los hijos deben caber
+  // por encima de ellos (si no, el contenedor se sale unos píxeles y se iba entero a la cara siguiente)
+  const elN = view.nodeDOM(pos)
+  const elU = nodo.lastChild ? view.nodeDOM(pos + nodo.nodeSize - 1 - nodo.lastChild.nodeSize) : null
+  if (esElemento(elN) && esElemento(elU)) limite -= Math.max(0, Math.min(40, caja(elN, m).bottom - caja(elU, m).bottom))
   let off = pos + 1
   for (let k = 0; k < nodo.childCount; k++) {
     const hijo = nodo.child(k)

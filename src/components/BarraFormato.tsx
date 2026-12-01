@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { atajoLocal } from '../lib/teclas'
 import { useEditorState } from '@tiptap/react'
 import type { Editor } from '@tiptap/core'
 import {
@@ -44,8 +45,8 @@ export function BtnHerr({ titulo, activo, deshabilitado, onClick, children, clas
     <button
       type="button"
       className={`btn-herr ${activo ? 'on' : ''} ${className ?? ''}`}
-      title={titulo}
-      aria-label={titulo}
+      title={atajoLocal(titulo)}
+      aria-label={atajoLocal(titulo)}
       aria-pressed={activo}
       disabled={deshabilitado}
       onMouseDown={(e) => e.preventDefault()}

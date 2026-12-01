@@ -1,22 +1,14 @@
 import { Node, mergeAttributes } from '@tiptap/core'
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
 import { useState } from 'react'
-import { Calculator, ChevronDown, ChevronUp, FileText, Trash2 } from 'lucide-react'
-import { calculadoraATexto } from '../../lib/calc/aTexto'
-import { calculadora, entradasPorDefecto, formatear, soles, type Entradas } from '../../lib/calc/laboral'
-import { FormCalculadora, calcularSeguro } from '../../components/calc/FormCalculadora'
-
-declare module '@tiptap/core' {
-  interface Commands<ReturnType> {
-    calculadoraCV: {
-      insertarCalculadora: (tipo: string, entradas?: Entradas) => ReturnType
-    }
-  }
-}
+import { Calculator, ChevronDown, ChevronUp, Trash2 } from 'lucide-react'
+import { calculadora, calcularSeguro, entradasPorDefecto, formatear, soles, type Entradas } from '../../lib/calc/laboral'
+import { FormCalculadora } from '../../components/calc/FormCalculadora'
 
 /**
- * Calculadora dentro de la hoja: se edita en vivo y el resultado queda guardado
- * en el cuaderno (también en el PDF y en las exportaciones).
+ * Calculadora antigua (un solo bloque). Ya no se inserta: al abrir una cara se cambia por la
+ * calculadora en partes (CalcPartes.ts) con los mismos datos. Sigue aquí para abrir y exportar
+ * cualquier contenido guardado con ella.
  */
 export const CalculadoraNodo = Node.create({
   name: 'calculadora',
@@ -58,32 +50,12 @@ export const CalculadoraNodo = Node.create({
       ['div', { class: 'cv-calc-base' }, `Base: ${def.base}`],
     ] as never
   },
-  addCommands() {
-    return {
-      insertarCalculadora:
-        (tipo, entradas) =>
-        ({ commands }) =>
-          commands.insertContent({ type: this.name, attrs: { tipo, entradas: entradas ?? entradasPorDefecto(calculadora(tipo)) } }),
-    }
-  },
   addNodeView() {
     return ReactNodeViewRenderer(VistaCalculadora)
   },
 })
 
-function VistaCalculadora({ node, updateAttributes, deleteNode, editor, selected, getPos }: ReactNodeViewProps) {
-  /** Cambia la calculadora por su resultado como texto y tablas normales (Ctrl+Z la devuelve). */
-  const aTexto = () => {
-    const pos = typeof getPos === 'function' ? getPos() : undefined
-    if (typeof pos !== 'number') return
-    editor
-      .chain()
-      .focus()
-      .insertContentAt({ from: pos, to: pos + node.nodeSize }, calculadoraATexto(node.attrs.tipo, node.attrs.entradas))
-      // el cursor queda en el título (en esta cara), aunque el final pase a la cara siguiente
-      .setTextSelection(pos + 1)
-      .run()
-  }
+function VistaCalculadora({ node, updateAttributes, deleteNode, editor, selected }: ReactNodeViewProps) {
   const def = calculadora(node.attrs.tipo)
   const entradas: Entradas = { ...entradasPorDefecto(def), ...(node.attrs.entradas || {}) }
   const [abierta, setAbierta] = useState<boolean>(node.attrs.abierta !== false)
@@ -98,12 +70,6 @@ function VistaCalculadora({ node, updateAttributes, deleteNode, editor, selected
         <button className="btn-icono" title={abierta ? 'Plegar' : 'Desplegar'} onClick={() => { setAbierta(!abierta); updateAttributes({ abierta: !abierta }) }}>
           {abierta ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
         </button>
-        {editor.isEditable && (
-          <button className="btn-icono" title="Convertir en texto editable: el resultado pasa a texto y tablas normales que puedes cambiar de tamaño, formato o borrar en partes (ya no se recalcula; Ctrl+Z la devuelve)" onClick={aTexto}>
-            <FileText size={15} />
-            <span className="cv-calc-a-texto">Texto editable</span>
-          </button>
-        )}
         {editor.isEditable && (
           <button className="btn-icono" title="Quitar calculadora" onClick={() => deleteNode()}>
             <Trash2 size={15} />

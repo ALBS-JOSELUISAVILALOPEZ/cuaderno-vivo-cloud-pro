@@ -8,7 +8,7 @@ import Subscript from '@tiptap/extension-subscript'
 import Superscript from '@tiptap/extension-superscript'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import { Placeholder } from '@tiptap/extensions'
-import { AtributosBloque, AvisoLineaVacia, TeclasMargen } from './extensions/atributos'
+import { AtributosBloque, AvisoLineaVacia, TabSinSalir, TeclasMargen } from './extensions/atributos'
 import { ListaNumerada, ListaVinetas } from './extensions/listas'
 import { CabeceraCV, CeldaCV, FilaCV, TablaCV, TablaExtras } from './extensions/tablas'
 import { Protocolo, ProtocoloGrupo, ProtocoloParte, ProtocoloRotulo, ProtocoloTitulo, Repregunta, RepreguntaTitulo } from './extensions/protocolo'
@@ -19,6 +19,7 @@ import { VerificadorCodigo } from './extensions/verificadorCodigo'
 import { Figura } from './nodos/Figura'
 import { Adjunto, BloqueCodigo, Video } from './nodos/Medios'
 import { CalculadoraNodo } from './nodos/Calculadora'
+import { CalcAviso, CalcDato, CalcFila, CalcHoja, CalcTexto } from './nodos/CalcPartes'
 import { Esquema } from './nodos/Esquema'
 import { IndiceCuaderno } from './nodos/IndiceCuaderno'
 
@@ -48,7 +49,7 @@ export function crearExtensiones(opciones: { placeholder?: string } = {}): AnyEx
     TaskList,
     TaskItem.configure({ nested: true }),
     TextStyleKit.configure({ lineHeight: false }),
-    TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right', 'justify'] }),
+    TextAlign.configure({ types: ['heading', 'paragraph', 'calcTexto'], alignments: ['left', 'center', 'right', 'justify'] }),
     Highlight.configure({ multicolor: true }),
     Subscript,
     Superscript,
@@ -74,10 +75,16 @@ export function crearExtensiones(opciones: { placeholder?: string } = {}): AnyEx
     BloqueCodigo,
     VerificadorCodigo,
     CalculadoraNodo,
+    CalcHoja,
+    CalcTexto,
+    CalcDato,
+    CalcFila,
+    CalcAviso,
     Esquema,
     IndiceCuaderno,
     AtributosBloque,
     TeclasMargen,
+    TabSinSalir,
     TextoPlanoCompacto,
     EntreCaras,
     AvisoLineaVacia.configure({ texto: opciones.placeholder ?? 'Haz clic y escribe…' }),
@@ -90,6 +97,7 @@ export function crearExtensiones(opciones: { placeholder?: string } = {}): AnyEx
         if (node.type.name === 'repreguntaTitulo') return 'Escribe la repregunta…'
         if (node.type.name === 'protocoloRotulo') return 'Subtítulo de la parte…'
         if (node.type.name === 'protocoloGrupo') return 'Subtítulo…'
+        if (node.type.name === 'calcTexto') return node.attrs.rol === 'titulo' ? 'Título de la calculadora…' : 'Escribe una nota…'
         return ''
       },
     }),

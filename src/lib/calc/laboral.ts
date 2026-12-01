@@ -34,12 +34,17 @@ export interface Fila {
   valor: number | string
   formato?: 'soles' | 'numero' | 'pct' | 'texto'
   destacado?: boolean
+  /** «seccion»: rótulo de un bloque de la boleta (INGRESOS, DESCUENTOS…), sin monto */
+  tipo?: 'seccion'
 }
 
 export interface Resultado {
   filas: Fila[]
   total?: { etiqueta: string; valor: number }
+  /** Notas fijas de la calculadora (fórmula, norma): en la hoja quedan como texto editable. */
   notas: string[]
+  /** Avisos que dependen de los datos (topes superados, mínimos no cumplidos…): se recalculan. */
+  avisos?: string[]
   error?: string
 }
 
@@ -55,6 +60,9 @@ export interface DefCalculadora {
   alCambiar?: (campo: string, e: Entradas) => Entradas
   calcular: (e: Entradas) => Resultado
 }
+
+/** Rótulo de un bloque de la boleta (INGRESOS, DESCUENTOS…). */
+export const seccion = (etiqueta: string): Fila => ({ etiqueta, valor: '', tipo: 'seccion' })
 
 const REGIMEN_EMPRESA = [
   { valor: 'general', etiqueta: 'Régimen general' },
@@ -100,15 +108,16 @@ export const CTS: DefCalculadora = {
     const porMeses = (rc.total / 12) * meses
     const porDias = (rc.total / 360) * dias
     let cts = porMeses + porDias
-    const notas = ['Fórmula: (RC ÷ 12 × meses) + (RC ÷ 360 × días). RC = básico + asignación familiar + variables regulares + 1/6 de la gratificación.']
+    const avisos: string[] = []
     if (e.regimen === 'pequena') {
       cts = cts / 2
-      notas.push('Pequeña empresa: 15 remuneraciones diarias por año (50% del régimen general).')
+      avisos.push('Pequeña empresa: 15 remuneraciones diarias por año (50% del régimen general).')
     } else if (e.regimen === 'micro') {
       cts = 0
-      notas.push('Microempresa: no corresponde CTS.')
+      avisos.push('Microempresa: no corresponde CTS.')
     }
-    notas.push(e.periodo === 'mayo' ? 'Periodo computable: 1 de noviembre al 30 de abril. Depósito hasta el 15 de mayo.' : 'Periodo computable: 1 de mayo al 31 de octubre. Depósito hasta el 15 de noviembre.')
+    avisos.push(e.periodo === 'mayo' ? 'Periodo computable: 1 de noviembre al 30 de abril. Depósito hasta el 15 de mayo.' : 'Periodo computable: 1 de mayo al 31 de octubre. Depósito hasta el 15 de noviembre.')
+    if (totalDias === 0) avisos.push('Sin días computables en el semestre: no hay CTS que depositar.')
     return {
       filas: [
         { etiqueta: 'Remuneración básica', valor: rc.basico, formato: 'soles' },
@@ -120,7 +129,12 @@ export const CTS: DefCalculadora = {
         { etiqueta: `Por ${dias} día(s)`, valor: porDias, formato: 'soles' },
       ],
       total: { etiqueta: 'CTS a depositar', valor: r2(cts) },
-      notas,
+      notas: [
+        'Fórmula: (RC ÷ 12 × meses) + (RC ÷ 360 × días). RC = básico + asignación familiar + promedio de variables regulares + 1/6 de la gratificación del semestre.',
+        'Variables regulares: las percibidas al menos 3 meses en el semestre. Las faltas injustificadas se descuentan a razón de un treintavo por día.',
+        'Pequeña empresa: 50% (15 remuneraciones diarias por año). Microempresa: no corresponde.',
+      ],
+      avisos,
     }
   },
 }
@@ -145,17 +159,17 @@ export const GRATIFICACION: DefCalculadora = {
     const rc = remComputable(e)
     const meses = Math.max(0, Math.min(6, Math.floor(num(e.meses))))
     let grati = (rc.total / 6) * meses
-    const notas = ['Fórmula: RC ÷ 6 × meses completos del semestre. Se paga en la primera quincena de julio o diciembre.']
+    const avisos: string[] = []
     if (e.regimen === 'pequena') {
       grati /= 2
-      notas.push('Pequeña empresa: media remuneración por gratificación.')
+      avisos.push('Pequeña empresa: media remuneración por gratificación.')
     } else if (e.regimen === 'micro') {
       grati = 0
-      notas.push('Microempresa: no corresponde gratificación.')
+      avisos.push('Microempresa: no corresponde gratificación.')
     }
     const tasa = e.salud === 'eps' ? 6.75 : 9
     const bonif = (grati * tasa) / 100
-    notas.push(`Bonificación extraordinaria (Ley 30334): ${tasa}% de la gratificación, no afecta a aportes ni descuentos.`)
+    if (meses < 6) avisos.push(`Semestre incompleto: ${meses} mes(es) completo(s). Si el trabajador cesó, es gratificación trunca.`)
     return {
       filas: [
         { etiqueta: 'Remuneración computable', valor: rc.total, formato: 'soles' },
@@ -164,7 +178,13 @@ export const GRATIFICACION: DefCalculadora = {
         { etiqueta: `Bonificación extraordinaria (${tasa}%)`, valor: bonif, formato: 'soles' },
       ],
       total: { etiqueta: 'Total a pagar', valor: r2(grati + bonif) },
-      notas,
+      notas: [
+        'Fórmula: RC ÷ 6 × meses calendario completos del semestre. Se paga en la primera quincena de julio y de diciembre.',
+        'Bonificación extraordinaria (Ley 30334): 9% de la gratificación si el seguro es EsSalud, 6.75% si es EPS.',
+        'Gratificación y bonificación no están afectas a EsSalud ni a ONP/AFP (Ley 30334), pero sí a la retención de renta de 5.ª categoría y a descuentos de ley (por ejemplo, judiciales) o autorizados por el trabajador.',
+        'Pequeña empresa: media remuneración. Microempresa: no corresponde.',
+      ],
+      avisos,
     }
   },
 }
@@ -183,7 +203,8 @@ export const VACACIONES: DefCalculadora = {
     { id: 'variables', etiqueta: 'Promedio de conceptos variables regulares (S/)', tipo: 'numero', defecto: 0, paso: 10 },
     { id: 'meses', etiqueta: 'Meses del récord trunco (0 a 11)', tipo: 'numero', defecto: 5, min: 0, max: 11 },
     { id: 'dias', etiqueta: 'Días del récord trunco (0 a 29)', tipo: 'numero', defecto: 0, min: 0, max: 29 },
-    { id: 'vencidos', etiqueta: 'Periodos vencidos no gozados', tipo: 'numero', defecto: 0, min: 0 },
+    { id: 'pendientes', etiqueta: 'Periodos ganados aún no vencidos (sin indemnización)', tipo: 'numero', defecto: 0, min: 0, ayuda: 'Ya cumpliste el año de servicios pero aún estás dentro del año siguiente para gozarlos.' },
+    { id: 'vencidos', etiqueta: 'Periodos vencidos no gozados (con indemnización)', tipo: 'numero', defecto: 0, min: 0 },
   ],
   calcular(e) {
     const rc = remComputable(e)
@@ -192,20 +213,32 @@ export const VACACIONES: DefCalculadora = {
     const dias = Math.max(0, Math.min(29, num(e.dias)))
     const truncas = ((rc.total / 12) * meses + (rc.total / 360) * dias) * factor
     const vencidos = Math.max(0, Math.floor(num(e.vencidos)))
+    const pendientes = Math.max(0, Math.floor(num(e.pendientes)))
+    const porPendientes = rc.total * factor * pendientes
     const noGozadas = rc.total * factor * vencidos
-    const indemnizacion = e.regimen === 'general' ? rc.total * vencidos : rc.total * factor * vencidos
-    const notas = ['Vacaciones truncas: RC ÷ 12 × meses + RC ÷ 360 × días (se requiere al menos un mes de servicios).']
-    if (vencidos) notas.push('Por cada periodo vencido no gozado: una remuneración por el trabajo realizado y otra como indemnización.')
-    if (factor < 1) notas.push('REMYPE: 15 días de vacaciones por año (50%).')
+    const indemnizacion = rc.total * factor * vencidos
+    const avisos: string[] = []
+    if (factor < 1) avisos.push('REMYPE: 15 días de vacaciones por año (50%), también para la indemnización.')
+    // el mes mínimo es de servicios con el empleador (no del récord trunco)
+    const menosDeUnMes = meses === 0 && pendientes === 0 && vencidos === 0
+    if (menosDeUnMes && dias > 0) avisos.push('Con menos de un mes de servicios en total no corresponde récord trunco.')
+    const truncasFinal = menosDeUnMes ? 0 : truncas
     return {
       filas: [
         { etiqueta: 'Remuneración computable', valor: rc.total, formato: 'soles' },
-        { etiqueta: 'Vacaciones truncas', valor: truncas, formato: 'soles', destacado: true },
-        { etiqueta: 'Vacaciones no gozadas', valor: noGozadas, formato: 'soles' },
-        { etiqueta: 'Indemnización vacacional', valor: vencidos ? indemnizacion : 0, formato: 'soles' },
+        { etiqueta: 'Vacaciones truncas', valor: truncasFinal, formato: 'soles', destacado: true },
+        { etiqueta: `Vacaciones ganadas no gozadas (${pendientes})`, valor: porPendientes, formato: 'soles' },
+        { etiqueta: `Vacaciones vencidas no gozadas (${vencidos})`, valor: noGozadas, formato: 'soles' },
+        { etiqueta: 'Indemnización vacacional', valor: indemnizacion, formato: 'soles' },
       ],
-      total: { etiqueta: 'Total', valor: r2(truncas + noGozadas + (vencidos ? indemnizacion : 0)) },
-      notas,
+      total: { etiqueta: 'Total', valor: r2(truncasFinal + porPendientes + noGozadas + indemnizacion) },
+      notas: [
+        'Vacaciones truncas: RC ÷ 12 × meses + RC ÷ 360 × días del récord incompleto (se requiere haber trabajado al menos un mes para el empleador).',
+        'Periodo vencido (no gozado dentro del año siguiente): una remuneración por el descanso no gozado y otra como indemnización (art. 23 del D. Leg. 713); la remuneración por el trabajo realizado ya se pagó en su mes.',
+        'La indemnización vacacional no está afecta a aportes ni a tributos.',
+        'REMYPE (micro y pequeña empresa): 15 días por año, la mitad del régimen general.',
+      ],
+      avisos,
     }
   },
 }
@@ -263,7 +296,7 @@ export const QUINTA: DefCalculadora = {
     { id: 'gratisPend', etiqueta: 'Gratificaciones por percibir en el año (n.º de sueldos)', tipo: 'numero', defecto: 2, min: 0, max: 2 },
     { id: 'bonif', etiqueta: 'Sumar bonificación extraordinaria (9%) a las gratificaciones', tipo: 'check', defecto: true },
     { id: 'otros', etiqueta: 'Otros ingresos de 5ta del año (bonos, utilidades) (S/)', tipo: 'numero', defecto: 0, paso: 50 },
-    { id: 'gastos', etiqueta: 'Deducción adicional por gastos (hasta 3 UIT) (S/)', tipo: 'numero', defecto: 0, paso: 50 },
+    { id: 'gastos', etiqueta: 'Deducción adicional por gastos (hasta 3 UIT) (S/) — solo para estimar el impuesto anual', tipo: 'numero', defecto: 0, paso: 50, ayuda: 'El empleador no la descuenta en las retenciones: se aplica en la declaración anual del trabajador.' },
     { id: 'retenidas', etiqueta: 'Retenciones ya efectuadas en el año (S/)', tipo: 'numero', defecto: 0, paso: 10 },
   ],
   calcular(e) {
@@ -277,9 +310,12 @@ export const QUINTA: DefCalculadora = {
     const bruta = proyectadas + num(e.percibidas) + gratis + bonif + num(e.otros)
     const deduccion7 = 7 * uit
     const gastos = Math.min(Math.max(0, num(e.gastos)), 3 * uit)
+    // la retención mensual se calcula solo con las 7 UIT; las 3 UIT adicionales van en la declaración anual
+    const netaRet = Math.max(0, bruta - deduccion7)
     const neta = Math.max(0, bruta - deduccion7 - gastos)
     const { impuesto, detalle } = impuestoAnual5ta(neta, uit)
-    const retencion = retencionMensual5ta(impuesto, mes, num(e.retenidas))
+    const impuestoRet = gastos > 0 ? impuestoAnual5ta(netaRet, uit).impuesto : impuesto
+    const retencion = retencionMensual5ta(impuestoRet, mes, num(e.retenidas))
     const divisor = mes <= 3 ? 12 : mes === 4 ? 9 : mes <= 7 ? 8 : mes === 8 ? 5 : mes <= 11 ? 4 : 1
     return {
       filas: [
@@ -294,13 +330,17 @@ export const QUINTA: DefCalculadora = {
         { etiqueta: 'Renta neta anual', valor: neta, formato: 'soles', destacado: true },
         ...detalle.map((d) => ({ etiqueta: `${d.tramo} al ${d.tasa}%`, valor: d.impuesto, formato: 'soles' as const })),
         { etiqueta: 'Impuesto anual proyectado', valor: impuesto, formato: 'soles', destacado: true },
+        ...(gastos > 0 ? [{ etiqueta: 'Impuesto que usa el empleador (solo 7 UIT)', valor: impuestoRet, formato: 'soles' as const }] : []),
         { etiqueta: `Divisor del mes (${MESES[mes - 1]})`, valor: mes === 12 ? 'Regularización' : divisor, formato: mes === 12 ? 'texto' : 'numero' },
       ],
       total: { etiqueta: `Retención de ${MESES[mes - 1].toLowerCase()}`, valor: r2(retencion) },
       notas: [
+        'Renta bruta proyectada = remuneración del mes × meses que faltan (incluido el mes) + lo ya percibido + gratificaciones y bonificación por percibir + otros ingresos de 5.ª.',
         'Tramos: hasta 5 UIT 8%, más de 5 hasta 20 UIT 14%, más de 20 hasta 35 UIT 17%, más de 35 hasta 45 UIT 20%, más de 45 UIT 30%.',
         'Enero a marzo: impuesto ÷ 12. Abril: (impuesto − retenciones) ÷ 9. Mayo a julio: ÷ 8. Agosto: ÷ 5. Setiembre a noviembre: ÷ 4. Diciembre: regularización.',
+        'Los ingresos extraordinarios (bonos, utilidades, reintegros) se retienen además en el mes en que se pagan: aquí se suman a la proyección del año.',
       ],
+      avisos: gastos > 0 ? ['La deducción de hasta 3 UIT baja tu impuesto anual, pero no la retención mensual: la diferencia se recupera en la declaración anual.'] : [],
     }
   },
 }
@@ -347,22 +387,26 @@ export const BUC: DefCalculadora = {
     const conafo = (totalJornal * num(e.conafoPct, 2)) / 100
     const ingresos = totalJornal + buc + mov + herr + altura
     const filas: Fila[] = [
+      seccion('Ingresos'),
       { etiqueta: `Jornal básico (${dias} días × ${soles(jornal)})`, valor: totalJornal, formato: 'soles' },
       { etiqueta: `BUC (${num(e.bucPct, p.bucPct)}%)`, valor: buc, formato: 'soles' },
       { etiqueta: 'Movilidad', valor: mov, formato: 'soles' },
       { etiqueta: 'Otros conceptos diarios', valor: herr, formato: 'soles' },
       { etiqueta: 'Bonificación por altura', valor: altura, formato: 'soles' },
       { etiqueta: 'Total ingresos', valor: ingresos, formato: 'soles', destacado: true },
-      { etiqueta: `CONAFOVICER (${num(e.conafoPct, 2)}%) — descuento`, valor: -conafo, formato: 'soles' },
+      seccion('Descuentos'),
+      { etiqueta: `CONAFOVICER (${num(e.conafoPct, 2)}%)`, valor: -conafo, formato: 'soles' },
     ]
     if (bool(e.provisiones)) {
+      filas.push(seccion('Provisiones (a cargo de la empresa)'))
       filas.push({ etiqueta: 'Provisión CTS (15% del jornal básico)', valor: totalJornal * 0.15, formato: 'soles' })
       filas.push({ etiqueta: 'Provisión vacaciones (10% del jornal básico)', valor: totalJornal * 0.1, formato: 'soles' })
     }
     return {
       filas,
-      total: { etiqueta: 'Neto antes de aportes previsionales', valor: r2(ingresos - conafo) },
+      total: { etiqueta: 'Neto antes de ONP/AFP y renta de 5.ª', valor: r2(ingresos - conafo) },
       notas: [
+        'Para el neto completo (ONP o AFP, 5.ª categoría) usa la calculadora «Planilla del mes» con estos ingresos.',
         'Jornales 2026: operario S/ 89.30, oficial S/ 69.75, peón S/ 62.80 (convenio firmado el 5-12-2025).',
         'BUC usual: 32% operario, 30% oficial y peón. Movilidad y otros montos: ajústalos al convenio vigente.',
         'La bonificación por altura (8%) no se computa para CTS, vacaciones ni gratificaciones.',
@@ -404,10 +448,12 @@ export const HORAS_EXTRA: DefCalculadora = {
     const semana = num(e.semana)
     const notas = [
       'Valor hora = remuneración mensual ÷ 30 ÷ horas de la jornada.',
-      'Primeras dos horas: sobretasa mínima de 25%. Desde la tercera: 35%. El sobretiempo es voluntario.',
-      'Feriado o descanso trabajado sin descanso sustitutorio: se paga la remuneración del día más una sobretasa de 100%.',
+      'Primeras dos horas: sobretasa mínima de 25%. Desde la tercera: 35%. El sobretiempo es voluntario y puede compensarse con descanso si así se acuerda.',
+      'Feriado o descanso semanal trabajado sin descanso sustitutorio: se paga el día trabajado con sobretasa de 100% (valor día × 2), además de la remuneración del descanso.',
     ]
-    if (semana > 48) notas.push(`Atención: ${semana} horas en la semana superan la jornada máxima de 48 horas.`)
+    const avisos: string[] = []
+    if (semana > 48) avisos.push(`${semana} horas en la semana superan la jornada máxima de 48 horas.`)
+    if (num(e.tasa1, 25) < 25 || num(e.tasa2, 35) < 35) avisos.push('Las sobretasas no pueden ser menores que las de la ley (25% y 35%).')
     return {
       filas: [
         { etiqueta: 'Valor día', valor: valorDia, formato: 'soles' },
@@ -420,6 +466,7 @@ export const HORAS_EXTRA: DefCalculadora = {
       ],
       total: { etiqueta: 'Total a pagar por sobretiempo', valor: r2(totalHE + feriados) },
       notas,
+      avisos,
     }
   },
 }
@@ -490,7 +537,7 @@ export const PERSONALIZADA: DefCalculadora = {
       return {
         filas: Object.entries(vars).map(([k, x]) => ({ etiqueta: k, valor: x, formato: 'numero' as const })),
         total: { etiqueta: String(e.titulo || 'Resultado'), valor: r2(v) },
-        notas: [`Fórmula: ${String(e.formula ?? '')}`],
+        notas: ['El resultado sale de la fórmula del dato «Fórmula» con tus variables.'],
       }
     } catch (err) {
       return { filas: [], notas: [], error: err instanceof Error ? err.message : String(err) }
@@ -510,6 +557,15 @@ export const CALCULADORAS: DefCalculadora[] = [
   ...conGrupo('Tuya', PERSONALIZADA),
 ]
 
+/** Calcula sin romper nunca la hoja: un error de la fórmula se muestra como aviso. */
+export function calcularSeguro(def: DefCalculadora, e: Entradas): Resultado {
+  try {
+    return def.calcular(e)
+  } catch (err) {
+    return { filas: [], notas: [], error: err instanceof Error ? err.message : String(err) }
+  }
+}
+
 export function calculadora(id: string): DefCalculadora {
   return CALCULADORAS.find((c) => c.id === id) ?? CTS
 }
@@ -521,6 +577,7 @@ export function entradasPorDefecto(def: DefCalculadora): Entradas {
 }
 
 export function formatear(f: Fila): string {
+  if (f.tipo === 'seccion') return ''
   if (typeof f.valor === 'string') return f.valor
   if (f.formato === 'soles') return soles(f.valor)
   if (f.formato === 'pct') return `${r2(f.valor)}%`

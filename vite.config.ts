@@ -14,6 +14,8 @@ export default defineConfig(({ mode }) => {
     // La integración de Supabase en Vercel crea las claves públicas con el prefijo NEXT_PUBLIC_.
     // Solo se exponen esos prefijos (nunca la clave de servicio, que no lleva prefijo público).
     envPrefix: ['VITE_', 'NEXT_PUBLIC_'],
+    // En Vercel: 'production' (dirección principal), 'preview' (vista previa de un PR) o vacío (local).
+    define: { __ENTORNO__: JSON.stringify(process.env.VERCEL_ENV ?? '') },
     build: single
       ? { outDir: 'dist-single', assetsInlineLimit: 100_000_000, chunkSizeWarningLimit: 100_000 }
       : { outDir: 'dist', chunkSizeWarningLimit: 2000 },

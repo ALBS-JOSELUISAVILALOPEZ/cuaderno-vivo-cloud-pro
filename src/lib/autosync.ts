@@ -7,6 +7,7 @@ import { nube } from './supabase'
 import { BorradoMasivo, decidir, enSerie, leerNube, registrarBajada, subir, ultimoCambioLocal, yaSincronizo, type DecisionSync } from './sync'
 import { volcarPendientes } from '../editor/registro'
 import { AppAntigua } from './sanear'
+import { esVistaPrevia } from './entorno'
 
 /**
  * Sincronización automática con Supabase.
@@ -198,9 +199,12 @@ export function vigilarSesion() {
   suscripcion = data.subscription
 }
 
+/** En la vista previa la preferencia se guarda aparte y empieza apagada. */
+const clavePreferencia = () => (esVistaPrevia() ? 'ajustes:nube-auto-pruebas' : 'ajustes:nube-auto')
+
 export async function fijarAutomatica(v: boolean) {
   useNube.setState({ automatica: v })
-  await escribirClave('ajustes:nube-auto', v)
+  await escribirClave(clavePreferencia(), v)
   if (v) void sincronizarAhora()
   else {
     if (temporizador) clearTimeout(temporizador)
@@ -210,8 +214,8 @@ export async function fijarAutomatica(v: boolean) {
 }
 
 export async function iniciarSincronizacion() {
-  const pref = await leerClave<boolean>('ajustes:nube-auto').catch(() => undefined)
-  useNube.setState({ automatica: pref !== false })
+  const pref = await leerClave<boolean>(clavePreferencia()).catch(() => undefined)
+  useNube.setState({ automatica: esVistaPrevia() ? pref === true : pref !== false })
   vigilarSesion()
   if (iniciada) return
   iniciada = true

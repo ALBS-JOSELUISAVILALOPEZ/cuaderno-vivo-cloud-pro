@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { atajoLocal } from '../lib/teclas'
 import { ChevronDown } from 'lucide-react'
 
 export interface ItemMenu {
@@ -97,7 +98,7 @@ export function Menu({
               >
                 <span className="cv-menu-icono">{it.icono}</span>
                 <span className="cv-menu-texto">{it.etiqueta}</span>
-                {it.atajo && <kbd>{it.atajo}</kbd>}
+                {it.atajo && <kbd>{atajoLocal(it.atajo)}</kbd>}
               </button>
             ),
           )}

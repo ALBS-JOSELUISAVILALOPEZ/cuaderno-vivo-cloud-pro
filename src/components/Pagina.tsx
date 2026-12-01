@@ -11,6 +11,7 @@ import { escribirClave, leerClave } from '../lib/storage'
 import type { JSONContent } from '@tiptap/core'
 import { registrarEditor, quitarEditor, setEditorActivo, tomarFoco, marcarPendiente, limpiarPendiente, marcarEdicionTexto } from '../editor/registro'
 import { programarRevision, sigueEnLaSiguiente } from '../editor/paginacion'
+import { migrarCalculadoras } from '../editor/nodos/CalcPartes'
 import { dimensionesMm, MM, pilaFuente } from '../lib/paper'
 import type { Cara, Trama } from '../types'
 import { CapaTinta } from './drawing/CapaTinta'
@@ -453,7 +454,8 @@ function escribirDondeClic(view: EditorView, event: MouseEvent, caraId: string):
  */
 function contenidoSeguro(caraId: string): JSONContent {
   const c = getStore().contenidos[caraId] ?? DOC_VACIO
-  const r = abrirSeguro(c, esquemaCV())
+  // las calculadoras antiguas (un bloque que no se podía partir) pasan a la calculadora en partes
+  const r = abrirSeguro(migrarCalculadoras(c), esquemaCV())
   if (r.reparado) {
     const clave = `rescate:${caraId}`
     void leerClave(clave).then((ya) => (ya ? undefined : escribirClave(clave, { fecha: Date.now(), original: c })))

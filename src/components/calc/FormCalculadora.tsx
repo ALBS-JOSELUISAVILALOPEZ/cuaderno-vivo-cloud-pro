@@ -1,4 +1,6 @@
-import { calculadora, formatear, soles, type DefCalculadora, type Entradas, type Resultado } from '../../lib/calc/laboral'
+import { calculadora, calcularSeguro, formatear, soles, type DefCalculadora, type Entradas, type Resultado } from '../../lib/calc/laboral'
+
+export { calcularSeguro }
 
 interface Props {
   def: DefCalculadora
@@ -6,14 +8,6 @@ interface Props {
   onChange: (e: Entradas) => void
   soloLectura?: boolean
   compacto?: boolean
-}
-
-export function calcularSeguro(def: DefCalculadora, e: Entradas): Resultado {
-  try {
-    return def.calcular(e)
-  } catch (err) {
-    return { filas: [], notas: [], error: err instanceof Error ? err.message : String(err) }
-  }
 }
 
 /** Formulario en vivo: cada cambio recalcula al instante. */
@@ -84,12 +78,18 @@ export function ResultadoCalc({ res }: { res: Resultado }) {
     <div className="cv-calc-res">
       <table>
         <tbody>
-          {res.filas.map((f, i) => (
-            <tr key={i} className={f.destacado ? 'dest' : ''}>
-              <td>{f.etiqueta}</td>
-              <td className="num">{formatear(f)}</td>
-            </tr>
-          ))}
+          {res.filas.map((f, i) =>
+            f.tipo === 'seccion' ? (
+              <tr key={i} className="seccion">
+                <td colSpan={2}>{f.etiqueta}</td>
+              </tr>
+            ) : (
+              <tr key={i} className={f.destacado ? 'dest' : ''}>
+                <td>{f.etiqueta}</td>
+                <td className="num">{formatear(f)}</td>
+              </tr>
+            ),
+          )}
         </tbody>
         {res.total && (
           <tfoot>
@@ -100,6 +100,13 @@ export function ResultadoCalc({ res }: { res: Resultado }) {
           </tfoot>
         )}
       </table>
+      {!!res.avisos?.length && (
+        <ul className="cv-calc-avisos">
+          {res.avisos.map((n, i) => (
+            <li key={i}>{n}</li>
+          ))}
+        </ul>
+      )}
       {res.notas.length > 0 && (
         <ul className="cv-calc-notas">
           {res.notas.map((n, i) => (
@@ -116,6 +123,6 @@ export function resumenTexto(defId: string, e: Entradas): string {
   const def = calculadora(defId)
   const r = calcularSeguro(def, e)
   if (r.error) return `${def.corto}: error — ${r.error}`
-  const filas = r.filas.map((f) => `${f.etiqueta}: ${formatear(f)}`).join('\n')
+  const filas = r.filas.map((f) => (f.tipo === 'seccion' ? `— ${f.etiqueta} —` : `${f.etiqueta}: ${formatear(f)}`)).join('\n')
   return `${def.nombre}\n${filas}${r.total ? `\n${r.total.etiqueta}: ${soles(r.total.valor)}` : ''}`
 }

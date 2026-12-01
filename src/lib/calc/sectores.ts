@@ -1,4 +1,5 @@
 import type { DefCalculadora, Entradas, Fila } from './laboral'
+import { seccion } from './laboral'
 import { PARAMETROS, bool, num, r2, soles } from './parametros'
 
 /**
@@ -116,7 +117,7 @@ export const TAREO: DefCalculadora = {
   ],
   calcular(e) {
     const { lineas, ilegibles } = leerTareo(String(e.registro ?? ''), Math.max(0, num(e.refrigerio, 60)))
-    if (!lineas.length) return { filas: [], notas: ['Escribe una línea por día, por ejemplo: lun 02/11/2026 08:00 17:00 60'], error: 'No encontré marcaciones (hora de entrada y de salida).' }
+    if (!lineas.length) return { filas: [], notas: [], avisos: ['Escribe una línea por día, por ejemplo: lun 02/11/2026 08:00 17:00 60'], error: 'No encontré marcaciones (hora de entrada y de salida).' }
     const jornadaMin = Math.max(1, num(e.jornada, 8)) * 60
     const valorHora = num(e.sueldo) / 30 / (jornadaMin / 60)
     const t1 = 1 + num(e.tasa1, 25) / 100
@@ -139,7 +140,7 @@ export const TAREO: DefCalculadora = {
       he1 += Math.min(120, extra)
       he2 += Math.max(0, extra - 120)
       if (l.refrigerio > 0 && l.refrigerio < 45) avisos.push(`${l.etiqueta}: refrigerio de ${l.refrigerio} min (el mínimo es 45).`)
-      if (l.salida - l.entrada > 6 * 60 && l.refrigerio === 0 && !l.especial) avisos.push(`${l.etiqueta}: más de 6 h seguidas sin refrigerio registrado.`)
+      if (l.salida - l.entrada > 6 * 60 && l.refrigerio === 0 && !l.especial) avisos.push(`${l.etiqueta}: ${r2((l.salida - l.entrada) / 60)} h corridas sin refrigerio registrado (en horario corrido corresponde un refrigerio de al menos 45 min).`)
       if (l.fecha) semanas.set(lunesDe(l.fecha), (semanas.get(lunesDe(l.fecha)) ?? 0) + minutos)
     }
     const h = (m: number) => r2(m / 60)
@@ -164,13 +165,17 @@ export const TAREO: DefCalculadora = {
     const notas = [
       'Cada día: salida − entrada − refrigerio. Lo que pasa de la jornada es sobretiempo: las 2 primeras horas con 25% y desde la 3.ª con 35% (mínimos legales). Si la salida es menor que la entrada, el turno pasó la medianoche.',
       'Descanso semanal o feriado trabajado sin descanso sustitutorio: se paga con sobretasa de 100% (aquí: horas × valor hora × 2).',
-      `Trabajo nocturno (22:00 a 06:00): la ley no fija un recargo por hora, pero quien trabaja de noche no puede ganar menos que la RMV + 35% = ${soles(MIN_NOCTURNO(num(e.rmv, PARAMETROS.rmv)))}.`,
-      'El sobretiempo es voluntario y debe quedar registrado en el control de asistencia.',
+      'Trabajo nocturno (22:00 a 06:00): la ley no fija un recargo por hora, pero quien trabaja en horario nocturno no puede ganar menos que la RMV + 35%.',
+      'El refrigerio no forma parte de la jornada y no puede ser menor de 45 minutos. El sobretiempo es voluntario y debe quedar registrado en el control de asistencia.',
     ]
-    for (const [lunes, m] of semanas) if (m > 48 * 60) notas.push(`Semana del ${lunes}: ${h(m)} h trabajadas (la jornada máxima es de 48 h a la semana).`)
-    notas.push(...avisos.slice(0, 6))
-    if (ilegibles.length) notas.push(`No pude leer ${ilegibles.length} línea(s): «${ilegibles.slice(0, 2).join('», «')}». Escribe la hora como 08:00.`)
-    return { filas, total: { etiqueta: 'Total adicional por sobretiempo, descansos y recargos', valor: r2(mHe1 + mHe2 + mEsp + mNoct) }, notas }
+    const lista: string[] = []
+    for (const [lunes, m] of semanas) if (m > 48 * 60) lista.push(`Semana del ${lunes}: ${h(m)} h trabajadas (la jornada máxima es de 48 h a la semana).`)
+    const minNoct = MIN_NOCTURNO(num(e.rmv, PARAMETROS.rmv))
+    if (noct > 0 && num(e.sueldo) < minNoct) lista.push(`Hay horas nocturnas: si su jornada es nocturna, la remuneración (${soles(num(e.sueldo))}) no puede ser menor que RMV + 35% = ${soles(minNoct)}.`)
+    lista.push(...avisos.slice(0, 6))
+    if (avisos.length > 6) lista.push(`… y ${avisos.length - 6} aviso(s) más.`)
+    if (ilegibles.length) lista.push(`No pude leer ${ilegibles.length} línea(s): «${ilegibles.slice(0, 2).join('», «')}». Escribe la hora como 08:00.`)
+    return { filas, total: { etiqueta: 'Total adicional por sobretiempo, descansos y recargos', valor: r2(mHe1 + mHe2 + mEsp + mNoct) }, notas, avisos: lista }
   },
 }
 
@@ -203,10 +208,13 @@ export const JORNADA_ATIPICA: DefCalculadora = {
     const ciclos = Math.max(0, num(e.ciclosMes, 1))
     const pago = exceso * valorHora * (1 + num(e.tasa, 25) / 100) * ciclos
     const notas = [
-      `Ciclo de ${ciclo} días = ${r2(semanas)} semanas. Máximo legal del ciclo: 48 h × ${r2(semanas)} = ${r2(maximo)} h.`,
-      exceso > 0 ? `El ciclo tiene ${r2(exceso)} h por encima del promedio legal: se pagan como sobretiempo (o se compensan con más descanso).` : 'El promedio del ciclo está dentro de las 48 horas semanales.',
+      'Máximo legal del ciclo: 48 h × (días del ciclo ÷ 7). Las horas por encima se pagan como sobretiempo o se compensan con más descanso.',
       'En minería, el Tribunal Constitucional (Exp. 4635-2004-AA/TC) exigió que las jornadas atípicas respeten el promedio y pasen un «test de protección» (seguridad, salud, descanso adecuado). Verifica también tu convenio.',
       'Valor hora = remuneración ÷ 30 ÷ 8.',
+    ]
+    const avisos = [
+      `Ciclo de ${ciclo} días = ${r2(semanas)} semanas. Máximo del ciclo: ${r2(maximo)} h.`,
+      exceso > 0 ? `El ciclo tiene ${r2(exceso)} h por encima del promedio legal.` : 'El promedio del ciclo está dentro de las 48 horas semanales.',
     ]
     return {
       filas: [
@@ -218,6 +226,7 @@ export const JORNADA_ATIPICA: DefCalculadora = {
       ],
       total: { etiqueta: `Sobretiempo por ${ciclos} ciclo(s)`, valor: r2(pago) },
       notas,
+      avisos,
     }
   },
 }
@@ -281,10 +290,12 @@ export const CONVENIO: DefCalculadora = {
       notas: [
         'El reintegro es la diferencia entre lo que se pagó y lo que correspondía desde la fecha de vigencia del convenio.',
         'Si el periodo de reintegro incluye un depósito de CTS, el aumento también incide en la CTS (calcúlala con la nueva remuneración).',
-        bool(e.bonoRem)
-          ? 'Bono remunerativo: está afecto a aportes (ONP/AFP, EsSalud) y a la retención de 5.ª categoría.'
-          : 'El bono por cierre de pliego suele pactarse como no remunerativo (no afecto a aportes). Revisa lo que dice tu convenio.',
+        'El bono por cierre de pliego suele pactarse como no remunerativo (no afecto a EsSalud ni a ONP/AFP). Si el convenio lo hace remunerativo, sí lo está. En ambos casos es renta de 5.ª categoría.',
         'Las sobretasas de horas extra del convenio no pueden ser menores a las de la ley (25% y 35%).',
+      ],
+      avisos: [
+        ...(bool(e.bonoRem) && bono ? ['Bono remunerativo: súmalo a la base de EsSalud y de ONP/AFP del mes.'] : []),
+        ...(num(e.heTasa, 25) < 25 ? ['La sobretasa pactada es menor que la mínima legal (25%).'] : []),
       ],
     }
   },
@@ -386,14 +397,17 @@ export const COMERCIO: DefCalculadora = {
       'Descanso semanal o feriado trabajado sin descanso sustitutorio: se paga el día con sobretasa de 100% (valor día × 2).',
       'Valor hora para el sobretiempo = (básico + asignación familiar) ÷ 30 ÷ jornada. Si tu empresa incluye las comisiones en la base, ajústalo.',
     ]
+    notas.push('Turno de noche (22:00 a 06:00): la remuneración no puede ser menor que la RMV + 35%.')
+    const avisos: string[] = []
     if (bool(e.nocturno)) {
       const min = MIN_NOCTURNO(rmv)
       const rem = basico + af + comisiones
-      notas.push(rem < min ? `⚠ Turno de noche: la remuneración (${soles(rem)}) es menor que el mínimo nocturno (RMV + 35% = ${soles(min)}).` : `Turno de noche: la remuneración cumple el mínimo nocturno (RMV + 35% = ${soles(min)}).`)
+      avisos.push(rem < min ? `Turno de noche: la remuneración (${soles(rem)}) es menor que el mínimo nocturno (RMV + 35% = ${soles(min)}).` : `Turno de noche: la remuneración cumple el mínimo nocturno (RMV + 35% = ${soles(min)}).`)
     }
-    if (basico < rmv) notas.push(`⚠ La remuneración básica es menor que la RMV (${soles(rmv)}) para una jornada completa.`)
+    if (basico < rmv) avisos.push(`La remuneración básica es menor que la RMV (${soles(rmv)}) para una jornada completa.`)
     return {
       filas: [
+        seccion('Ingresos del mes'),
         { etiqueta: 'Remuneración básica', valor: basico, formato: 'soles' },
         { etiqueta: 'Asignación familiar', valor: af, formato: 'soles' },
         { etiqueta: `Comisiones (${num(e.comision)}% de ${soles(num(e.ventas))})`, valor: comisiones, formato: 'soles' },
@@ -403,6 +417,7 @@ export const COMERCIO: DefCalculadora = {
       ],
       total: { etiqueta: 'Remuneración bruta del mes', valor: r2(total) },
       notas,
+      avisos,
     }
   },
 }
@@ -436,22 +451,27 @@ export const AGRARIO: DefCalculadora = {
     const notas = [
       'Remuneración diaria (RD) = remuneración básica + CTS (9.72%) + gratificaciones (16.66%), cuando se pagan dentro de la RD.',
       'La BETA (30% de la RMV) no es remuneración: no está afecta a aportes ni a beneficios. Aquí se prorratea por día (÷ 30).',
-      'El aporte a EsSalud se calcula sobre la remuneración, sin la BETA.',
+      'El aporte a EsSalud se calcula sobre la remuneración, sin la BETA. Verifica el porcentaje del año en la norma vigente.',
     ]
-    if (rb < rmv / 30) notas.push(`⚠ La remuneración básica diaria es menor que la RMV diaria (${soles(rmv / 30)}).`)
+    const avisos: string[] = []
+    if (rb < rmv / 30) avisos.push(`La remuneración básica diaria es menor que la RMV diaria (${soles(rmv / 30)}).`)
     return {
       filas: [
+        seccion('Por día'),
         { etiqueta: 'Remuneración básica diaria', valor: rb, formato: 'soles' },
         { etiqueta: `CTS diaria (${num(e.ctsPct, 9.72)}%)`, valor: cts, formato: 'soles' },
         { etiqueta: `Gratificaciones diarias (${num(e.gratiPct, 16.66)}%)`, valor: grati, formato: 'soles' },
         { etiqueta: 'Remuneración diaria (RD)', valor: rd, formato: 'soles', destacado: true },
         { etiqueta: `BETA diaria (${num(e.betaPct, 30)}% de la RMV ÷ 30)`, valor: beta, formato: 'soles' },
-        { etiqueta: `Remuneración del periodo (${dias} días)`, valor: rd * dias, formato: 'soles' },
+        seccion(`Periodo (${dias} días)`),
+        { etiqueta: 'Remuneración del periodo', valor: rd * dias, formato: 'soles' },
         { etiqueta: 'BETA del periodo', valor: beta * dias, formato: 'soles' },
-        { etiqueta: `Aporte del empleador a EsSalud (${num(e.essaludPct, 8)}%)`, valor: essalud, formato: 'soles' },
+        seccion('Aporte del empleador'),
+        { etiqueta: `EsSalud (${num(e.essaludPct, 8)}%)`, valor: essalud, formato: 'soles' },
       ],
-      total: { etiqueta: 'A pagar al trabajador (RD + BETA)', valor: r2((rd + beta) * dias) },
+      total: { etiqueta: 'A pagar al trabajador antes de ONP/AFP (RD + BETA)', valor: r2((rd + beta) * dias) },
       notas,
+      avisos,
     }
   },
 }
@@ -476,7 +496,13 @@ export const INDEMNIZACION: DefCalculadora = {
   calcular(e) {
     const rem = num(e.rem)
     const tiempo = Math.max(0, num(e.anios)) + Math.max(0, Math.min(11, num(e.meses))) / 12 + Math.max(0, Math.min(29, num(e.dias))) / 360
-    const notas: string[] = []
+    const notas: string[] = [
+      'Plazo indeterminado (art. 38): 1.5 remuneraciones por cada año completo; las fracciones se pagan por dozavos (meses) y treintavos (días). Tope: 12 remuneraciones.',
+      'Plazo fijo (art. 76): 1.5 remuneraciones por cada mes que faltaba para terminar el contrato, con tope de 12 remuneraciones.',
+      'MYPE: microempresa 10 remuneraciones diarias por año (tope 90); pequeña empresa 20 por año (tope 120).',
+      'No corresponde durante el periodo de prueba (3 meses en general). La indemnización no está afecta a aportes ni a renta de 5.ª categoría.',
+    ]
+    const avisos: string[] = []
     let monto = 0
     let tope = 0
     const filas: Fila[] = [{ etiqueta: 'Remuneración mensual', valor: rem, formato: 'soles' }]
@@ -486,11 +512,10 @@ export const INDEMNIZACION: DefCalculadora = {
         const faltan = Math.max(0, num(e.mesesFaltan)) + Math.max(0, Math.min(29, num(e.diasFaltan))) / 30
         monto = rem * 1.5 * faltan
         filas.push({ etiqueta: 'Meses que faltaban', valor: r2(faltan), formato: 'numero' })
-        notas.push('Plazo fijo (art. 76): 1.5 remuneraciones por cada mes que faltaba para terminar el contrato, con tope de 12 remuneraciones.')
+        avisos.push('Contrato a plazo fijo: 1.5 remuneraciones por cada mes que faltaba.')
       } else {
         monto = rem * 1.5 * tiempo
         filas.push({ etiqueta: 'Años de servicio (con fracciones)', valor: r2(tiempo), formato: 'numero' })
-        notas.push('Plazo indeterminado (art. 38): 1.5 remuneraciones por cada año completo; las fracciones se pagan por dozavos (meses) y treintavos (días). Tope: 12 remuneraciones.')
       }
     } else {
       const diarias = e.regimen === 'micro' ? 10 : 20
@@ -498,14 +523,13 @@ export const INDEMNIZACION: DefCalculadora = {
       tope = (rem / 30) * max
       monto = (rem / 30) * diarias * tiempo
       filas.push({ etiqueta: 'Años de servicio (con fracciones)', valor: r2(tiempo), formato: 'numero' })
-      notas.push(`${e.regimen === 'micro' ? 'Microempresa' : 'Pequeña empresa'}: ${diarias} remuneraciones diarias por año, con tope de ${max} remuneraciones diarias.`)
-      if (e.contrato === 'plazo') notas.push('Contrato a plazo fijo en una MYPE: aquí se aplica la regla de la MYPE por año de servicio. Verifica con tu asesor si corresponde otra.')
+      avisos.push(`${e.regimen === 'micro' ? 'Microempresa' : 'Pequeña empresa'}: ${diarias} remuneraciones diarias por año, con tope de ${max} remuneraciones diarias.`)
+      if (e.contrato === 'plazo') avisos.push('Contrato a plazo fijo en una MYPE: aquí se aplica la regla de la MYPE por año de servicio. Verifica con tu asesor si corresponde otra.')
     }
     const final = Math.min(monto, tope)
     filas.push({ etiqueta: 'Indemnización calculada', valor: monto, formato: 'soles' }, { etiqueta: 'Tope', valor: tope, formato: 'soles' })
-    if (monto > tope) notas.push('El cálculo supera el tope: se paga el tope.')
-    notas.push('No corresponde durante el periodo de prueba (3 meses en general). La indemnización no está afecta a aportes ni a renta de 5.ª categoría.')
-    return { filas, total: { etiqueta: 'Indemnización a pagar', valor: r2(final) }, notas }
+    if (monto > tope) avisos.push('El cálculo supera el tope: se paga el tope.')
+    return { filas, total: { etiqueta: 'Indemnización a pagar', valor: r2(final) }, notas, avisos }
   },
 }
 
@@ -540,6 +564,7 @@ export const UTILIDADES: DefCalculadora = {
     const diasTotal = num(e.diasTotal)
     const remTotal = num(e.remTotal)
     if (diasTotal <= 0 || remTotal <= 0) return { filas: [], notas: [], error: 'Los días y las remuneraciones de todos deben ser mayores que cero.' }
+    if (num(e.diasTrab) > diasTotal || num(e.remTrab) > remTotal) return { filas: [], notas: [], error: 'Los días o las remuneraciones del trabajador no pueden ser mayores que los de todos.' }
     const repartir = (num(e.renta) * num(e.pct, 5)) / 100
     const porDias = (repartir / 2) * (num(e.diasTrab) / diasTotal)
     const porRem = (repartir / 2) * (num(e.remTrab) / remTotal)
@@ -551,7 +576,7 @@ export const UTILIDADES: DefCalculadora = {
       'Tope: 18 remuneraciones mensuales del trabajador. Lo que sobra va al Fondo Nacional de Capacitación Laboral y Promoción del Empleo y al gobierno regional.',
       'Solo reparten las empresas con más de 20 trabajadores que generan rentas de tercera categoría. Se pagan dentro de los 30 días naturales siguientes al vencimiento del plazo para la declaración jurada anual del impuesto a la renta.',
     ]
-    if (total > tope) notas.push('La participación calculada supera el tope: se paga el tope.')
+    const avisos = total > tope ? ['La participación calculada supera el tope: se paga el tope.'] : []
     return {
       filas: [
         { etiqueta: `Monto a repartir (${num(e.pct, 5)}% de la renta)`, valor: repartir, formato: 'soles' },
@@ -562,88 +587,174 @@ export const UTILIDADES: DefCalculadora = {
       ],
       total: { etiqueta: 'Utilidades a pagar', valor: r2(final) },
       notas,
+      avisos,
     }
   },
 }
 
-// ───────────────────────── Planilla: neto y costo del empleador ─────────────────────────
+// ───────────────────────── Planilla: boleta del mes y costo del empleador ─────────────────────────
 
 export const PLANILLA: DefCalculadora = {
   id: 'planilla',
-  nombre: 'Planilla del mes: descuentos, neto a pagar y costo para la empresa',
-  corto: 'Neto y costo',
-  base: 'D.L. 19990 (ONP 13%); TUO de la Ley del SPP (D.S. 054-97-EF) y tasas de la SBS; Ley 26790 (EsSalud 9%). Las tasas de AFP cambian: escribe las vigentes.',
+  nombre: 'Planilla del mes (boleta): ingresos, descuentos, neto, aportes y costo para la empresa',
+  corto: 'Planilla / boleta',
+  base: 'D.L. 19990 (ONP 13%); TUO de la Ley del SPP (D.S. 054-97-EF) y tasas de la SBS; Ley 26790 (EsSalud 9%); Ley 25129 (asignación familiar); Ley 30334 (gratificaciones); TUO de la Ley MYPE (D.S. 013-2013-PRODUCE). Las tasas de AFP, Vida Ley, SCTR y SIS cambian: escribe las vigentes.',
   campos: [
-    { id: 'basico', etiqueta: 'Remuneración básica (S/)', tipo: 'numero', defecto: 3000, paso: 10 },
+    { id: 'regimen', etiqueta: 'Régimen de la empresa', tipo: 'select', defecto: 'general', opciones: REGIMEN_EMPRESA },
+    { id: 'basico', etiqueta: 'Remuneración básica mensual (S/)', tipo: 'numero', defecto: 3000, paso: 10 },
+    { id: 'dias', etiqueta: 'Días laborados y pagados en el mes (de 30)', tipo: 'numero', defecto: 30, min: 0, max: 30, ayuda: 'Las faltas injustificadas no se pagan; vacaciones, feriados y los primeros 20 días de descanso médico sí.' },
     { id: 'af', etiqueta: 'Asignación familiar (10% de la RMV)', tipo: 'check', defecto: false },
     campoRMV,
-    { id: 'otros', etiqueta: 'Otros conceptos remunerativos del mes (horas extra, comisiones, bonos) (S/)', tipo: 'numero', defecto: 0, paso: 10 },
-    { id: 'noRem', etiqueta: 'Conceptos no remunerativos (movilidad, condición de trabajo) (S/)', tipo: 'numero', defecto: 0, paso: 10 },
-    { id: 'sistema', etiqueta: 'Sistema de pensiones', tipo: 'select', defecto: 'afp', opciones: [{ valor: 'onp', etiqueta: 'ONP (13%)' }, { valor: 'afp', etiqueta: 'AFP' }] },
+    { id: 'he', etiqueta: 'Horas extra del mes (S/)', tipo: 'numero', defecto: 0, paso: 10, ayuda: 'Calcúlalas con «Jornada y horas extra» o con el tareo.' },
+    { id: 'otros', etiqueta: 'Comisiones, bonos y otros conceptos remunerativos (S/)', tipo: 'numero', defecto: 0, paso: 10 },
+    { id: 'grati', etiqueta: 'Este mes se paga gratificación (julio o diciembre)', tipo: 'check', defecto: false },
+    { id: 'gratiMonto', etiqueta: 'Gratificación del mes (S/) — 0 = la calcula con el régimen', tipo: 'numero', defecto: 0, paso: 10, visible: (e: Entradas) => bool(e.grati) },
+    { id: 'noRem', etiqueta: 'Conceptos no remunerativos (movilidad supeditada, condición de trabajo) (S/)', tipo: 'numero', defecto: 0, paso: 10 },
+    {
+      id: 'sistema',
+      etiqueta: 'Sistema de pensiones',
+      tipo: 'select',
+      defecto: 'afp',
+      opciones: [
+        { valor: 'onp', etiqueta: 'ONP' },
+        { valor: 'afp', etiqueta: 'AFP' },
+        { valor: 'ninguno', etiqueta: 'Sin descuento (pensionista u otro caso)' },
+      ],
+    },
+    { id: 'onpPct', etiqueta: 'ONP (%)', tipo: 'numero', defecto: 13, paso: 0.01, visible: (e: Entradas) => e.sistema === 'onp' },
     { id: 'afpAporte', etiqueta: 'AFP: aporte obligatorio (%)', tipo: 'numero', defecto: 10, paso: 0.01, visible: (e: Entradas) => e.sistema === 'afp' },
     { id: 'afpPrima', etiqueta: 'AFP: prima de seguro (%)', tipo: 'numero', defecto: 1.37, paso: 0.01, visible: (e: Entradas) => e.sistema === 'afp', ayuda: 'La publica la SBS; revisa la vigente.' },
-    { id: 'afpComision', etiqueta: 'AFP: comisión sobre el flujo (%) — 0 si es comisión mixta sobre saldo', tipo: 'numero', defecto: 0, paso: 0.01, visible: (e: Entradas) => e.sistema === 'afp' },
-    { id: 'rma', etiqueta: 'Remuneración máxima asegurable para la prima (S/) — 0 = sin tope', tipo: 'numero', defecto: 0, paso: 10, visible: (e: Entradas) => e.sistema === 'afp' },
-    { id: 'quinta', etiqueta: 'Retención de renta de 5.ª categoría del mes (S/)', tipo: 'numero', defecto: 0, paso: 1, ayuda: 'Calcúlala en la calculadora «5.ª categoría».' },
-    { id: 'otrosDesc', etiqueta: 'Otros descuentos (adelantos, préstamos, judiciales) (S/)', tipo: 'numero', defecto: 0, paso: 10 },
-    { id: 'costo', etiqueta: 'Mostrar el costo para la empresa (con provisiones)', tipo: 'check', defecto: true },
-    { id: 'vidaLey', etiqueta: 'Seguro Vida Ley (% de la remuneración, a cargo de la empresa)', tipo: 'numero', defecto: 0, paso: 0.01, visible: (e: Entradas) => bool(e.costo) },
-    { id: 'sctr', etiqueta: 'SCTR (% de la remuneración, si la actividad es de riesgo)', tipo: 'numero', defecto: 0, paso: 0.01, visible: (e: Entradas) => bool(e.costo) },
+    { id: 'afpComision', etiqueta: 'AFP: comisión sobre el flujo (%) — 0 si es comisión sobre el saldo', tipo: 'numero', defecto: 0, paso: 0.01, visible: (e: Entradas) => e.sistema === 'afp' },
+    { id: 'rma', etiqueta: 'Remuneración máxima asegurable para la prima (S/) — 0 = sin tope', tipo: 'numero', defecto: 0, paso: 10, visible: (e: Entradas) => e.sistema === 'afp', ayuda: 'La SBS la publica cada trimestre.' },
+    { id: 'quinta', etiqueta: 'Retención de renta de 5.ª categoría del mes (S/)', tipo: 'numero', defecto: 0, paso: 1, ayuda: 'Calcúlala en la calculadora «Renta 5ta».' },
+    { id: 'otrosDesc', etiqueta: 'Otros descuentos (adelantos, préstamos, retención judicial) (S/)', tipo: 'numero', defecto: 0, paso: 10 },
+    {
+      id: 'salud',
+      etiqueta: 'Seguro de salud',
+      tipo: 'select',
+      defecto: 'essalud',
+      opciones: [
+        { valor: 'essalud', etiqueta: 'EsSalud (9%)' },
+        { valor: 'eps', etiqueta: 'EsSalud con EPS (6.75% + 2.25%)' },
+        { valor: 'sis', etiqueta: 'SIS (microempresa)' },
+      ],
+    },
+    { id: 'essaludPct', etiqueta: 'EsSalud (%)', tipo: 'numero', defecto: 9, paso: 0.01, visible: (e: Entradas) => e.salud !== 'sis' },
+    { id: 'sisMonto', etiqueta: 'Aporte mensual al SIS por trabajador (S/)', tipo: 'numero', defecto: 15, paso: 0.5, visible: (e: Entradas) => e.salud === 'sis', ayuda: 'Microempresa: el empleador paga la mitad del SIS semicontributivo. Verifica el monto vigente.' },
+    { id: 'costo', etiqueta: 'Mostrar aportes del empleador, provisiones y costo', tipo: 'check', defecto: true },
+    { id: 'vidaLey', etiqueta: 'Seguro Vida Ley (% de la remuneración)', tipo: 'numero', defecto: 0, paso: 0.01, visible: (e: Entradas) => bool(e.costo) },
+    { id: 'sctr', etiqueta: 'SCTR salud + pensión (% de la remuneración, actividades de riesgo)', tipo: 'numero', defecto: 0, paso: 0.01, visible: (e: Entradas) => bool(e.costo) },
+    { id: 'senati', etiqueta: 'SENATI (% — solo actividades industriales)', tipo: 'numero', defecto: 0, paso: 0.01, visible: (e: Entradas) => bool(e.costo) },
   ],
   calcular(e) {
     const rmv = num(e.rmv, PARAMETROS.rmv)
+    const regimen = String(e.regimen ?? 'general')
+    const dias = Math.max(0, Math.min(30, num(e.dias, 30)))
+    const basicoMes = num(e.basico)
+    const basico = (basicoMes * dias) / 30
     const af = bool(e.af) ? rmv * 0.1 : 0
-    const bruto = num(e.basico) + af + num(e.otros)
+    const he = num(e.he)
+    const otros = num(e.otros)
+    const noRem = num(e.noRem)
+    // gratificación y CTS: general 100%, pequeña 50%, micro no; vacaciones: general 30 días, MYPE 15
+    const fBenef = regimen === 'general' ? 1 : regimen === 'pequena' ? 0.5 : 0
+    const fVac = regimen === 'general' ? 1 : 0.5
+    const tasaBonif = e.salud === 'eps' ? 6.75 : 9
+    const rc = basicoMes + af
+    const gratiMes = bool(e.grati) ? (num(e.gratiMonto) > 0 ? num(e.gratiMonto) : rc * fBenef) : 0
+    const bonifMes = (gratiMes * tasaBonif) / 100
+    const afecto = basico + af + he + otros
+    const ingresos = afecto + gratiMes + bonifMes + noRem
+    const avisos: string[] = []
+
+    const filas: Fila[] = [seccion('Ingresos'), { etiqueta: `Remuneración básica (${dias} días)`, valor: basico, formato: 'soles' }]
+    if (af) filas.push({ etiqueta: 'Asignación familiar', valor: af, formato: 'soles' })
+    if (he) filas.push({ etiqueta: 'Horas extra', valor: he, formato: 'soles' })
+    if (otros) filas.push({ etiqueta: 'Comisiones, bonos y otros remunerativos', valor: otros, formato: 'soles' })
+    if (gratiMes) filas.push({ etiqueta: 'Gratificación', valor: gratiMes, formato: 'soles' }, { etiqueta: `Bonificación extraordinaria (${tasaBonif}%)`, valor: bonifMes, formato: 'soles' })
+    if (noRem) filas.push({ etiqueta: 'No remunerativos', valor: noRem, formato: 'soles' })
+    filas.push({ etiqueta: 'Total ingresos', valor: ingresos, formato: 'soles', destacado: true })
+
+    filas.push(seccion('Descuentos del trabajador'))
     let pension = 0
-    const filas: Fila[] = [
-      { etiqueta: 'Remuneración básica', valor: num(e.basico), formato: 'soles' },
-      { etiqueta: 'Asignación familiar', valor: af, formato: 'soles' },
-      { etiqueta: 'Otros remunerativos', valor: num(e.otros), formato: 'soles' },
-      { etiqueta: 'Total remunerativo (afecto)', valor: bruto, formato: 'soles', destacado: true },
-      { etiqueta: 'No remunerativos', valor: num(e.noRem), formato: 'soles' },
-    ]
     if (e.sistema === 'onp') {
-      pension = bruto * 0.13
-      filas.push({ etiqueta: 'ONP (13%)', valor: -pension, formato: 'soles' })
-    } else {
-      const aporte = (bruto * num(e.afpAporte, 10)) / 100
-      const basePrima = num(e.rma) > 0 ? Math.min(bruto, num(e.rma)) : bruto
+      pension = (afecto * num(e.onpPct, 13)) / 100
+      filas.push({ etiqueta: `ONP (${num(e.onpPct, 13)}%)`, valor: pension, formato: 'soles' })
+    } else if (e.sistema === 'afp') {
+      const aporte = (afecto * num(e.afpAporte, 10)) / 100
+      const basePrima = num(e.rma) > 0 ? Math.min(afecto, num(e.rma)) : afecto
       const prima = (basePrima * num(e.afpPrima, 1.37)) / 100
-      const comision = (bruto * num(e.afpComision)) / 100
+      const comision = (afecto * num(e.afpComision)) / 100
       pension = aporte + prima + comision
-      filas.push({ etiqueta: `AFP aporte (${num(e.afpAporte, 10)}%)`, valor: -aporte, formato: 'soles' }, { etiqueta: `AFP prima de seguro (${num(e.afpPrima, 1.37)}%)`, valor: -prima, formato: 'soles' })
-      if (comision) filas.push({ etiqueta: `AFP comisión (${num(e.afpComision)}%)`, valor: -comision, formato: 'soles' })
+      filas.push({ etiqueta: `AFP aporte obligatorio (${num(e.afpAporte, 10)}%)`, valor: aporte, formato: 'soles' }, { etiqueta: `AFP prima de seguro (${num(e.afpPrima, 1.37)}%)`, valor: prima, formato: 'soles' })
+      if (comision) filas.push({ etiqueta: `AFP comisión sobre el flujo (${num(e.afpComision)}%)`, valor: comision, formato: 'soles' })
+      if (num(e.rma) > 0 && afecto > num(e.rma)) avisos.push(`La prima de seguro se calcula solo hasta la remuneración máxima asegurable (${soles(num(e.rma))}).`)
     }
     const quinta = num(e.quinta)
     const otrosDesc = num(e.otrosDesc)
-    if (quinta) filas.push({ etiqueta: 'Renta de 5.ª categoría', valor: -quinta, formato: 'soles' })
-    if (otrosDesc) filas.push({ etiqueta: 'Otros descuentos', valor: -otrosDesc, formato: 'soles' })
-    const neto = bruto + num(e.noRem) - pension - quinta - otrosDesc
+    if (quinta) filas.push({ etiqueta: 'Renta de 5.ª categoría', valor: quinta, formato: 'soles' })
+    if (otrosDesc) filas.push({ etiqueta: 'Otros descuentos', valor: otrosDesc, formato: 'soles' })
+    const descuentos = pension + quinta + otrosDesc
+    filas.push({ etiqueta: 'Total descuentos', valor: descuentos, formato: 'soles', destacado: true })
+    const neto = ingresos - descuentos
     filas.push({ etiqueta: 'Neto a pagar', valor: neto, formato: 'soles', destacado: true })
-    const notas = ['ONP: 13% de la remuneración. AFP: aporte 10% + prima de seguro + comisión (si es sobre el flujo). Las tasas de cada AFP las publica la SBS.']
+
     if (bool(e.costo)) {
-      const essalud = Math.max(bruto, rmv) * 0.09
-      const rc = num(e.basico) + af
-      const grati = rc / 6
-      const bonif = grati * 0.09
-      const cts = (rc + rc / 6) / 12
-      const vac = rc / 12
-      const vida = (bruto * num(e.vidaLey)) / 100
-      const sctr = (bruto * num(e.sctr)) / 100
+      filas.push(seccion('Aportes del empleador'))
+      let salud = 0
+      if (e.salud === 'sis') {
+        salud = num(e.sisMonto, 15)
+        filas.push({ etiqueta: 'SIS (aporte del empleador)', valor: salud, formato: 'soles' })
+        if (regimen !== 'micro') avisos.push('El SIS semicontributivo es para trabajadores de microempresa; en otro régimen corresponde EsSalud.')
+      } else {
+        const base = Math.max(afecto, rmv)
+        if (afecto < rmv) avisos.push(`EsSalud: la remuneración afecta es menor que la RMV; se aporta sobre la RMV (${soles(rmv)}).`)
+        salud = (base * num(e.essaludPct, 9)) / 100
+        if (e.salud === 'eps') {
+          const eps = (salud * 25) / 100
+          filas.push({ etiqueta: 'EsSalud (6.75% de la base)', valor: salud - eps, formato: 'soles' }, { etiqueta: 'EPS (2.25% de la base, como crédito)', valor: eps, formato: 'soles' })
+        } else filas.push({ etiqueta: `EsSalud (${num(e.essaludPct, 9)}%)`, valor: salud, formato: 'soles' })
+      }
+      const vida = (afecto * num(e.vidaLey)) / 100
+      const sctr = (afecto * num(e.sctr)) / 100
+      const senati = (afecto * num(e.senati)) / 100
+      if (vida) filas.push({ etiqueta: `Seguro Vida Ley (${num(e.vidaLey)}%)`, valor: vida, formato: 'soles' })
+      if (sctr) filas.push({ etiqueta: `SCTR (${num(e.sctr)}%)`, valor: sctr, formato: 'soles' })
+      if (senati) filas.push({ etiqueta: `SENATI (${num(e.senati)}%)`, valor: senati, formato: 'soles' })
+      const aportes = salud + vida + sctr + senati
+      filas.push({ etiqueta: 'Total aportes del empleador', valor: aportes, formato: 'soles', destacado: true })
+
+      filas.push(seccion('Provisiones del mes'))
+      const pGrati = (rc * fBenef) / 6
+      const pBonif = (pGrati * tasaBonif) / 100
+      const pCts = ((rc + (rc * fBenef) / 6) / 12) * fBenef
+      const pVac = (rc * fVac) / 12
       filas.push(
-        { etiqueta: 'EsSalud (9%, base mínima la RMV)', valor: essalud, formato: 'soles' },
-        { etiqueta: 'Provisión gratificaciones (2 al año)', valor: grati, formato: 'soles' },
-        { etiqueta: 'Provisión bonificación extraordinaria (9%)', valor: bonif, formato: 'soles' },
-        { etiqueta: 'Provisión CTS', valor: cts, formato: 'soles' },
-        { etiqueta: 'Provisión vacaciones', valor: vac, formato: 'soles' },
+        { etiqueta: 'Gratificaciones (1/6)', valor: pGrati, formato: 'soles' },
+        { etiqueta: `Bonificación extraordinaria (${tasaBonif}%)`, valor: pBonif, formato: 'soles' },
+        { etiqueta: 'CTS ((RC + 1/6 de gratificación) ÷ 12)', valor: pCts, formato: 'soles' },
+        { etiqueta: 'Vacaciones (1/12)', valor: pVac, formato: 'soles' },
       )
-      if (vida) filas.push({ etiqueta: 'Vida Ley', valor: vida, formato: 'soles' })
-      if (sctr) filas.push({ etiqueta: 'SCTR', valor: sctr, formato: 'soles' })
-      const costo = bruto + num(e.noRem) + essalud + grati + bonif + cts + vac + vida + sctr
-      filas.push({ etiqueta: 'Costo mensual para la empresa', valor: costo, formato: 'soles', destacado: true })
-      notas.push('Costo: remuneración + EsSalud + provisiones mensuales del régimen general (gratificaciones, bonificación extraordinaria, CTS y vacaciones calculadas sobre básico + asignación familiar). En MYPE las provisiones son menores.')
+      const provisiones = pGrati + pBonif + pCts + pVac
+      filas.push({ etiqueta: 'Total provisiones', valor: provisiones, formato: 'soles', destacado: true })
+      const costo = afecto + noRem + aportes + provisiones
+      filas.push(seccion('Costo laboral'), { etiqueta: 'Costo mensual para la empresa', valor: costo, formato: 'soles', destacado: true })
+      if (gratiMes) avisos.push('El costo no vuelve a sumar la gratificación pagada este mes: ya está en las provisiones.')
     }
-    return { filas, total: { etiqueta: 'Neto a pagar al trabajador', valor: r2(neto) }, notas }
+    if (regimen === 'micro' && bool(e.grati) && !num(e.gratiMonto)) avisos.push('Microempresa: no corresponde gratificación.')
+    if (basicoMes < rmv) avisos.push(`La remuneración básica es menor que la RMV (${soles(rmv)}) para una jornada completa.`)
+    if (dias < 30) avisos.push('Con menos de 30 días (ingreso, cese o faltas), revisa la base mínima de EsSalud y la asignación familiar que correspondan.')
+    return {
+      filas,
+      total: { etiqueta: 'Neto a pagar al trabajador', valor: r2(neto) },
+      notas: [
+        'Boleta: los ingresos afectos (básico, asignación familiar, horas extra, comisiones) son la base de ONP/AFP y de EsSalud. La gratificación y su bonificación no están afectas a aportes (Ley 30334); los conceptos no remunerativos, tampoco.',
+        'ONP: 13%. AFP: aporte 10% + prima de seguro (hasta la remuneración máxima asegurable) + comisión sobre el flujo si corresponde. Las tasas de cada AFP las publica la SBS.',
+        'EsSalud: 9% a cargo del empleador, con base mínima la RMV. Con EPS: 6.75% a EsSalud y 2.25% a la EPS. Microempresa: puede afiliar a sus trabajadores al SIS.',
+        'Provisiones del régimen general: gratificación 1/6 de la remuneración computable (básico + asignación familiar), bonificación 9% de ella, CTS (RC + 1/6 de la gratificación) ÷ 12 y vacaciones 1/12. Pequeña empresa: la mitad. Microempresa: solo vacaciones (15 días).',
+      ],
+      avisos,
+    }
   },
 }
 
@@ -671,14 +782,18 @@ export const SUBSIDIOS: DefCalculadora = {
     const dias = Math.max(0, num(e.dias))
     let empleador = 0
     let subsidiados = dias
-    const notas = [`Subsidio diario = promedio de las remuneraciones de los últimos ${meses} meses ÷ 30 (con 12 meses: total ÷ 360).`]
+    const notas = [
+      'Subsidio diario = promedio de las remuneraciones de los últimos 12 meses consecutivos ÷ 30 (con 12 meses: total ÷ 360). Si aportaste menos meses, se promedian los que tengas.',
+      'Incapacidad temporal: los primeros 20 días del año los paga el empleador como remuneración; desde el día 21, el subsidio de EsSalud (el empleador lo paga y luego pide el reembolso).',
+      'Maternidad: 98 días (49 antes y 49 después del parto; se pueden acumular), pagados como subsidio de EsSalud.',
+      'Requisitos (aportes previos, vínculo laboral) y topes: revisa las normas de EsSalud vigentes.',
+    ]
     if (e.tipo !== 'maternidad') {
       const quedan = Math.max(0, 20 - Math.max(0, num(e.previos)))
       empleador = Math.min(dias, quedan)
       subsidiados = dias - empleador
-      notas.push('Los primeros 20 días de incapacidad del año los paga el empleador como remuneración; desde el día 21 corresponde el subsidio de EsSalud (el empleador lo paga y luego pide el reembolso).')
-    } else notas.push('Maternidad: 98 días (49 antes y 49 después del parto, se pueden acumular), pagados como subsidio de EsSalud.')
-    notas.push('Requisitos (aportes previos, vínculo laboral) y topes: revisa las normas de EsSalud vigentes.')
+    }
+    const avisos = [`Promedio de ${meses} mes(es): ${soles(num(e.total12))} ÷ ${meses * 30} días.`]
     return {
       filas: [
         { etiqueta: 'Subsidio diario', valor: diario, formato: 'soles' },
@@ -688,6 +803,7 @@ export const SUBSIDIOS: DefCalculadora = {
       ],
       total: { etiqueta: 'Subsidio de EsSalud', valor: r2(diario * subsidiados) },
       notas,
+      avisos,
     }
   },
 }
