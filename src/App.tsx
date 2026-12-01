@@ -10,6 +10,7 @@ import { Toast, TooltipNota } from './components/Avisos'
 import { useAtajosGlobales, moverCara } from './hooks/useAtajosGlobales'
 import { instalarSeleccionCaras } from './editor/seleccionCaras'
 import { PanelesCalc } from './components/calc/PanelesCalc'
+import { Lector } from './components/Lector'
 
 export default function App() {
   const tema = useStore((s) => s.ui.tema)
@@ -142,6 +143,7 @@ export default function App() {
       )}
       <Dialogos />
       <PanelesCalc />
+      <Lector />
       <Toast />
       <TooltipNota />
     </div>

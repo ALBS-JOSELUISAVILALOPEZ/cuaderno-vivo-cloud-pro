@@ -47,6 +47,21 @@ declare module '@tiptap/core' {
 
 const TIPOS_TEXTO = ['paragraph', 'heading', 'calcTexto']
 
+/** Interlineado como lo pone la app (1 a 3, sin unidades); cualquier otro se ignora. */
+export function interlineadoSano(v: unknown): string | null {
+  const t = String(v ?? '').trim()
+  if (!/^\d+(\.\d+)?$/.test(t)) return null
+  const n = Number(t)
+  return n >= 0.8 && n <= 4 ? t : null
+}
+/** Espacio antes o después en pt (como lo pone la app), nunca negativo. */
+export function espacioSano(v: string): number | null {
+  const t = v.trim()
+  if (!/^-?\d+(\.\d+)?pt$/.test(t)) return null
+  const n = parseFloat(t)
+  return n >= 0 && n <= 72 ? n : null
+}
+
 /**
  * Atributos comunes:
  *  - flujo: el bloque llegó desde la cara anterior por el paginado (puede volver si hay espacio)
@@ -84,20 +99,22 @@ export const AtributosBloque = Extension.create({
       {
         types: TIPOS_TEXTO,
         attributes: {
+          // solo valores sanos: un interlineado 0 o un margen negativo pegados de otra página montaban las
+          // líneas unas sobre otras y luego no se podían seleccionar (también arregla lo pegado antes)
           interlineado: {
             default: null,
-            parseHTML: (el) => el.style.lineHeight || null,
-            renderHTML: (a) => (a.interlineado ? { style: `line-height: ${a.interlineado}` } : {}),
+            parseHTML: (el) => interlineadoSano(el.style.lineHeight),
+            renderHTML: (a) => (interlineadoSano(a.interlineado) ? { style: `line-height: ${a.interlineado}` } : {}),
           },
           espacioAntes: {
             default: null,
-            parseHTML: (el) => (el.style.marginTop ? parseFloat(el.style.marginTop) : null),
-            renderHTML: (a) => (a.espacioAntes != null ? { style: `margin-top: ${a.espacioAntes}pt` } : {}),
+            parseHTML: (el) => espacioSano(el.style.marginTop),
+            renderHTML: (a) => (a.espacioAntes != null ? { style: `margin-top: ${Math.max(0, Number(a.espacioAntes) || 0)}pt` } : {}),
           },
           espacioDespues: {
             default: null,
-            parseHTML: (el) => (el.style.marginBottom ? parseFloat(el.style.marginBottom) : null),
-            renderHTML: (a) => (a.espacioDespues != null ? { style: `margin-bottom: ${a.espacioDespues}pt` } : {}),
+            parseHTML: (el) => espacioSano(el.style.marginBottom),
+            renderHTML: (a) => (a.espacioDespues != null ? { style: `margin-bottom: ${Math.max(0, Number(a.espacioDespues) || 0)}pt` } : {}),
           },
           sangria: {
             default: 0,

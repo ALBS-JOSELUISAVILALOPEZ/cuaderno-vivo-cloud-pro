@@ -10,6 +10,10 @@ export type IdNorma =
   | "mla9"
   | "ieee"
   | "icontec"
+  | "vancouver"
+  | "harvard"
+  | "iso690"
+  | "acs"
   | "decimal";
 
 export interface NormaTitulos {
@@ -22,6 +26,10 @@ export interface NormaTitulos {
   numeracion?: "ieee" | "decimal";
   /** Hay versiones o variantes: revisa lo que pide tu institución. */
   verifica?: string;
+  /** No cambia el tamaño de los títulos (solo les pone número). */
+  conservaTamanos?: boolean;
+  /** Es una norma de citas: el formato de títulos es uno común, no de la norma. */
+  deCitas?: boolean;
 }
 
 export const NORMAS_TITULOS: NormaTitulos[] = [
@@ -102,17 +110,92 @@ export const NORMAS_TITULOS: NormaTitulos[] = [
       "Cada universidad y cada edición de la NTC 1486 cambian detalles: verifica con la guía que te piden.",
   },
   {
+    id: "vancouver",
+    nombre: "Vancouver (ciencias de la salud)",
+    niveles: [
+      "Nivel 1: 1, 2… a la izquierda, MAYÚSCULAS, negrita.",
+      "Nivel 2: 1.1… a la izquierda, negrita.",
+      "Nivel 3: 1.1.1… a la izquierda, negrita cursiva.",
+      "Nivel 4: 1.1.1.1… a la izquierda, cursiva.",
+    ],
+    fuente:
+      "Recomendaciones del ICMJE (normas Vancouver): citas numeradas y estructura IMRyD (Introducción, Métodos, Resultados y Discusión).",
+    numeracion: "decimal",
+    deCitas: true,
+    verifica:
+      "Vancouver es una norma de citas: no dice cómo se ven los títulos. Este es un formato común en tesis de salud; verifica con la guía de tu revista o universidad.",
+  },
+  {
+    id: "harvard",
+    nombre: "Harvard (autor-fecha)",
+    niveles: [
+      "Nivel 1: 1, 2… a la izquierda, negrita, algo más grande.",
+      "Nivel 2: 1.1… a la izquierda, negrita.",
+      "Nivel 3: 1.1.1… a la izquierda, negrita cursiva.",
+      "Nivel 4: 1.1.1.1… a la izquierda, cursiva.",
+    ],
+    fuente:
+      "Harvard no tiene un manual único: cada universidad publica su guía (citas autor-fecha). Este formato de títulos es el habitual en informes.",
+    numeracion: "decimal",
+    deCitas: true,
+    verifica:
+      "Es una norma de citas: los títulos los define tu institución. Verifica con su guía.",
+  },
+  {
+    id: "iso690",
+    nombre: "ISO 690 (con numeración ISO 2145)",
+    niveles: [
+      "Nivel 1: 1, 2… sin cambiar el tamaño.",
+      "Nivel 2: 1.1… sin cambiar el tamaño.",
+      "Nivel 3: 1.1.1… sin cambiar el tamaño.",
+      "Nivel 4: 1.1.1.1… sin cambiar el tamaño.",
+    ],
+    fuente:
+      "ISO 690:2021 (citas y referencias) junto con ISO 2145 (numeración de las divisiones de un documento).",
+    numeracion: "decimal",
+    conservaTamanos: true,
+    deCitas: true,
+    verifica:
+      "ISO 690 solo trata de citas y referencias; por eso los títulos se numeran con ISO 2145.",
+  },
+  {
+    id: "acs",
+    nombre: "ACS (química)",
+    niveles: [
+      "Nivel 1: ■ MAYÚSCULAS, negrita (INTRODUCCIÓN, PARTE EXPERIMENTAL…).",
+      "Nivel 2: a la izquierda, negrita, termina en punto.",
+      "Nivel 3: a la izquierda, cursiva, termina en punto.",
+    ],
+    fuente:
+      "ACS Guide to Scholarly Communication (American Chemical Society) y el formato de los artículos de sus revistas.",
+    verifica:
+      "Así se ven en los artículos publicados; para el manuscrito cada revista puede pedir algo más simple. El punto final de los niveles 2 y 3 lo escribes tú.",
+  },
+  {
     id: "decimal",
     nombre: "Numeración decimal (ISO 2145)",
     niveles: ["1, 1.1, 1.1.1… delante de cada título, sin cambiar su tamaño."],
     fuente: "ISO 2145: numeración de divisiones en documentos escritos.",
     numeracion: "decimal",
+    conservaTamanos: true,
   },
 ];
 
 /** Normas de citas que no dicen cómo se ven los títulos (para explicarlo en Ajustes). */
 export const NOTA_NORMAS_CITAS =
-  "Vancouver, Harvard e ISO 690 son normas de citas y referencias: no fijan cómo se ven los títulos. Con ellas usa la numeración decimal (ISO 2145) o lo que pida tu institución.";
+  "Vancouver, Harvard e ISO 690 son normas de citas y referencias: no fijan cómo se ven los títulos. En la lista llevan un formato común (con numeración decimal, ISO 2145) y la nota «verifica»: usa lo que pida tu institución.";
+
+/** Lo que dice la lista de títulos de la barra para cada nivel (1 a 6) con esta norma. */
+export function etiquetasNiveles(id?: string): string[] {
+  const n = normaTitulos(id);
+  return [1, 2, 3, 4, 5, 6].map((k) => {
+    if (n.id === "libre") return `Título ${k}`;
+    const linea = n.niveles[k - 1];
+    if (!linea) return `Título ${k} · sin formato propio en ${n.nombre.split(" (")[0]}`;
+    const desc = linea.replace(/^Nivel \d+:\s*/, "").replace(/\.$/, "");
+    return `Título ${k} · ${desc}`;
+  });
+}
 
 export const normaTitulos = (id?: string): NormaTitulos =>
   NORMAS_TITULOS.find((n) => n.id === id) ?? NORMAS_TITULOS[0];
@@ -175,13 +258,31 @@ export function cssNorma(
   const h = (n: number | string) => `${contenedor} ${bloque} h${n}`;
   const todos = [1, 2, 3, 4, 5, 6].map(h).join(",");
   const reglas: string[] = [];
-  if (norma.id !== "decimal")
+  if (!norma.conservaTamanos)
     reglas.push(
       `${todos}{font-size:1em;letter-spacing:normal;text-transform:none;color:inherit;font-style:normal;text-decoration:none}`,
     );
   const estilo: Record<IdNorma, string[]> = {
     libre: [],
     decimal: [],
+    iso690: [],
+    vancouver: [
+      "text-align:left;font-weight:700;text-transform:uppercase",
+      "text-align:left;font-weight:700",
+      "text-align:left;font-weight:700;font-style:italic",
+      "text-align:left;font-weight:400;font-style:italic",
+    ],
+    harvard: [
+      "text-align:left;font-weight:700;font-size:1.25em",
+      "text-align:left;font-weight:700;font-size:1.1em",
+      "text-align:left;font-weight:700;font-style:italic",
+      "text-align:left;font-weight:400;font-style:italic",
+    ],
+    acs: [
+      "text-align:left;font-weight:700;text-transform:uppercase",
+      "text-align:left;font-weight:700",
+      "text-align:left;font-weight:400;font-style:italic",
+    ],
     apa7: [
       "text-align:center;font-weight:700",
       "text-align:left;font-weight:700",
@@ -217,6 +318,8 @@ export function cssNorma(
     ],
   };
   estilo[norma.id].forEach((css, i) => reglas.push(`${h(i + 1)}{${css}}`));
+  if (norma.id === "acs")
+    reglas.push(`${h(1)}:not([data-continuacion])::before{content:"■";margin-right:0.5em}`);
   if (norma.numeracion) {
     // la numeración sigue de una cara a la siguiente: los contadores viven en el contenedor
     // (counter-set, no counter-reset, para no crear contadores nuevos en cada cara)

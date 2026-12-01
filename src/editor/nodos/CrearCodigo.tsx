@@ -181,6 +181,7 @@ export default function CrearCodigo({
             aria-selected={modo === "funcion"}
             className={modo === "funcion" ? "on" : ""}
             onClick={() => setModo("funcion")}
+            title="Eliges UNA función (SI, BUSCARX, CALCULATE…) y la armas casilla por casilla, con la explicación de cada dato."
           >
             Una función
           </button>
@@ -189,6 +190,7 @@ export default function CrearCodigo({
             aria-selected={modo === "accion"}
             className={modo === "accion" ? "on" : ""}
             onClick={() => setModo("accion")}
+            title="Fórmulas completas ya armadas para tareas típicas (años de servicio, buscar por DNI, sumar con condiciones…). Solo cambias los datos."
           >
             Fórmulas para casos comunes ({acciones.length})
           </button>
@@ -697,8 +699,8 @@ function ConAccion({
       <div className="cv-crear-cuerpo">
         <p className="cv-ayuda">
           {conFunciones
-            ? "Fórmulas completas para tareas típicas (redondear montos, buscar un dato, contar con condición…). Eliges una, cambias sus datos y la insertas ya revisada."
-            : "Código completo para tareas típicas de este lenguaje. Eliges una, cambias sus datos (nombres de tablas, columnas, variables…) y lo insertas ya revisado."}
+            ? "Antes se llamaban «Fórmulas listas»: son fórmulas completas, ya armadas, para tareas típicas (años de servicio, buscar por DNI, sumar con varias condiciones…). A diferencia de «Una función», aquí no armas la fórmula pieza por pieza: eliges el caso, cambias sus datos (celdas, rangos, criterios) y la insertas ya revisada."
+            : `${acciones.length} acciones con código completo para tareas típicas de este lenguaje, agrupadas por tema. Eliges una, cambias sus datos (tablas, columnas, variables…) y la insertas ya revisada por el verificador.`}
         </p>
         {acciones.length > 8 && (
           <label className="cv-crear-buscar">

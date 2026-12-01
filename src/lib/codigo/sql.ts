@@ -37,15 +37,18 @@ function sentencias(L: string): [number, number][] {
   let prof = 0
   let bloque = 0
   let trasEnd = false
+  let anterior = ''
   const re = /[A-Za-z_]\w*|[();]|^[ \t]*\/[ \t]*$/gm
   let m: RegExpExecArray | null
   while ((m = re.exec(L))) {
     const w = m[0].toUpperCase()
+    const previa = anterior
+    anterior = w
     const despuesDeEnd = trasEnd
     trasEnd = false
     if (w === '(') prof++
     else if (w === ')') prof = Math.max(0, prof - 1)
-    else if (w === 'BEGIN') bloque++
+    else if (w === 'BEGIN' || (w === 'PACKAGE' && (previa === 'CREATE' || previa === 'REPLACE'))) bloque++
     else if ((w === 'CASE' || w === 'LOOP' || w === 'IF') && bloque > 0 && !despuesDeEnd) bloque++
     else if (w === 'END' && bloque > 0) {
       bloque--
@@ -223,12 +226,13 @@ export function verificarSql(texto: string, plsql = false): Diagnostico[] {
         const tipo = sig === 'IF' || sig === 'LOOP' || sig === 'CASE' ? sig : 'BEGIN'
         const abierto = pila.pop()
         if (!abierto) err(p.a, p.b, `Sobra este END${tipo !== 'BEGIN' ? ' ' + tipo : ''}.`, 'No hay ningún bloque abierto que cerrar.', 'BEGIN\n  …\nEND;', 'Bórralo o revisa qué bloque querías cerrar.')
-        else if ((abierto.w === 'BEGIN' ? 'BEGIN' : abierto.w) !== tipo && !(abierto.w === 'CASE' && tipo === 'BEGIN'))
+        else if ((abierto.w === 'BEGIN' || abierto.w === 'PACKAGE' ? 'BEGIN' : abierto.w) !== tipo && !(abierto.w === 'CASE' && tipo === 'BEGIN'))
           err(p.a, P[k + 1]?.b ?? p.b, `Este END${tipo !== 'BEGIN' ? ' ' + tipo : ''} cierra un ${abierto.w} (línea ${lineaCol(texto, abierto.a).linea}).`, `Cada bloque se cierra con su propio END: IF con END IF, LOOP con END LOOP, BEGIN con END.`, 'IF x > 0 THEN\n  …\nEND IF;', abierto.w === 'IF' ? 'Antes de este END falta END IF;.' : abierto.w === 'LOOP' ? 'Antes de este END falta END LOOP;.' : `Cámbialo por END${abierto.w === 'BEGIN' ? '' : ' ' + abierto.w}.`)
         if (tipo !== 'BEGIN') k++
         continue
       }
-      if (p.w === 'BEGIN') pila.push(p)
+      // un paquete (especificación o cuerpo) se abre con CREATE … PACKAGE … AS y se cierra con END nombre;
+      if (p.w === 'BEGIN' || (p.w === 'PACKAGE' && ['CREATE', 'REPLACE'].includes(P[k - 1]?.w ?? ''))) pila.push(p)
       else if (p.w === 'IF' && P[k - 1]?.w !== 'END' && P[k - 1]?.w !== 'EXISTS') {
         pila.push(p)
         // falta THEN
@@ -241,7 +245,8 @@ export function verificarSql(texto: string, plsql = false): Diagnostico[] {
         err(p.a, sig === 'IF' ? P[k + 1].b : p.b, `En PL/SQL se escribe ELSIF.`, 'ELSIF es una sola palabra y sin la E de «else».', 'IF nota >= 14 THEN\n  …\nELSIF nota >= 11 THEN\n  …\nEND IF;', 'Cámbialo por ELSIF.')
     }
     for (const p of pila)
-      err(p.a, p.b, `Este ${p.w} no se cierra.`, `Falta ${p.w === 'BEGIN' ? 'END;' : `END ${p.w};`} al final del bloque.`, p.w === 'IF' ? 'IF x > 0 THEN\n  …\nEND IF;' : p.w === 'LOOP' ? 'LOOP\n  …\n  EXIT WHEN i > 10;\nEND LOOP;' : 'BEGIN\n  …\nEND;', `Agrega ${p.w === 'BEGIN' ? 'END;' : `END ${p.w};`} donde termina.`)
+      if (p.w === 'PACKAGE') err(p.a, p.b, 'Este PACKAGE no se cierra.', 'Un paquete termina con END y su nombre.', 'CREATE OR REPLACE PACKAGE pkg_planilla AS\n  …\nEND pkg_planilla;\n/', 'Agrega END nombre_del_paquete; al final.')
+      else err(p.a, p.b, `Este ${p.w} no se cierra.`, `Falta ${p.w === 'BEGIN' ? 'END;' : `END ${p.w};`} al final del bloque.`, p.w === 'IF' ? 'IF x > 0 THEN\n  …\nEND IF;' : p.w === 'LOOP' ? 'LOOP\n  …\n  EXIT WHEN i > 10;\nEND LOOP;' : 'BEGIN\n  …\nEND;', `Agrega ${p.w === 'BEGIN' ? 'END;' : `END ${p.w};`} donde termina.`)
     if (plsql) {
       // asignación con = en vez de :=
       const lineas = L.split('\n')

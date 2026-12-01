@@ -1,4 +1,5 @@
 import { sinTildes } from "./catalogo";
+import { ACCIONES_MAS, GRUPO_BASE } from "./accionesMas";
 
 /**
  * Ayudas para «Crear fórmula» y las «acciones» guiadas de cada lenguaje.
@@ -1211,6 +1212,16 @@ export const ACCIONES: Record<string, Accion[]> = {
     },
   ],
 };
+
+// Las que ya había toman su tema por nombre; luego van las de accionesMas.ts (también con tema).
+for (const [lang, lista] of Object.entries(ACCIONES)) {
+  const temas = GRUPO_BASE[lang] ?? {};
+  for (const a of lista) a.grupo ??= temas[a.nombre];
+}
+for (const [lang, mas] of Object.entries(ACCIONES_MAS)) {
+  const ya = new Set((ACCIONES[lang] ??= []).map((a) => a.nombre));
+  ACCIONES[lang].push(...mas.filter((a) => !ya.has(a.nombre)));
+}
 
 /** Etiqueta del botón según el lenguaje. */
 export const tieneFunciones = (lang: string) =>

@@ -13,7 +13,7 @@ import { ListaNumerada, ListaVinetas } from './extensions/listas'
 import { CabeceraCV, CeldaCV, FilaCV, TablaCV, TablaExtras } from './extensions/tablas'
 import { Protocolo, ProtocoloGrupo, ProtocoloParte, ProtocoloRotulo, ProtocoloTitulo, Repregunta, RepreguntaTitulo } from './extensions/protocolo'
 import { Comentario, NotaMarginal, ResaltadosCV, SaltoCara } from './extensions/marcas'
-import { TextoPlanoCompacto } from './extensions/portapapeles'
+import { PegarLimpio, TextoPlanoCompacto } from './extensions/portapapeles'
 import { EntreCaras } from './extensions/entreCaras'
 import { SeleccionCaras } from './seleccionCaras'
 import { BordesBloque } from './extensions/bordesBloque'
@@ -88,6 +88,7 @@ export function crearExtensiones(opciones: { placeholder?: string } = {}): AnyEx
     TeclasMargen,
     TabSinSalir,
     TextoPlanoCompacto,
+    PegarLimpio,
     EntreCaras,
     SeleccionCaras,
     BordesBloque,

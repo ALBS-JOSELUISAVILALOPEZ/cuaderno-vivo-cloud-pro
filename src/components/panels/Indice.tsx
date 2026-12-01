@@ -11,7 +11,8 @@ import {
   Video,
   Heading,
 } from "lucide-react";
-import { useStore } from "../../store/useStore";
+import { getStore, useStore } from "../../store/useStore";
+import { NORMAS_TITULOS, normaTitulos } from "../../lib/normasTitulos";
 import {
   construirIndice,
   cuadernosEnAlcance,
@@ -39,6 +40,7 @@ export function PanelIndice() {
   const contenidos = useStore((s) => s.contenidos);
   const cuadernoId = useStore((s) => s.ui.cuadernoId);
   const irA = useStore((s) => s.irA);
+  const norma = normaTitulos(useStore((s) => s.biblioteca.meta.normaTitulos));
   const [alcance, setAlcance] = useState<AlcanceIndice>("cuaderno");
   const [filtro, setFiltro] = useState<Filtro>("temas");
   const [texto, setTexto] = useState("");
@@ -122,6 +124,24 @@ export function PanelIndice() {
             <option value="protocolos">Protocolos y repreguntas</option>
             <option value="tablas">Tablas, figuras y calculadoras</option>
             <option value="todo">Todo</option>
+          </select>
+        </label>
+        <label
+          className="cv-campo-mini"
+          title="La misma norma de la barra de formato: cambia cómo se ven y se numeran los títulos en las caras y aquí."
+        >
+          <span>Títulos</span>
+          <select
+            value={norma.id}
+            onChange={(e) =>
+              getStore().setMeta({ normaTitulos: e.target.value })
+            }
+          >
+            {NORMAS_TITULOS.map((n) => (
+              <option key={n.id} value={n.id}>
+                {n.nombre}
+              </option>
+            ))}
           </select>
         </label>
         <input

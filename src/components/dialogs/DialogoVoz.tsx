@@ -6,11 +6,11 @@ import { editorDestino } from './util'
 import { carasDeCuaderno, getStore, numeracion, useStore } from '../../store/useStore'
 import { textoPlano } from '../../lib/indice'
 import { escribirClave } from '../../lib/storage'
-import { estadoVoz, fijarPrefVoz, generoDeVoz, leerEnVoz, pararVoz, pausarVoz, prefVoz, reanudarVoz, suscribirVoz, vocesDisponibles, type PrefVoz } from '../../lib/voz'
+import { cambiarEnVivo, esMultilingue, estadoVoz, generoDeVoz, idiomaDeVoz, leerEnVoz, leerTexto, pararVoz, pausarVoz, prefVoz, reanudarVoz, suscribirVoz, vocesDisponibles, type PrefVoz } from '../../lib/voz'
 
 export const useEstadoVoz = () => useSyncExternalStore(suscribirVoz, estadoVoz, estadoVoz)
 
-type Que = 'seleccion' | 'cara' | 'hoja' | 'rango' | 'cuaderno'
+type Que = 'seleccion' | 'cara' | 'hoja' | 'rango' | 'cuaderno' | 'propio'
 
 /** Leer en voz alta: voz (mujer u hombre), velocidad, volumen, tono y qué leer (hasta varias caras u hojas). */
 export function DialogoVoz() {
@@ -21,7 +21,7 @@ export function DialogoVoz() {
   const [voces, setVoces] = useState(() => vocesDisponibles())
   const [p, setP] = useState<PrefVoz>(() => prefVoz())
   const [genero, setGenero] = useState<'todas' | 'mujer' | 'hombre'>('todas')
-  const [soloEspanol, setSoloEspanol] = useState(true)
+  const [idioma, setIdioma] = useState<'es' | 'en' | 'multi' | 'todas'>('todas')
   const ed = editorDestino()
   // lo seleccionado, aunque cruce varias caras
   const seleccion = textoSeleccionCaras() || (ed && !ed.state.selection.empty ? ed.state.doc.textBetween(ed.state.selection.from, ed.state.selection.to, '\n') : '')
@@ -39,9 +39,9 @@ export function DialogoVoz() {
   }, [])
 
   const lista = voces
-    .filter((v) => !soloEspanol || v.lang.toLowerCase().startsWith('es'))
+    .filter((v) => idioma === 'todas' || (idioma === 'multi' ? esMultilingue(v) : idiomaDeVoz(v) === idioma || esMultilingue(v)))
     .filter((v) => genero === 'todas' || generoDeVoz(v) === genero)
-    .sort((a, c) => Number(c.lang === 'es-PE') - Number(a.lang === 'es-PE') || a.lang.localeCompare(c.lang) || a.name.localeCompare(c.name))
+    .sort((a, c) => Number(c.lang === 'es-PE') - Number(a.lang === 'es-PE') || Number(c.lang.startsWith('es')) - Number(a.lang.startsWith('es')) || a.lang.localeCompare(c.lang) || a.name.localeCompare(c.name))
   const etiquetaCara = (i: number) => {
     const c = caras[i]
     if (!c) return ''
@@ -68,12 +68,19 @@ export function DialogoVoz() {
   const cambiar = (patch: Partial<PrefVoz>) => {
     const n = { ...p, ...patch }
     setP(n)
-    fijarPrefVoz(n)
+    // si ya está leyendo, el cambio se oye desde la palabra en que iba
+    cambiarEnVivo(n)
     void escribirClave('ajustes:voz', n).catch(() => undefined)
   }
   const leer = () => {
-    fijarPrefVoz(p)
-    if (!leerEnVoz(texto())) getStore().avisar('No hay texto para leer en lo que elegiste.', 'info')
+    if (que === 'propio') {
+      getStore().cerrarDialogo()
+      window.dispatchEvent(new CustomEvent('cv-lector-editar'))
+      return
+    }
+    if (!leerTexto(texto(), 0, { mostrar: true })) return getStore().avisar('No hay texto para leer en lo que elegiste.', 'info')
+    // la lectura sigue en el control flotante (velocidad, volumen, tono y voz al vuelo; todo el texto, clic para saltar)
+    getStore().cerrarDialogo()
   }
   const probar = () => leerEnVoz('Hola, así sueno leyendo tu cuaderno.', undefined, p)
 
@@ -155,6 +162,10 @@ export function DialogoVoz() {
           <input type="radio" name="v-que" checked={que === 'cuaderno'} onChange={() => setQue('cuaderno')} />
           <span>Todo el cuaderno</span>
         </label>
+        <label className="cv-check">
+          <input type="radio" name="v-que" checked={que === 'propio'} onChange={() => setQue('propio')} />
+          <span>Un texto mío (pegarlo, escribirlo o dictarlo)</span>
+        </label>
       </fieldset>
 
       <div className="cv-fila-campos">
@@ -165,14 +176,18 @@ export function DialogoVoz() {
             <option value="hombre">De hombre</option>
           </select>
         </Campo>
-        <label className="cv-check" style={{ alignSelf: 'end' }}>
-          <input type="checkbox" checked={soloEspanol} onChange={(e) => setSoloEspanol(e.target.checked)} />
-          <span>Solo en español</span>
-        </label>
+        <Campo etiqueta="Idioma de la voz" id="v-idioma">
+          <select id="v-idioma" value={idioma} onChange={(e) => setIdioma(e.target.value as typeof idioma)}>
+            <option value="todas">Todos los idiomas</option>
+            <option value="es">Español</option>
+            <option value="en">Inglés</option>
+            <option value="multi">Multilingües</option>
+          </select>
+        </Campo>
       </div>
       <Campo etiqueta="Voz elegida" id="v-voz" ayuda={lista.length ? 'Las voces dependen del navegador y del sistema. En Edge hay voces «Online (Natural)» de muy buena calidad.' : 'No hay voces con ese filtro en este navegador.'}>
         <select id="v-voz" value={p.voz} onChange={(e) => cambiar({ voz: e.target.value })}>
-          <option value="">Automática (español)</option>
+          <option value="">Automática (la del idioma de cada texto)</option>
           {lista.map((v) => {
             const g = generoDeVoz(v)
             return (
@@ -198,7 +213,7 @@ export function DialogoVoz() {
       <button className="btn" onClick={probar}>
         <Volume2 size={14} /> Probar la voz
       </button>
-      <p className="cv-ayuda">Puedes cerrar esta ventana: la lectura sigue. Para pararla usa Herramientas › Parar lectura.</p>
+      <p className="cv-ayuda">Al pulsar «Leer» aparece un control flotante que puedes mover a cualquier parte: ahí cambias velocidad, volumen, tono y voz mientras lee, ves todo el texto (un clic en cualquier parte sigue leyendo desde ahí), pegas un texto tuyo, y lo traduces o resumes con la IA.</p>
     </Modal>
   )
 }

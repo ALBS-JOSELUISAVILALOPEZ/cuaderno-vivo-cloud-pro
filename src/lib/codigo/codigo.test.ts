@@ -63,6 +63,8 @@ const BIEN: Record<string, string[]> = {
     "SELECT ROW_NUMBER() OVER (PARTITION BY area ORDER BY sueldo DESC) AS puesto FROM empleados;",
   ],
   plsql: [
+    "CREATE OR REPLACE PACKAGE pkg AS\n  FUNCTION f(p NUMBER) RETURN NUMBER;\nEND pkg;\n/",
+    "CREATE OR REPLACE PACKAGE BODY pkg AS\n  FUNCTION f(p NUMBER) RETURN NUMBER IS\n  BEGIN\n    RETURN p * 2;\n  END f;\nEND pkg;\n/",
     "DECLARE\n  v_total NUMBER := 0;\nBEGIN\n  FOR r IN (SELECT sueldo FROM empleados) LOOP\n    v_total := v_total + r.sueldo;\n  END LOOP;\n  IF v_total > 1000 THEN\n    DBMS_OUTPUT.PUT_LINE(v_total);\n  ELSIF v_total > 0 THEN\n    NULL;\n  END IF;\nEND;",
   ],
   typescript: [
@@ -159,6 +161,7 @@ const MAL: [string, string, RegExp][] = [
     /ELSIF/,
   ],
   ["plsql", "BEGIN\n  LOOP\n    x := x + 1;\nEND;", /cierra un LOOP/],
+  ["plsql", "CREATE OR REPLACE PACKAGE pkg AS\n  FUNCTION f(p NUMBER) RETURN NUMBER;\n", /PACKAGE no se cierra/],
   ["plsql", "BEGIN\n  x := 1;\n  y = 2;\nEND;", /:=/],
   ["typescript", "function f(a b) { return a }", /falta algo/],
   ["typescript", "const f = (x: number) => { return x * 2 ", /no lo cerraste/],

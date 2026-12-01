@@ -15,6 +15,7 @@ import type { EstiloNumero, EstiloVineta } from '../editor/extensions/listas'
 import { BarraTabla } from './BarraTabla'
 import { BarraProtocolo } from './BarraProtocolo'
 import { SelectorTamano, MIN_TAM, MAX_TAM } from './SelectorTamano'
+import { etiquetasNiveles, NORMAS_TITULOS, normaTitulos } from '../lib/normasTitulos'
 
 const INTERLINEADOS = ['1', '1.15', '1.3', '1.5', '1.75', '2', '2.5', '3']
 const VINETAS: [EstiloVineta, string][] = [
@@ -62,6 +63,9 @@ export function BarraFormato() {
   const editor = useEditorActivo()
   const caraActiva = useStore((s) => (s.ui.caraActivaId ? s.biblioteca.caras[s.ui.caraActivaId] : undefined))
   const lectura = useStore((s) => s.ui.lectura)
+  const idNorma = useStore((s) => s.biblioteca.meta.normaTitulos)
+  const norma = normaTitulos(idNorma)
+  const nombresNivel = etiquetasNiveles(norma.id)
   // El selector lee el editor activo de ESTE render, no el de la última transacción:
   // al pasar a otra cara, useEditorState seguía mostrando el estado de la cara anterior
   // hasta la siguiente transacción (la barra del protocolo no salía al primer clic).
@@ -193,8 +197,31 @@ export function BarraFormato() {
       </div>
       <div className="cv-grupo">
         <select
+          className="cv-sel-norma"
+          aria-label="Norma de los títulos"
+          title={`Norma de los títulos: ${norma.nombre}. Cambia cómo se ven y se numeran Título 1, 2, 3… en todas las caras, en el índice y al exportar.${norma.verifica ? ' Ojo: ' + norma.verifica : ''}`}
+          value={norma.id}
+          onChange={(e) => getStore().setMeta({ normaTitulos: e.target.value })}
+        >
+          <optgroup label="Normas con formato de títulos">
+            {NORMAS_TITULOS.filter((n) => !n.deCitas).map((n) => (
+              <option key={n.id} value={n.id}>
+                {n.nombre}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="Normas de citas (formato común, verifica)">
+            {NORMAS_TITULOS.filter((n) => n.deCitas).map((n) => (
+              <option key={n.id} value={n.id}>
+                {n.nombre}
+              </option>
+            ))}
+          </optgroup>
+        </select>
+        <select
+          className="cv-sel-nivel"
           aria-label="Estilo de párrafo"
-          title="Estilo de párrafo"
+          title={norma.id === 'libre' ? 'Estilo de párrafo' : `Estilo de párrafo según ${norma.nombre}`}
           disabled={sin}
           value={estado?.nivel ?? 0}
           onChange={(e) => {
@@ -206,7 +233,7 @@ export function BarraFormato() {
           <option value={0}>Normal (Ctrl+Alt+0)</option>
           {[1, 2, 3, 4, 5, 6].map((n) => (
             <option key={n} value={n}>
-              Título {n} (Ctrl+Alt+{n})
+              {nombresNivel[n - 1]} (Ctrl+Alt+{n})
             </option>
           ))}
         </select>

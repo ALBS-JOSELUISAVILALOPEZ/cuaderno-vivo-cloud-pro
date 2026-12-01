@@ -1,6 +1,6 @@
 import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
-import type { Fragment, Node as PMNode } from '@tiptap/pm/model'
+import { Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model'
 
 const LISTAS = new Set(['bulletList', 'orderedList', 'taskList'])
 const FILAS = new Set(['tableRow'])
@@ -94,6 +94,128 @@ export function textoPlano(frag: Fragment): string {
     .replace(/\n{3,}/g, '\n\n')
     .replace(/^\n+|\n+$/g, '')
 }
+
+// ───────────────────────── Pegar desde afuera ─────────────────────────
+
+/** Atributos internos del paginado: un trozo pegado nunca es «la mitad de un bloque partido». */
+const ATTRS_PAGINA = ['splitId', 'continuacion', 'flujo']
+
+/** Quita las marcas del paginado de todo lo pegado (si no, el trozo pegado queda «unido» a otro bloque). */
+export function sinMarcasDePagina(frag: Fragment): Fragment {
+  let cambio = false
+  const hijos: PMNode[] = []
+  frag.forEach((n) => {
+    if (n.isText) return void hijos.push(n)
+    const contenido = sinMarcasDePagina(n.content)
+    const sucio = ATTRS_PAGINA.some((k) => n.attrs[k] != null && n.attrs[k] !== false)
+    if (!sucio && contenido === n.content) return void hijos.push(n)
+    cambio = true
+    const attrs = { ...n.attrs }
+    for (const k of ATTRS_PAGINA) if (k in attrs) attrs[k] = null
+    hijos.push(n.type.create(attrs, contenido, n.marks))
+  })
+  return cambio ? Fragment.fromArray(hijos) : frag
+}
+
+type RGBA = [number, number, number, number]
+function leerColor(v: string): RGBA | null {
+  const t = v.trim().toLowerCase()
+  if (t === 'transparent') return [0, 0, 0, 0]
+  if (t === 'black') return [0, 0, 0, 1]
+  if (t === 'white') return [255, 255, 255, 1]
+  let m = /^#([0-9a-f]{3,8})$/.exec(t)
+  if (m) {
+    let h = m[1]
+    if (h.length <= 4) h = [...h].map((x) => x + x).join('')
+    const n = (i: number) => parseInt(h.slice(i, i + 2), 16)
+    return [n(0), n(2), n(4), h.length === 8 ? n(6) / 255 : 1]
+  }
+  m = /^rgba?\(([^)]+)\)$/.exec(t)
+  if (!m) return null
+  const partes = m[1].split(/[\s,/]+/).filter(Boolean)
+  const canal = (x: string) => (x.endsWith('%') ? parseFloat(x) * 2.55 : parseFloat(x))
+  const [r, g, b] = partes.slice(0, 3).map(canal)
+  if (partes.length < 3 || ![r, g, b].every(Number.isFinite)) return null
+  const a = partes[3] === undefined ? 1 : partes[3].endsWith('%') ? parseFloat(partes[3]) / 100 : parseFloat(partes[3])
+  return [r, g, b, Number.isFinite(a) ? a : 1]
+}
+/** Color de letra «normal» de la página de origen (negro, gris oscuro o blanco): se deja el del cuaderno. */
+const letraNeutra = (c: RGBA) => c[3] === 0 || Math.max(c[0], c[1], c[2]) < 90 || Math.min(c[0], c[1], c[2]) > 200
+/** Fondo de la página de origen (blanco, crema, gris claro, oscuro o transparente): no se trae. */
+const fondoNeutro = (c: RGBA) => c[3] < 0.2 || Math.min(c[0], c[1], c[2]) > 225 || Math.max(c[0], c[1], c[2]) < 60
+
+/** De los estilos de lo pegado solo se queda con lo que es formato del texto. */
+const ESTILOS_QUE_QUEDAN = ['font-weight', 'font-style', 'text-decoration', 'text-decoration-line', 'vertical-align', 'text-align', 'color', 'background-color', 'background']
+
+/**
+ * Limpia el HTML que viene de otra página, de Word o de un PDF antes de pegarlo. Las páginas traen
+ * interlineados, márgenes negativos, posiciones, tamaños y fondos blancos pensados para su diseño:
+ * en la hoja hacían líneas montadas o tapadas que luego no se podían seleccionar. Se queda solo el
+ * formato del texto (negrita, cursiva, subrayado, colores de verdad, alineación); el resto lo pone el cuaderno.
+ * Lo copiado dentro de la app (marcado por ProseMirror con data-pm-slice) se pega tal cual.
+ */
+export function limpiarHtmlPegado(html: string): string {
+  if (/data-pm-slice/.test(html) || typeof DOMParser === 'undefined') return html
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const cuerpo = doc.body
+  if (!cuerpo) return html
+  // lo que no es texto: estilos, scripts, íconos, botones de la página («Copiar código»…), cosas ocultas
+  cuerpo.querySelectorAll('script, style, meta, link, title, noscript, template, iframe, object, svg, button, input, select, textarea, [aria-hidden="true"], [hidden]').forEach((e) => e.remove())
+  for (const el of Array.from(cuerpo.querySelectorAll<HTMLElement>('*'))) {
+    const st = el.style
+    if (st && (st.display === 'none' || st.visibility === 'hidden' || st.fontSize === '0px' || st.fontSize === '0')) {
+      el.remove()
+      continue
+    }
+    if (st && st.length) {
+      const quedan: string[] = []
+      for (const prop of ESTILOS_QUE_QUEDAN) {
+        const v = st.getPropertyValue(prop).trim()
+        if (!v) continue
+        if (prop === 'background') {
+          // solo si es un color simple (los fondos con imágenes o degradados no se traen)
+          const c = leerColor(v)
+          if (c && !fondoNeutro(c) && !st.getPropertyValue('background-color')) quedan.push(`background-color: ${v}`)
+          continue
+        }
+        if (prop === 'color') {
+          const c = leerColor(v)
+          if (!c || letraNeutra(c)) continue
+        }
+        if (prop === 'background-color') {
+          const c = leerColor(v)
+          if (!c || fondoNeutro(c)) continue
+        }
+        if (prop === 'text-align' && !['left', 'center', 'right', 'justify'].includes(v)) continue
+        if (prop === 'vertical-align' && !['sub', 'super'].includes(v)) continue
+        quedan.push(`${prop}: ${v}`)
+      }
+      if (quedan.length) el.setAttribute('style', quedan.join('; '))
+      else el.removeAttribute('style')
+    }
+    for (const a of ['contenteditable', 'draggable', 'data-split', 'data-continuacion', 'data-flujo', 'id', 'width', 'height']) el.removeAttribute(a)
+  }
+  return cuerpo.innerHTML
+}
+
+/** Pegar: limpia lo de afuera y quita las marcas del paginado. */
+export const PegarLimpio = Extension.create({
+  name: 'pegarLimpio',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey('pegarLimpio'),
+        props: {
+          transformPastedHTML: (html) => limpiarHtmlPegado(html),
+          transformPasted: (slice) => {
+            const c = sinMarcasDePagina(slice.content)
+            return c === slice.content ? slice : new Slice(c, slice.openStart, slice.openEnd)
+          },
+        },
+      }),
+    ]
+  },
+})
 
 /** Copiar como texto plano (al pegar en un chat, Bloc de notas o Excel). */
 export const TextoPlanoCompacto = Extension.create({

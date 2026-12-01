@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cssNorma, NORMAS_TITULOS, numerarTitulos } from "./normasTitulos";
+import { cssNorma, etiquetasNiveles, NORMAS_TITULOS, numerarTitulos } from "./normasTitulos";
 
 describe("normas de títulos", () => {
   it("IEEE numera I., A., 1), a)", () => {
@@ -42,6 +42,22 @@ describe("normas de títulos", () => {
     );
     expect(cssNorma("ieee", ".x", ".y")).toMatch(/upper-roman/);
     expect(cssNorma("ieee", ".x", ".y")).toMatch(/counter-set/);
+  });
+  it("Vancouver, Harvard e ISO 690 numeran como ISO 2145 y avisan que son de citas", () => {
+    for (const id of ["vancouver", "harvard", "iso690"]) {
+      expect(numerarTitulos([1, 2, 2, 1], id)).toEqual(["1", "1.1", "1.2", "2"]);
+      const n = NORMAS_TITULOS.find((x) => x.id === id)!;
+      expect(n.deCitas).toBe(true);
+      expect(n.verifica).toBeTruthy();
+    }
+    expect(cssNorma("acs", ".x", ".y")).toMatch(/h1:not\(\[data-continuacion\]\)::before\{content:"■"/);
+    expect(cssNorma("iso690", ".x", ".y")).not.toMatch(/font-size:1em/);
+  });
+  it("la barra nombra cada nivel según la norma", () => {
+    expect(etiquetasNiveles("libre")[0]).toBe("Título 1");
+    expect(etiquetasNiveles("apa7")[0]).toBe("Título 1 · centrado, negrita");
+    expect(etiquetasNiveles("apa7")[5]).toMatch(/sin formato propio en APA 7/);
+    expect(etiquetasNiveles("ieee")[1]).toMatch(/^Título 2 · A\., B\./);
   });
   it("cada norma explica sus niveles y cita su fuente", () => {
     for (const n of NORMAS_TITULOS) {
