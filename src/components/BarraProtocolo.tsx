@@ -1,15 +1,15 @@
 import type { Editor } from '@tiptap/core'
 import { useEditorState } from '@tiptap/react'
-import { MessageCirclePlus, Trash2 } from 'lucide-react'
+import { MessageCirclePlus, SquareX, Trash2 } from 'lucide-react'
 import { BtnHerr } from './BarraFormato'
 
 /** Herramientas del protocolo: aparecen solo cuando el cursor está dentro de uno. */
 export function BarraProtocolo({ editor }: { editor: Editor }) {
   const p = useEditorState({
     editor,
-    selector: ({ editor: e }) => ({
-      puedeQuitar: e.can().quitarParteProtocolo(),
-      enParte6: e.isActive('protocoloParte', { parte: '6' }),
+    selector: () => ({
+      puedeQuitar: editor.can().quitarParteProtocolo(),
+      enParte6: editor.isActive('protocoloParte', { parte: '6' }),
     }),
   })
   const c = () => editor.chain().focus()
@@ -25,6 +25,9 @@ export function BarraProtocolo({ editor }: { editor: Editor }) {
         onClick={() => c().quitarParteProtocolo().run()}
       >
         <Trash2 size={15} />
+      </BtnHerr>
+      <BtnHerr titulo="Borrar todo el protocolo (en esta cara). Se deshace con Ctrl+Z" onClick={() => c().borrarProtocolo().run()}>
+        <SquareX size={15} />
       </BtnHerr>
     </div>
   )

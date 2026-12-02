@@ -199,6 +199,7 @@ export function fusionar(actual: Biblioteca, contActual: Contenidos, nueva: Resu
   }
   const clave = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
   const n = nueva.biblioteca
+  const agregadas: string[] = []
   for (const tid of n.tomoIds) {
     const t = n.tomos[tid]
     const igual = b.tomoIds.find((x) => clave(b.tomos[x].titulo) === clave(t.titulo))
@@ -229,10 +230,30 @@ export function fusionar(actual: Biblioteca, contActual: Contenidos, nueva: Resu
             const nca = nid(caraId, 'cara')
             b.caras[nca] = { ...n.caras[caraId], id: nca, hojaId: nh }
             c[nca] = nueva.contenidos[caraId] ?? { type: 'doc', content: [{ type: 'paragraph' }] }
+            agregadas.push(nca)
           }
         }
       }
     }
   }
+  // Si alguna cara cambió de id (ya existía una igual), los enlaces internos del respaldo la siguen.
+  const cambiadas = new Map([...mapa].filter(([viejo, nuevo]) => viejo !== nuevo && n.caras[viejo]))
+  if (cambiadas.size) for (const id of agregadas) c[id] = reescribirEnlacesInternos(c[id], cambiadas)
   return { biblioteca: b, contenidos: c }
+}
+
+/** Cambia los enlaces «#cara:viejo» por «#cara:nuevo» según el mapa (devuelve un documento nuevo solo si cambió algo). */
+export function reescribirEnlacesInternos(doc: JSONContent, mapa: Map<string, string>): JSONContent {
+  let cambio = false
+  const visitar = (n: JSONContent): JSONContent => {
+    let marks = n.marks
+    if (marks?.some((m) => m.type === 'link' && typeof m.attrs?.href === 'string' && m.attrs.href.startsWith('#cara:') && mapa.has(m.attrs.href.slice(6)))) {
+      cambio = true
+      marks = marks.map((m) => (m.type === 'link' && typeof m.attrs?.href === 'string' && mapa.has(m.attrs.href.slice(6)) ? { ...m, attrs: { ...m.attrs, href: `#cara:${mapa.get(m.attrs.href.slice(6))}` } } : m))
+    }
+    const content = n.content?.map(visitar)
+    return { ...n, ...(marks ? { marks } : {}), ...(content ? { content } : {}) }
+  }
+  const out = visitar(doc)
+  return cambio ? out : doc
 }

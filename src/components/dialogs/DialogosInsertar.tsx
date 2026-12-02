@@ -3,10 +3,11 @@ import { ClipboardList, ImagePlus, Link2, MessageCircleQuestion, MessageSquarePl
 import { Modal, Campo } from './Modal'
 import { anchoUtilPx, caraDestino, editorDestino, textoSeleccionado } from './util'
 import { getStore, useStore, carasDeCuaderno, numeracion } from '../../store/useStore'
-import { defVersion, parsearProtocolo, rotuloParte, VERSIONES_PROTOCOLO, type ContenidoProtocolo, type VersionProtocolo } from '../../lib/protocolo'
+import { contenidoDesdeCampos, defVersion, parsearProtocolo, rotuloParte, VERSION_DEFECTO, type ContenidoProtocolo, type VersionProtocolo } from '../../lib/protocolo'
 import { cargarImagen, comprimirImagen, leerComoDataURL, tamanoLegible } from '../../lib/archivos'
 import { analizarVideo } from '../../editor/nodos/Medios'
 import { ahora, uid } from '../../lib/ids'
+import { editorDe } from '../../editor/registro'
 
 const COLORES_NOTA = ['#f59e0b', '#ef4444', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899']
 
@@ -31,8 +32,8 @@ function Pie({ onAceptar, texto = 'Insertar', deshabilitado }: { onAceptar: () =
 /* ------------------------------------------------------------------ Tabla */
 
 export function DialogoTabla() {
-  const [filas, setFilas] = useState(3)
-  const [columnas, setColumnas] = useState(3)
+  const [filas, setFilas] = useState(1)
+  const [columnas, setColumnas] = useState(1)
   const [cabecera, setCabecera] = useState(true)
   const [ancho, setAncho] = useState<'completo' | 'tres' | 'mitad'>('completo')
   const insertar = () => {
@@ -249,34 +250,25 @@ export function DialogoAdjunto() {
 
 /* -------------------------------------------------------------- Protocolo */
 
-/** Las tres versiones del protocolo, como opciones. */
-function ElegirVersion({ valor, onCambio, nombre }: { valor: VersionProtocolo; onCambio: (v: VersionProtocolo) => void; nombre: string }) {
-  return (
-    <fieldset className="cv-opciones">
-      <legend>Versión del protocolo</legend>
-      {VERSIONES_PROTOCOLO.map((v) => (
-        <label key={v.id} className="cv-check">
-          <input type="radio" name={nombre} checked={valor === v.id} onChange={() => onCambio(v.id)} />
-          <span>
-            <strong>{v.nombre}</strong> — {v.detalle}
-          </span>
-        </label>
-      ))}
-    </fieldset>
-  )
-}
-
 export function DialogoProtocolo() {
-  const guardada = useStore((s) => s.biblioteca.meta.versionProtocolo)
-  const [version, setVersion] = useState<VersionProtocolo>(defVersion(guardada).id)
+  // una sola versión desde el 2 dic 2026: la original, con la implementación larga
+  const version: VersionProtocolo = VERSION_DEFECTO
   const def = defVersion(version)
   const [titulo, setTitulo] = useState('')
   // null = sin tocar: se incluye el punto 6 solo si el texto pegado lo trae
   const [con6, setCon6] = useState<boolean | null>(null)
-  const [nPreg, setNPreg] = useState(3)
+  const [nPreg, setNPreg] = useState(1)
   const [pegar, setPegar] = useState(false)
+  // «campos»: una casilla por parte (lo más seguro); «junto»: todo en un texto que se reparte solo
+  const [modoPegar, setModoPegar] = useState<'campos' | 'junto'>('campos')
   const [texto, setTexto] = useState('')
-  const analizado = useMemo<ContenidoProtocolo | null>(() => (pegar && texto.trim() ? parsearProtocolo(texto, version) : null), [pegar, texto, version])
+  const [campos, setCampos] = useState<Record<string, string>>({})
+  const hayCampos = Object.values(campos).some((v) => v.trim())
+  const analizado = useMemo<ContenidoProtocolo | null>(() => {
+    if (!pegar) return null
+    if (modoPegar === 'junto') return texto.trim() ? parsearProtocolo(texto, version) : null
+    return hayCampos ? contenidoDesdeCampos(titulo, campos, version) : null
+  }, [pegar, modoPegar, texto, campos, hayCampos, titulo, version])
   const trae6 = (analizado?.partes['6']?.length ?? 0) > 0
   const incluir6 = con6 ?? trae6
   const lista = incluir6 ? [...def.partes, def.pregunta] : def.partes
@@ -291,12 +283,10 @@ export function DialogoProtocolo() {
     if (!incluir6) delete partes['6']
     const c: ContenidoProtocolo = { ...base, partes, version, preguntas: incluir6 ? Math.max(1, Math.min(20, nPreg || 1)) : 0 }
     ed.chain().focus().insertarProtocolo(c, anchoUtilPx(caraDestino())).run()
-    if (guardada !== version) getStore().setMeta({ versionProtocolo: version })
     getStore().cerrarDialogo()
   }
   return (
-    <Modal titulo="Protocolo de 6 partes" icono={<ClipboardList size={18} />} ancho={640} pie={<Pie onAceptar={insertar} />}>
-      <ElegirVersion valor={version} onCambio={setVersion} nombre="p-version" />
+    <Modal titulo="Protocolo de 6 partes" icono={<ClipboardList size={18} />} ancho={pegar && modoPegar === 'campos' ? 720 : 640} pie={<Pie onAceptar={insertar} />}>
       <Campo etiqueta="Nombre del tema" id="p-titulo" ayuda="Es lo único obligatorio. Las partes quedan vacías para que tú las escribas.">
         <input id="p-titulo" value={titulo} placeholder="Ej. Compensación por Tiempo de Servicios" onChange={(e) => setTitulo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !pegar && insertar()} />
       </Campo>
@@ -314,7 +304,7 @@ export function DialogoProtocolo() {
       </label>
       {incluir6 && !trae6 && (
         <div className="cv-fila-campos">
-          <Campo etiqueta="¿Cuántas preguntas?" id="p-npreg" ayuda="Gemini suele hacer tres, pero pueden ser más. Después puedes agregar o quitar desde la barra del protocolo.">
+          <Campo etiqueta="¿Cuántas preguntas?" id="p-npreg" ayuda="Empieza en 1; súbelo o bájalo según las preguntas que te hizo la IA. Después puedes agregar o quitar desde la barra del protocolo.">
             <input id="p-npreg" type="number" min={1} max={20} value={nPreg} onChange={(e) => setNPreg(Number(e.target.value))} />
           </Campo>
         </div>
@@ -325,12 +315,44 @@ export function DialogoProtocolo() {
       </label>
       {pegar && (
         <>
-          <textarea className="cv-area-texto" rows={9} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={'1.1 Explicación sencilla…\n1.2 La cereza del pastel…\n2 Explicación técnica…\n…\n5 Matriz de Implementación\nExcel: …\nSQL: …'} aria-label="Contenido a repartir" />
-          {analizado && (
-            <p className="cv-ayuda">
-              Partes reconocidas: {detectadas.length ? detectadas.map((d) => d.num).join(', ') : 'ninguna todavía (usa los números 1.1, 1.2, 2… o los nombres de cada parte)'}.
-              {trae6 && !incluir6 ? ' El texto trae el punto 6; marca la casilla si quieres incluirlo.' : ''}
-            </p>
+          <div className="cv-segmentos" role="radiogroup" aria-label="Cómo pegar">
+            <button type="button" role="radio" aria-checked={modoPegar === 'campos'} className={`btn btn-sm${modoPegar === 'campos' ? ' on' : ''}`} onClick={() => setModoPegar('campos')}>
+              Una casilla por parte
+            </button>
+            <button type="button" role="radio" aria-checked={modoPegar === 'junto'} className={`btn btn-sm${modoPegar === 'junto' ? ' on' : ''}`} onClick={() => setModoPegar('junto')}>
+              Todo junto (se reparte solo)
+            </button>
+          </div>
+          {modoPegar === 'campos' ? (
+            <div className="cv-campos-partes">
+              {[...def.partes, def.pregunta].map((p) => (
+                <label key={p.num} className="cv-campo-parte">
+                  <span>
+                    {p.grupo && <small className="cv-lista-grupo">{p.grupo} · </small>}
+                    {rotuloParte(p)}
+                    {p.num === '6' && !incluir6 && <small> (se agrega si pegas algo aquí o marcas la casilla de arriba)</small>}
+                  </span>
+                  <textarea
+                    rows={p.num === '5' ? 5 : 3}
+                    value={campos[p.num] ?? ''}
+                    onChange={(e) => setCampos((c) => ({ ...c, [p.num]: e.target.value }))}
+                    placeholder={p.num === '5' ? 'Excel: …\nSQL: …\nPower BI: … (cada fila en su línea, con su nombre y dos puntos)' : 'Pega aquí solo esta parte (si viene con su rótulo, se quita).'}
+                    aria-label={`Contenido de la parte ${p.num}`}
+                  />
+                </label>
+              ))}
+              <p className="cv-ayuda">Lo que dejes vacío queda en blanco para que lo escribas en la hoja. El texto va tal cual, sin cambiar palabras.</p>
+            </div>
+          ) : (
+            <>
+              <textarea className="cv-area-texto" rows={9} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={'1.1 Explicación sencilla…\n1.2 La cereza del pastel…\n2 Explicación técnica…\n…\n5 Matriz de Implementación\nExcel: …\nSQL: …'} aria-label="Contenido a repartir" />
+              {analizado && (
+                <p className="cv-ayuda">
+                  Partes reconocidas: {detectadas.length ? detectadas.map((d) => d.num).join(', ') : 'ninguna todavía (usa los números 1.1, 1.2, 2… solos en su línea o con el nombre de cada parte)'}.
+                  {trae6 && !incluir6 ? ' El texto trae el punto 6; marca la casilla si quieres incluirlo.' : ''} Si algo cae en la parte equivocada, usa «Una casilla por parte».
+                </p>
+              )}
+            </>
           )}
         </>
       )}
@@ -341,10 +363,9 @@ export function DialogoProtocolo() {
 /* ------------------------------------------------------------- Repregunta */
 
 export function DialogoRepregunta() {
-  const guardada = useStore((s) => s.biblioteca.meta.versionProtocolo)
   const [titulo, setTitulo] = useState('')
   const [tipo, setTipo] = useState<'libre' | 'protocolo'>('libre')
-  const [version, setVersion] = useState<VersionProtocolo>(defVersion(guardada).id)
+  const version: VersionProtocolo = VERSION_DEFECTO
   const insertar = () => {
     const ed = editorDestino()
     if (!ed) return sinEditor()
@@ -371,7 +392,6 @@ export function DialogoRepregunta() {
           </span>
         </label>
       </fieldset>
-      {tipo === 'protocolo' && <ElegirVersion valor={version} onCambio={setVersion} nombre="r-version" />}
     </Modal>
   )
 }
@@ -393,14 +413,19 @@ export function DialogoEnlace() {
 
   const opciones = useMemo(() => {
     const out: { id: string; etiqueta: string; grupo: string }[] = []
-    const ordenCuadernos = [cuadernoUI, ...Object.keys(b.cuadernos).filter((c) => c !== cuadernoUI)].filter(Boolean) as string[]
+    // Todas las caras de la biblioteca (cualquier tomo, libro y cuaderno); primero las del cuaderno abierto.
+    const enOrden = b.tomoIds.flatMap((t) => (b.tomos[t]?.libroIds ?? []).flatMap((l) => b.libros[l]?.cuadernoIds ?? []))
+    const ordenCuadernos = [cuadernoUI, ...enOrden.filter((c) => c !== cuadernoUI)].filter(Boolean) as string[]
     for (const cid of ordenCuadernos) {
       const cu = b.cuadernos[cid]
       if (!cu) continue
+      const lib = b.libros[cu.libroId]
+      const tomo = lib ? b.tomos[lib.tomoId] : undefined
+      const grupo = cid === cuadernoUI ? `${cu.titulo} (este cuaderno)` : `${tomo?.titulo ?? ''} › ${lib?.titulo ?? ''} › ${cu.titulo}`
       for (const cara of carasDeCuaderno(b, cid)) {
         const n = numeracion(b, cara.id)
         const temas = cara.temas.filter(Boolean).join(' · ')
-        out.push({ id: cara.id, grupo: cu.titulo, etiqueta: `Hoja ${n.hoja} · ${cara.titulo}${temas ? ` — ${temas}` : ''}` })
+        out.push({ id: cara.id, grupo, etiqueta: `Hoja ${n.hoja} · ${cara.titulo}${temas ? ` — ${temas}` : ''}` })
       }
     }
     const f = filtro.trim().toLowerCase()
@@ -445,7 +470,7 @@ export function DialogoEnlace() {
           Página web
         </button>
         <button role="tab" aria-selected={pestana === 'interno'} className={pestana === 'interno' ? 'on' : ''} onClick={() => setPestana('interno')}>
-          Otra cara del cuaderno
+          Otra cara (de cualquier tomo)
         </button>
       </div>
       {pestana === 'web' ? (
@@ -462,6 +487,10 @@ export function DialogoEnlace() {
               </option>
             ))}
           </select>
+          <p className="cv-ayuda">
+            {opciones.length > 400 ? `Se ven 400 de ${opciones.length} caras: escribe arriba para encontrar la que buscas. ` : ''}
+            El enlace apunta a la cara misma: sigue funcionando aunque muevas la cara, la hoja, el cuaderno, el libro o el tomo, o los renombres.
+          </p>
         </>
       )}
       {!haySeleccion && !enLink && (
@@ -475,6 +504,19 @@ export function DialogoEnlace() {
 
 /* ------------------------------------------------------------ Nota margen */
 
+/** Cambia el color del texto marcado con una nota que ya existe. */
+function recolorearNota(caraId: string, notaId: string, color: string) {
+  const ed = editorDe(caraId)
+  if (!ed || ed.isDestroyed) return
+  const tipo = ed.schema.marks.notaMarginal
+  const tr = ed.state.tr
+  ed.state.doc.descendants((n, pos) => {
+    const m = n.isText ? n.marks.find((x) => x.type === tipo && x.attrs.id === notaId) : undefined
+    if (m) tr.removeMark(pos, pos + n.nodeSize, m).addMark(pos, pos + n.nodeSize, tipo.create({ ...m.attrs, color }))
+  })
+  if (tr.docChanged) ed.view.dispatch(tr)
+}
+
 export function DialogoNota({ id: idEditar, caraId: caraEditar }: { id?: string; caraId?: string }) {
   const caraId = caraEditar ?? caraDestino()
   const existente = useStore((s) => (idEditar && caraId ? s.biblioteca.caras[caraId]?.notas[idEditar] : undefined))
@@ -487,6 +529,7 @@ export function DialogoNota({ id: idEditar, caraId: caraEditar }: { id?: string;
     const st = getStore()
     if (existente) {
       st.guardarNota(caraId, { ...existente, texto: texto.trim(), color })
+      if (color !== existente.color) recolorearNota(caraId, existente.id, color)
       st.cerrarDialogo()
       return
     }
@@ -507,6 +550,10 @@ export function DialogoNota({ id: idEditar, caraId: caraEditar }: { id?: string;
         {COLORES_NOTA.map((c) => (
           <button key={c} role="radio" aria-checked={c === color} aria-label={c} className={`cv-color ${c === color ? 'on' : ''}`} style={{ background: c }} onClick={() => setColor(c)} />
         ))}
+        <label className="cv-color-otro" title="Otro color: HEX, RGB, HSL o cuentagotas">
+          <input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="Otro color (HEX, RGB, HSL o cuentagotas)" />
+          <span>Otro…</span>
+        </label>
       </div>
     </Modal>
   )

@@ -67,6 +67,12 @@ export interface UIState {
   presentacion: boolean
   /** En pantallas angostas la barra de formato se muestra solo si se pide. */
   barraMovil: boolean
+  /** Barras de arriba ocultas: aparecen al llevar el mouse al borde superior (Ctrl+F1). */
+  barrasOcultas: boolean
+  /** Dónde se ven los comentarios de cada cara: en una franja a su derecha, a su izquierda, o solo en el panel. */
+  comentariosLado: 'derecha' | 'izquierda' | 'ocultos'
+  /** Revisar el código mientras se escribe (subrayado, ⚠ y autocompletar). */
+  revisarCodigo: boolean
   tinta: { activa: boolean; herramienta: HerramientaTinta; color: string; grosor: number }
   guardado: { estado: 'guardado' | 'guardando' | 'pendiente' | 'error'; hora: number; mensaje?: string }
   dialogo: Dialogo | null
@@ -79,6 +85,8 @@ interface EntradaHistorial {
   etiqueta: string
   biblioteca: Biblioteca
   contenidos: Contenidos
+  /** Cuándo se hizo el cambio (para decidir si Ctrl+Z deshace texto o estructura). */
+  hora?: number
 }
 
 export interface Estado {
@@ -227,6 +235,9 @@ const uiInicial = (): UIState => ({
   lectura: false,
   presentacion: false,
   barraMovil: false,
+  barrasOcultas: false,
+  comentariosLado: 'derecha',
+  revisarCodigo: true,
   tinta: { activa: false, herramienta: 'lapiz', color: '#1d4ed8', grosor: 2 },
   guardado: { estado: 'guardado', hora: ahora() },
   dialogo: null,
@@ -258,6 +269,8 @@ export interface Acciones {
   aplicarPlantilla: (plantilla: PlantillaTomo[], quitarTomoIds?: string[]) => ResumenPlantilla & { quitados: number }
   renombrar: (nivel: NivelNodo, id: string, titulo: string) => void
   setTipoCuaderno: (id: string, tipo: TipoCuaderno) => void
+  /** Tipos de una hoja (estructurado, exploratorio o ambos). Vacío: vuelve al tipo del cuaderno. */
+  setTiposHoja: (hojaId: string, tipos: TipoCuaderno[]) => void
   /** Prólogo de un tomo, libro o cuaderno; vacío lo quita. */
   setDescripcion: (nivel: 'tomo' | 'libro' | 'cuaderno', id: string, texto: string) => void
   mover: (nivel: NivelNodo, id: string, delta: -1 | 1) => void
@@ -297,7 +310,7 @@ function base<T>(x: T): T {
 }
 
 function apilar(s: Estado, etiqueta: string) {
-  s.historial.push({ etiqueta, biblioteca: clonar(base(s.biblioteca)), contenidos: { ...base(s.contenidos) } })
+  s.historial.push({ etiqueta, biblioteca: clonar(base(s.biblioteca)), contenidos: { ...base(s.contenidos) }, hora: Date.now() })
   if (s.historial.length > 30) s.historial.shift()
   s.rehacerPila = []
 }
@@ -690,6 +703,17 @@ export const useStore = create<Store>()(
         tocar(s)
       }),
 
+    setTiposHoja: (hojaId, tipos) =>
+      set((s) => {
+        const h = s.biblioteca.hojas[hojaId]
+        if (!h) return
+        const orden: TipoCuaderno[] = ['estructurado', 'sesion']
+        const limpios = orden.filter((t) => tipos.includes(t))
+        if (limpios.length) h.tipos = limpios
+        else delete h.tipos
+        tocar(s)
+      }),
+
     mover: (nivel, id, delta) =>
       set((s) => {
         const arr = hijosDe(s.biblioteca, nivel, padreDe(s.biblioteca, nivel, id))
@@ -980,7 +1004,7 @@ export const useStore = create<Store>()(
       const e = s0.historial[s0.historial.length - 1]
       if (!e) return false
       set((s) => {
-        const actual: EntradaHistorial = { etiqueta: e.etiqueta, biblioteca: clonar(base(s.biblioteca)), contenidos: { ...base(s.contenidos) } }
+        const actual: EntradaHistorial = { etiqueta: e.etiqueta, biblioteca: clonar(base(s.biblioteca)), contenidos: { ...base(s.contenidos) }, hora: e.hora }
         s.historial.pop()
         s.rehacerPila.push(actual)
         restaurarEntrada(s, e)
@@ -1000,7 +1024,7 @@ export const useStore = create<Store>()(
       const e = s0.rehacerPila[s0.rehacerPila.length - 1]
       if (!e) return false
       set((s) => {
-        const actual: EntradaHistorial = { etiqueta: e.etiqueta, biblioteca: clonar(base(s.biblioteca)), contenidos: { ...base(s.contenidos) } }
+        const actual: EntradaHistorial = { etiqueta: e.etiqueta, biblioteca: clonar(base(s.biblioteca)), contenidos: { ...base(s.contenidos) }, hora: Date.now() }
         s.rehacerPila.pop()
         s.historial.push(actual)
         restaurarEntrada(s, e)
@@ -1015,11 +1039,14 @@ function restaurarEntrada(s: Estado, e: EntradaHistorial) {
   const antes = new Set(Object.keys(s.biblioteca.caras))
   const contAntes = base(s.contenidos)
   s.biblioteca = clonar(e.biblioteca)
+  // Solo vuelve el texto de las caras que reaparecen. Las que siguen existiendo conservan lo que
+  // escribiste después (ningún cambio de estructura toca el texto; antes, deshacer «Crear hoja»
+  // devolvía todas las caras a como estaban en ese momento).
   for (const id of Object.keys(s.biblioteca.caras)) {
-    if (!antes.has(id) || contAntes[id] !== e.contenidos[id]) {
+    if (!antes.has(id)) {
       s.contenidos[id] = e.contenidos[id] ?? clonar(DOC_VACIO)
       s.versiones[id] = (s.versiones[id] ?? 0) + 1
-    }
+    } else if (contAntes[id] === undefined) s.contenidos[id] = clonar(DOC_VACIO)
     s.sucios.add(id)
   }
   for (const id of antes) if (!s.biblioteca.caras[id]) {

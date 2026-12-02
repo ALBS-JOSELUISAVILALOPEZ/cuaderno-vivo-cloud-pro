@@ -108,9 +108,9 @@ export function PanelBuscar() {
   return (
     <div className="cv-panel">
       <div className="cv-panel-cab">
-        <h3>
+        <h2>
           <Search size={16} /> Buscar
-        </h3>
+        </h2>
       </div>
       <div className="cv-panel-filtros">
         <input

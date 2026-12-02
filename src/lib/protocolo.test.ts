@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
 import type { Node as PMNode } from '@tiptap/pm/model'
-import { defVersion, nodoProtocolo, nodoRepregunta, parsearProtocolo, VERSIONES_PROTOCOLO, infoParte } from './protocolo'
+import { contenidoDesdeCampos, defVersion, nodoProtocolo, nodoRepregunta, parsearProtocolo, VERSIONES_PROTOCOLO, infoParte, rotuloParte, ROTULO_JUSTIFICACION } from './protocolo'
 import { esquemaCV } from '../editor/extensiones'
-import { trAgregarPregunta, trQuitarParte } from '../editor/extensions/protocolo'
+import { trAgregarPregunta, trBorrarAtras, trQuitarParte, trRotulosEditables, trSuprimirAdelante } from '../editor/extensions/protocolo'
+import { deleteSelection, joinBackward, selectNodeBackward } from '@tiptap/pm/commands'
+import type { JSONContent } from '@tiptap/core'
+
+const CAB = ['protocoloGrupo', 'protocoloRotulo']
+const cuerpoDe = (p: JSONContent) => p.content!.filter((c) => !CAB.includes(c.type!))
 
 const PEGADO = `# CTS: base de cálculo
 💡 1.1 Explicación sencilla + ejemplo cotidiano: La CTS es un ahorro que la empresa deposita por ti.
@@ -105,7 +110,7 @@ describe('nodoProtocolo', () => {
       const partes = partesDe(n)
       expect(partes.map((p) => p.attrs!.parte)).toEqual(['1.1', '1.2', '2', '3', '4', '5'])
       expect(partes.map((p) => p.attrs!.titulo)).toEqual(v.partes.map((d) => d.titulo))
-      const matriz = partes.find((p) => p.attrs!.parte === '5')!.content![0]
+      const matriz = cuerpoDe(partes.find((p) => p.attrs!.parte === '5')!)[0]
       expect(matriz.type).toBe('table')
       expect(matriz.content!.length).toBe(v.filas.length + 1)
       expect(matriz.content![1].content![0].content![0].content![0].text).toBe(v.filas[0].etiqueta)
@@ -124,7 +129,7 @@ describe('nodoProtocolo', () => {
   it('con N preguntas agrega el punto 6 con N pares «Pregunta n» / «Mi respuesta»', () => {
     const n = nodoProtocolo({ titulo: '', partes: {}, preguntas: 3 })
     const p6 = partesDe(n).find((p) => p.attrs!.parte === '6')!
-    const textos = p6.content!.map((c) => c.content!.map((t) => t.text).join(''))
+    const textos = cuerpoDe(p6).map((c) => c.content!.map((t) => t.text).join(''))
     expect(textos).toEqual(['Pregunta 1: ', 'Mi respuesta: ', 'Pregunta 2: ', 'Mi respuesta: ', 'Pregunta 3: ', 'Mi respuesta: '])
   })
 
@@ -135,7 +140,15 @@ describe('nodoProtocolo', () => {
 
   it('la repregunta con estructura usa la versión elegida', () => {
     const r = nodoRepregunta('¿Y si renuncia?', 'protocolo', 560, 'original')
-    expect(r.content![1].attrs!.version).toBe('original')
+    expect(r.content![2].attrs!.version).toBe('original')
+  })
+
+  it('la repregunta lleva «Repregunta:» con el texto y luego «Respuesta:»', () => {
+    const r = nodoRepregunta('¿Y si renuncia?')
+    const textos = r.content!.map((p) => (p.content ?? []).map((t) => t.text).join(''))
+    expect(textos).toEqual(['❓ Repregunta: ¿Y si renuncia?', 'Respuesta: '])
+    expect(r.content![0].content![0].marks).toEqual([{ type: 'bold' }])
+    expect(esquemaCV().nodeFromJSON({ type: 'doc', content: [r] }).childCount).toBe(1)
   })
 })
 
@@ -162,7 +175,7 @@ describe('barra del protocolo', () => {
   const texto6 = (st: EditorState) => {
     let t: string[] = []
     st.doc.firstChild!.forEach((n) => {
-      if (n.attrs.parte === '6') t = Array.from({ length: n.childCount }, (_, i) => n.child(i).textContent)
+      if (n.attrs.parte === '6') t = Array.from({ length: n.childCount }, (_, i) => n.child(i)).filter((h) => !CAB.includes(h.type.name)).map((h) => h.textContent)
     })
     return t
   }
@@ -194,5 +207,178 @@ describe('barra del protocolo', () => {
     const solo = schema.nodeFromJSON({ type: 'doc', content: [{ type: 'protocolo', content: [{ type: 'protocoloParte', attrs: { parte: '1.1' }, content: [{ type: 'paragraph' }] }] }] })
     const st2 = EditorState.create({ schema, doc: solo, selection: TextSelection.create(solo, 3) })
     expect(trQuitarParte(st2, st2.tr)).toBe(false)
+  })
+})
+
+describe('subtítulos editables y punto 3', () => {
+  it('cada parte empieza con su subtítulo como texto (y la 1.1 de la original con su grupo)', () => {
+    for (const v of VERSIONES_PROTOCOLO) {
+      const partes = partesDe(nodoProtocolo({ titulo: '', partes: {}, version: v.id }))
+      partes.forEach((p, i) => {
+        const rot = p.content!.find((c) => c.type === 'protocoloRotulo')!
+        expect(rot.content![0].text).toBe(rotuloParte(v.partes[i]))
+        expect(p.attrs!.rotulo).toBe('nodo')
+      })
+    }
+    const p11 = partesDe(nodoProtocolo({ titulo: '', partes: {}, version: 'original' }))[0]
+    expect(p11.content![0].type).toBe('protocoloGrupo')
+    expect(p11.content![0].content![0].text).toBe('1. Explicación clásica')
+  })
+
+  it('los puntos 3 y 4 traen una línea vacía y debajo «Justificación:» (sin Nota / excepción ni Matiz)', () => {
+    const txt = (p: JSONContent) => (p.content ?? []).map((t) => t.text).join('')
+    for (const num of ['3', '4']) {
+      const p = partesDe(nodoProtocolo({ titulo: '', partes: {} })).find((x) => x.attrs!.parte === num)!
+      const [vacia, just] = cuerpoDe(p)
+      expect(vacia.type, num).toBe('paragraph')
+      expect(txt(vacia), num).toBe('')
+      expect(txt(just), num).toBe(ROTULO_JUSTIFICACION)
+      // el rótulo va en negrita y el espacio de después no (lo que escribes sale normal)
+      expect(just.content![0].marks).toEqual([{ type: 'bold' }])
+      expect(just.content![1]?.marks).toBeUndefined()
+    }
+    // con texto pegado, la justificación va debajo; si ya la trae, no se repite
+    const conTexto = partesDe(nodoProtocolo({ titulo: '', partes: { '3': ['Ojo con las faltas.'] } })).find((p) => p.attrs!.parte === '3')!
+    expect(cuerpoDe(conTexto).map(txt)).toEqual(['Ojo con las faltas.', ROTULO_JUSTIFICACION])
+    const conJust = partesDe(nodoProtocolo({ titulo: '', partes: { '4': ['La frase clave.', 'Justificación: resume el tema.'] } })).find((p) => p.attrs!.parte === '4')!
+    expect(cuerpoDe(conJust)).toHaveLength(2)
+    // la versión por defecto es la original, con la implementación del 5.1 al 5.22
+    expect(defVersion().id).toBe('original')
+    expect(defVersion('no-existe').id).toBe('original')
+  })
+
+  it('un protocolo antiguo pasa a subtítulos editables con el mismo texto, una sola vez', () => {
+    const schema = esquemaCV()
+    const doc = schema.nodeFromJSON({
+      type: 'doc',
+      content: [
+        { type: 'protocolo', content: [{ type: 'protocoloParte', attrs: { parte: '1.2' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x' }] }] }] },
+        { type: 'protocolo', content: [{ type: 'protocoloParte', attrs: { parte: '2', continuacion: true, splitId: 's1' }, content: [{ type: 'paragraph' }] }] },
+      ],
+    })
+    let st = EditorState.create({ schema, doc })
+    const tr = trRotulosEditables(st)!
+    st = st.apply(tr)
+    const [a, b] = [st.doc.child(0).child(0), st.doc.child(1).child(0)]
+    expect(a.attrs.rotulo).toBe('nodo')
+    expect(a.firstChild!.type.name).toBe('protocoloRotulo')
+    expect(a.firstChild!.textContent).toBe('🍒 1.2 La cereza del pastel')
+    // la continuación no repite el subtítulo
+    expect(b.attrs.rotulo).toBe('nodo')
+    expect(b.firstChild!.type.name).toBe('paragraph')
+    expect(trRotulosEditables(st)).toBeNull()
+  })
+})
+
+describe('borrar hacia atrás con Retroceso', () => {
+  const schema = esquemaCV()
+  /** Retroceso como en el editor: primero las reglas del protocolo; si no, lo de siempre. */
+  const retroceso = (st: EditorState): EditorState => {
+    const tr = st.tr
+    if (trBorrarAtras(st, tr)) return st.apply(tr)
+    const sel = st.selection as TextSelection
+    if (sel.empty && sel.$cursor && sel.$cursor.parentOffset > 0) return st.apply(st.tr.delete(sel.from - 1, sel.from))
+    let out: EditorState | null = null
+    const despachar = (t: import('@tiptap/pm/state').Transaction) => {
+      out = st.apply(t)
+    }
+    if (deleteSelection(st, despachar) || joinBackward(st, despachar) || selectNodeBackward(st, despachar)) return out ?? st
+    return st
+  }
+  const conTexto = () =>
+    schema.nodeFromJSON({
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'Antes' }] },
+        nodoProtocolo({ titulo: 'CTS', partes: { '1.1': ['Uno'], '2': ['Dos'] }, matriz: { Excel: '=SUMA()' }, preguntas: 1 }),
+        { type: 'paragraph', content: [{ type: 'text', text: 'Después' }] },
+      ],
+    })
+
+  it('yendo hacia atrás desde el final se borra todo: texto, subtítulos, celdas, la tabla y el protocolo', () => {
+    const doc = conTexto()
+    let st = EditorState.create({ schema, doc, selection: TextSelection.atEnd(doc) })
+    let vueltas = 0
+    while (st.doc.textContent.length > 0 || st.doc.childCount > 1 || st.doc.firstChild!.type.name !== 'paragraph') {
+      st = retroceso(st)
+      st.doc.check()
+      if (++vueltas > 5000) throw new Error('no terminó de borrar: ' + st.doc.textContent.slice(0, 80))
+    }
+    expect(st.doc.childCount).toBe(1)
+  })
+
+  it('al inicio de una parte con texto pasa a la parte anterior sin juntarlas', () => {
+    const doc = conTexto()
+    let st = EditorState.create({ schema, doc })
+    // cursor al inicio del subtítulo de la parte 2
+    let pos = -1
+    doc.descendants((n, p) => {
+      if (pos < 0 && n.type.name === 'protocoloParte' && n.attrs.parte === '2') pos = p + 2
+      return pos < 0
+    })
+    st = st.apply(st.tr.setSelection(TextSelection.create(doc, pos)))
+    const antes = st.doc.child(1).childCount
+    st = retroceso(st)
+    expect(st.doc.child(1).childCount).toBe(antes)
+    // queda al final de lo último escrito en la parte anterior
+    expect(st.selection.$from.parentOffset).toBe(st.selection.$from.parent.content.size)
+    expect(st.selection.$from.node(st.selection.$from.depth - 1).attrs.parte).toBe('1.2')
+  })
+
+  it('Supr al final de un subtítulo no lo junta con la línea de abajo', () => {
+    const doc = conTexto()
+    let pos = -1
+    doc.descendants((n, p) => {
+      if (pos < 0 && n.type.name === 'protocoloRotulo') pos = p + 1 + n.content.size
+      return pos < 0
+    })
+    const st = EditorState.create({ schema, doc, selection: TextSelection.create(doc, pos) })
+    const tr = st.tr
+    expect(trSuprimirAdelante(st, tr)).toBe(true)
+    expect(tr.docChanged).toBe(false)
+  })
+
+  it('borrar una selección que cruza partes y subtítulos deja un documento válido', () => {
+    const doc = conTexto()
+    const rangos: [number, number][] = [
+      [3, doc.content.size - 4],
+      [10, 60],
+      [40, 140],
+      [1, doc.content.size - 1],
+    ]
+    for (const [a, b] of rangos) {
+      const st = EditorState.create({ schema, doc, selection: TextSelection.between(doc.resolve(a), doc.resolve(Math.min(b, doc.content.size))) })
+      const nuevo = st.apply(st.tr.deleteSelection())
+      expect(() => nuevo.doc.check()).not.toThrow()
+    }
+  })
+})
+
+describe('pegar con el número de la parte sin su nombre', () => {
+  it('reconoce «1.1 texto» y números solos en su línea', () => {
+    const c = parsearProtocolo('CTS\n1.1 Es un ahorro para cuando quedes sin trabajo.\n1.2\nSe deposita dos veces al año.\n2.\nD. S. 001-97-TR.\n3\nOjo con las faltas.\n4)\nAhorro forzoso.', 'original')
+    expect(c.titulo).toBe('CTS')
+    expect(c.partes['1.1']).toEqual(['Es un ahorro para cuando quedes sin trabajo.'])
+    expect(c.partes['1.2']).toEqual(['Se deposita dos veces al año.'])
+    expect(c.partes['2']).toEqual(['D. S. 001-97-TR.'])
+    expect(c.partes['3']).toEqual(['Ojo con las faltas.'])
+    expect(c.partes['4']).toEqual(['Ahorro forzoso.'])
+  })
+
+  it('un número suelto que no va después de la parte actual es contenido', () => {
+    const c = parsearProtocolo('Tema\n3 Anotaciones:\nprimero\n2\nsegundo', 'original')
+    expect(c.partes['3']).toEqual(['primero', '2', 'segundo'])
+  })
+})
+
+describe('un campo por parte', () => {
+  it('cada casilla va a su parte y se quita el rótulo si vino pegado', () => {
+    const c = contenidoDesdeCampos('CTS', { '1.1': '1.1 Explicación sencilla + ejemplo cotidiano: Es un ahorro.\nSegunda línea', '2': 'Norma: D. S. 001-97-TR', '5': 'Excel: =SUMA(B2:B7)/12\nSQL: SELECT …\nUna línea suelta' }, 'emoji-erp')
+    expect(c.titulo).toBe('CTS')
+    expect(c.partes['1.1']).toEqual(['Es un ahorro.', 'Segunda línea'])
+    expect(c.partes['2']).toEqual(['Norma: D. S. 001-97-TR'])
+    expect(c.matriz).toMatchObject({ Excel: '=SUMA(B2:B7)/12', SQL: 'SELECT …' })
+    expect(c.partes['5']).toEqual(['Una línea suelta'])
+    expect(c.partes['3']).toBeUndefined()
   })
 })

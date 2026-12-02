@@ -29,7 +29,29 @@ let raf = 0
  */
 const antesDeAspirar = new Map<string, string>()
 const bloqueoAspirar = new Map<string, string>()
-const firma = (d: PMNode) => `${d.content.size}|${d.childCount}|${d.textContent}`
+/**
+ * Huella del documento para el anti-rebote. Cuenta el texto y también los atributos de cada nodo
+ * (tamaño de letra, ancho, datos de una calculadora…): si solo cambia la letra con A−, la huella
+ * cambia y la cara vuelve a intentar traer lo que quedó en la siguiente. Antes solo miraba el texto
+ * y una calculadora achicada se quedaba partida con un hueco que no dejaba escribir.
+ */
+export function firma(d: PMNode): string {
+  let h = 0x811c9dc5
+  const mezclar = (s: string) => {
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i)
+      h = Math.imul(h, 0x01000193)
+    }
+  }
+  d.descendants((n) => {
+    mezclar(n.type.name)
+    mezclar(n.isText ? n.text ?? '' : JSON.stringify(n.attrs))
+    for (const m of n.marks) mezclar(m.type.name + JSON.stringify(m.attrs))
+    mezclar('|')
+    return true
+  })
+  return `${d.content.size}|${d.childCount}|${(h >>> 0).toString(36)}`
+}
 const operaciones = new Map<string, number[]>()
 const pausadas = new Map<string, number>()
 
@@ -134,6 +156,11 @@ function corteDentro(view: EditorView, nodo: PMNode, pos: number, limite: number
   if (nodo.isTextblock) return corteTexto(view, nodo, pos, limite, m)
   if (nodo.isAtom || nodo.isLeaf) return null
   const esTabla = nodo.type.name === 'table'
+  // el relleno y el borde de abajo del contenedor también ocupan sitio: los hijos deben caber
+  // por encima de ellos (si no, el contenedor se sale unos píxeles y se iba entero a la cara siguiente)
+  const elN = view.nodeDOM(pos)
+  const elU = nodo.lastChild ? view.nodeDOM(pos + nodo.nodeSize - 1 - nodo.lastChild.nodeSize) : null
+  if (esElemento(elN) && esElemento(elU)) limite -= Math.max(0, Math.min(40, caja(elN, m).bottom - caja(elU, m).bottom))
   let off = pos + 1
   for (let k = 0; k < nodo.childCount; k++) {
     const hijo = nodo.child(k)
@@ -155,6 +182,11 @@ function corteDentro(view: EditorView, nodo: PMNode, pos: number, limite: number
 
 type Corte = { tipo: 'nada' } | { tipo: 'imposible' } | { tipo: 'corte'; pos: number }
 
+/** El bloque flota al costado (con texto u otro bloque a su lado). */
+const alCostadoDOM = (el: HTMLElement) => el.hasAttribute('data-caja-costado') || el.getAttribute('data-ajuste') === 'costado'
+/** Bloque al centro con texto a los dos lados: no se parte (sus columnas irían a caras distintas). */
+const esFilaDOM = (el: HTMLElement) => el.classList.contains('cv-fila-tres')
+
 export function buscarCorte(view: EditorView, limite: number): Corte {
   const doc = view.state.doc
   const m = medidor(view)
@@ -171,6 +203,10 @@ export function buscarCorte(view: EditorView, limite: number): Corte {
       const c = caja(el, m)
       if (c.bottom > limite + 0.5) {
         if (c.top >= limite - 1 && i > 0) return { tipo: 'corte', pos }
+        // un bloque «al costado» no se parte: pasa entero a la cara siguiente (si allí cabe). Partido,
+        // el espacio de su costado quedaba sin poder escribirse (lo de al lado iría entre sus mitades).
+        if (i > 0 && alCostadoDOM(el) && c.alto <= limite) return { tipo: 'corte', pos }
+        if (esFilaDOM(el)) return i > 0 ? { tipo: 'corte', pos } : { tipo: 'imposible' }
         const d = corteDentro(view, nodo, pos, limite, m)
         if (d != null) return { tipo: 'corte', pos: d }
         return i > 0 ? { tipo: 'corte', pos } : { tipo: 'imposible' }
@@ -501,6 +537,29 @@ function prepararSiguiente(caraId: string): boolean {
   return false
 }
 
+/**
+ * Deja en la cara la parte izquierda de un bloque partido borrando desde el corte hasta el final, en
+ * vez de reemplazar el bloque: el bloque sigue siendo «el mismo» para el historial de deshacer. Luego
+ * pone los atributos de la parte izquierda (splitId) a lo largo del borde del corte. Si el resultado
+ * no queda idéntico a «izq», devuelve false (y se usa el reemplazo de siempre).
+ */
+function recortarEnSitio(tr: Transaction, pos: number, indice: number, corte: number, izq: PMNode): boolean {
+  try {
+    tr.delete(corte, tr.doc.content.size)
+    const ajustar = (enPos: number, objetivo: PMNode): boolean => {
+      const actual = tr.doc.nodeAt(enPos)
+      if (!actual || actual.type !== objetivo.type || actual.childCount !== objetivo.childCount) return false
+      for (const k of Object.keys(objetivo.attrs)) if (actual.attrs[k] !== objetivo.attrs[k]) tr.setNodeAttribute(enPos, k, objetivo.attrs[k])
+      if (objetivo.isTextblock || !objetivo.lastChild || !actual.lastChild) return true
+      return ajustar(enPos + actual.nodeSize - 1 - actual.lastChild.nodeSize, objetivo.lastChild)
+    }
+    if (!ajustar(pos, izq)) return false
+    return tr.doc.childCount === indice + 1 && !!tr.doc.lastChild?.eq(izq)
+  } catch {
+    return false
+  }
+}
+
 function empujar(caraId: string, ed: Editor, corte: number) {
   if (!prepararSiguiente(caraId)) return
   esperandoHoja.delete(caraId)
@@ -554,9 +613,15 @@ function empujar(caraId: string, ed: Editor, corte: number) {
     tamTotal -= ult.nodeSize
   }
 
-  const tr = view.state.tr
-  if (izq) tr.replaceWith(pos, doc.content.size, izq)
-  else tr.delete(desde, doc.content.size)
+  let tr = view.state.tr
+  if (izq) {
+    // Se recorta el bloque en su sitio (no se reemplaza): así Ctrl+Z de lo que cambiaste en él
+    // (un dato, el ancho, la letra…) sigue funcionando después de que el paginado lo parta.
+    if (!recortarEnSitio(tr, pos, i, efectivo, izq)) {
+      tr = view.state.tr
+      tr.replaceWith(pos, doc.content.size, izq)
+    }
+  } else tr.delete(desde, doc.content.size)
   tr.setMeta('addToHistory', false).setMeta('paginacion', true)
   if (cursor != null) {
     try {
@@ -606,6 +671,24 @@ function pieContenedor(view: EditorView, nodo: PMNode, pos: number, m: Medidor):
   return propio + pieContenedor(view, nodo.firstChild, pos + 1, m)
 }
 
+/**
+ * Dónde termina lo escrito en la cara. Casi siempre es el fondo del último bloque, pero un bloque
+ * «al costado» (flota) puede bajar más que el texto que lo sigue: se toma el más bajo de todos.
+ */
+function fondoContenido(view: EditorView, m: Medidor): number {
+  const doc = view.state.doc
+  let fondo = 0
+  let p = 0
+  for (let i = 0; i < doc.childCount; i++) {
+    const n = doc.child(i)
+    const ultimo = i === doc.childCount - 1
+    const el = view.nodeDOM(p)
+    if (esElemento(el) && (ultimo || alCostadoDOM(el))) fondo = Math.max(fondo, caja(el, m).bottom)
+    p += n.nodeSize
+  }
+  return fondo
+}
+
 /** Trae de vuelta lo que llegó por el flujo, si ahora cabe. */
 function aspirar(caraId: string, ed: Editor, limite: number) {
   const sigId = siguienteEnlazada(caraId)
@@ -624,13 +707,7 @@ function aspirar(caraId: string, ed: Editor, limite: number) {
   }
   const m = medidor(view)
   const doc = view.state.doc
-  let fondo = 0
-  if (doc.childCount && !docVacio(doc)) {
-    let p = 0
-    for (let i = 0; i < doc.childCount - 1; i++) p += doc.child(i).nodeSize
-    const el = view.nodeDOM(p)
-    if (esElemento(el)) fondo = caja(el, m).bottom
-  }
+  const fondo = docVacio(doc) ? 0 : fondoContenido(view, m)
   const libre = limite - fondo
   if (libre < 8) return
   const mS = medidor(sig.view)
@@ -640,7 +717,8 @@ function aspirar(caraId: string, ed: Editor, limite: number) {
   const margen = parseFloat(getComputedStyle(elP).marginTop || '0') || 0
   const entero = altoP + margen <= libre - 1
   let mover = entero
-  if (!mover && !primero.isAtom) {
+  // un bloque al costado no se trae a pedazos (se partiría y su costado no se podría escribir)
+  if (!mover && !primero.isAtom && !alCostadoDOM(elP) && !esFilaDOM(elP)) {
     // ¿cabe al menos la primera línea (o fila)? entonces se trae y el corte vuelve a partir el resto
     // (más el relleno y el borde inferior de los contenedores, que también ocupan sitio al unirse)
     mover = primeraUnidad(sig.view, primero, 0, mS) + pieContenedor(sig.view, primero, 0, mS) + margen + 2 <= libre

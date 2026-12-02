@@ -15,7 +15,8 @@ export function BarraTabla({ editor }: { editor: Editor }) {
   const [fondo, setFondo] = useState('#dbeafe')
   const t = useEditorState({
     editor,
-    selector: ({ editor: e }) => {
+    selector: () => {
+      const e = editor
       const a = e.getAttributes('table')
       return {
         alineacion: (a.alineacion as string) || 'left',

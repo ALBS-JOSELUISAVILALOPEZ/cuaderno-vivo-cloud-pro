@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import {
   ChevronRight, ChevronDown, Library, BookOpen, NotebookPen, FileText, File, Plus, ArrowUp, ArrowDown, Copy, Pencil, Trash2, FolderInput, Undo2, Redo2, BookMarked, ArrowLeftRight, MoreHorizontal, Info, Compass,
 } from 'lucide-react'
@@ -6,6 +6,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { useStore, getStore } from '../../store/useStore'
 import { Menu } from '../Menu'
 import type { NivelNodo } from '../../types'
+import { TiposHoja } from '../TiposHoja'
 
 const ICONOS: Record<NivelNodo, typeof Library> = { tomo: Library, libro: BookOpen, cuaderno: NotebookPen, hoja: FileText, cara: File }
 const HIJO: Record<NivelNodo, NivelNodo | null> = { tomo: 'libro', libro: 'cuaderno', cuaderno: 'hoja', hoja: 'cara', cara: null }
@@ -27,7 +28,7 @@ export function PanelBiblioteca() {
   return (
     <div className="cv-panel cv-biblioteca">
       <div className="cv-panel-cab">
-        <h3>Biblioteca</h3>
+        <h2>Biblioteca</h2>
         <span className="flex" />
         <button className="btn-icono" title={puedeDeshacer ? `Deshacer: ${ultimo}` : 'Nada que deshacer'} disabled={!puedeDeshacer} onClick={() => getStore().deshacerEstructura()}>
           <Undo2 size={15} />
@@ -69,12 +70,20 @@ function useNodo(nivel: NivelNodo, id: string) {
 }
 const SIN_HIJOS: string[] = []
 
-function Nodo({ nivel, id, indice, total, profundidad }: { nivel: NivelNodo; id: string; indice: number; total: number; profundidad: number }) {
+/**
+ * Un nodo del árbol. Va con memo y cada uno solo escucha si él está activo (un sí o un no): al hacer clic en
+ * otra cara (o en una imagen de otra cara) cambia la cara activa, y antes se volvía a dibujar el árbol entero,
+ * con todos sus íconos. Eso era lo que hacía lento el clic (aviso INP de Vercel, 2 dic 2026).
+ */
+const Nodo = memo(function Nodo({ nivel, id, indice, total, profundidad }: { nivel: NivelNodo; id: string; indice: number; total: number; profundidad: number }) {
   const nodo = useNodo(nivel, id)
-  const abiertoCuaderno = useStore((s) => s.ui.cuadernoId)
-  const caraActiva = useStore((s) => s.ui.caraActivaId)
+  const esActivo = useStore((s) => {
+    if (nivel === 'cuaderno') return s.ui.cuadernoId === id
+    if (nivel === 'cara') return s.ui.caraActivaId === id
+    if (nivel === 'hoja') return !!s.ui.caraActivaId && s.biblioteca.caras[s.ui.caraActivaId]?.hojaId === id
+    return false
+  })
   const tipoCuaderno = useStore((s) => (nivel === 'cuaderno' ? s.biblioteca.cuadernos[id]?.tipo : undefined))
-  const hojaDeActiva = useStore((s) => (s.ui.caraActivaId ? s.biblioteca.caras[s.ui.caraActivaId]?.hojaId : undefined))
   const numerarTomos = useStore((s) => s.biblioteca.meta.numerarTomos !== false)
   const [abierto, setAbierto] = useState(nivel === 'tomo' || nivel === 'libro')
   const [editando, setEditando] = useState(false)
@@ -82,7 +91,6 @@ function Nodo({ nivel, id, indice, total, profundidad }: { nivel: NivelNodo; id:
   if (!nodo) return null
   const Icono = ICONOS[nivel]
   const hijo = HIJO[nivel]
-  const esActivo = (nivel === 'cuaderno' && abiertoCuaderno === id) || (nivel === 'cara' && caraActiva === id) || (nivel === 'hoja' && hojaDeActiva === id)
   const titulo = nodo.titulo || (nivel === 'hoja' ? `Hoja ${indice + 1}` : 'Sin título')
   // El número del tomo sale de su lugar en la Biblioteca: si se mueve, se renumera solo.
   const rotulo = nivel === 'tomo' && numerarTomos ? `Tomo ${indice + 1} · ${titulo}` : titulo
@@ -207,6 +215,7 @@ function Nodo({ nivel, id, indice, total, profundidad }: { nivel: NivelNodo; id:
             {tipoCuaderno === 'estructurado' ? 'Estruct.' : 'Explor.'}
           </button>
         )}
+        {nivel === 'hoja' && <TiposHoja hojaId={id} resumen />}
         <span className="cv-acciones">
           {hijo && (
             <button className="btn-icono" title={`Nuevo ${NOMBRE[hijo]} dentro`} aria-label={`Nuevo ${NOMBRE[hijo]} dentro`} onClick={crearHijo}>
@@ -250,7 +259,7 @@ function Nodo({ nivel, id, indice, total, profundidad }: { nivel: NivelNodo; id:
       )}
     </li>
   )
-}
+})
 
 function padreDe(nivel: NivelNodo, id: string): string {
   const b = getStore().biblioteca

@@ -4,6 +4,7 @@ import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { columnResizingPluginKey, TableMap } from '@tiptap/pm/tables'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
+import { ponerAtributos } from '../atributosNodo'
 
 export type AlineaTabla = 'left' | 'center' | 'right'
 export type DensidadTabla = 'compacta' | 'normal' | 'amplia'
@@ -107,7 +108,7 @@ export const TablaCV = Table.extend({
           if (dispatch) {
             t.node.descendants((n, p) => {
               if (n.type.name === 'tableCell' || n.type.name === 'tableHeader') {
-                tr.setNodeMarkup(t.start + p, undefined, { ...n.attrs, colwidth: Array(n.attrs.colspan).fill(ancho) })
+                ponerAtributos(tr, t.start + p, { colwidth: Array(n.attrs.colspan).fill(ancho) })
                 return false
               }
               return true
@@ -120,7 +121,7 @@ export const TablaCV = Table.extend({
         ({ state, tr, dispatch }: CommandProps) => {
           const f = findParentNode((n) => n.type.name === 'tableRow')(state.selection)
           if (!f) return false
-          if (dispatch) tr.setNodeMarkup(f.pos, undefined, { ...f.node.attrs, alto: px })
+          if (dispatch) ponerAtributos(tr, f.pos, { alto: px })
           return true
         },
     }
@@ -221,7 +222,7 @@ function congelarAnchos(view: EditorView, celdaPos: number): void {
       const rect = map.findCell(p)
       const cw: number[] = []
       for (let c = rect.left; c < rect.right; c++) cw.push(reales[c] || 100)
-      tr.setNodeMarkup(tablaPos + 1 + p, undefined, { ...n.attrs, colwidth: cw })
+      ponerAtributos(tr, tablaPos + 1 + p, { colwidth: cw })
       return false
     }
     return true
@@ -280,7 +281,7 @@ function pluginAltoFila() {
             for (let d = $p.depth; d >= 0; d--) if ($p.node(d).type.name === 'tableRow') filaPos = $p.before(d)
             const nodo = filaPos >= 0 ? view.state.doc.nodeAt(filaPos) : view.state.doc.nodeAt(arrastre.pos)
             const posFinal = filaPos >= 0 ? filaPos : arrastre.pos
-            if (nodo && nodo.type.name === 'tableRow') view.dispatch(view.state.tr.setNodeMarkup(posFinal, undefined, { ...nodo.attrs, alto: h }))
+            if (nodo && nodo.type.name === 'tableRow') view.dispatch(ponerAtributos(view.state.tr, posFinal, { alto: h }))
             arrastre = null
           }
           window.addEventListener('mousemove', mover)
@@ -292,10 +293,60 @@ function pluginAltoFila() {
   })
 }
 
+/**
+ * Arrastrar para seleccionar desde una celda hacia fuera de la tabla. prosemirror-tables deja la
+ * selección presa en una celda cuando el ratón sale de la tabla; aquí, en cuanto sale, la
+ * selección pasa a ser de texto normal desde donde empezó hasta donde está el ratón.
+ */
+function pluginSalirDeTabla() {
+  return new Plugin({
+    key: new PluginKey('salirDeTabla'),
+    props: {
+      handleDOMEvents: {
+        mousedown(view, ev) {
+          if (ev.button !== 0 || ev.shiftKey || ev.ctrlKey || ev.metaKey) return false
+          const objetivo = ev.target as HTMLElement | null
+          const tabla = objetivo?.closest?.('td, th') ? objetivo.closest('table') : null
+          if (!tabla || !view.dom.contains(tabla)) return false
+          const inicio = view.posAtCoords({ left: ev.clientX, top: ev.clientY })
+          if (!inicio) return false
+          const ancla = inicio.pos
+          const mover = (e: MouseEvent) => {
+            if (view.isDestroyed || !(e.buttons & 1)) return soltar()
+            const r = tabla.getBoundingClientRect()
+            if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return
+            const destino = view.posAtCoords({ left: e.clientX, top: e.clientY })
+            if (!destino) return
+            const { doc } = view.state
+            let cabeza = destino.pos
+            // Si la selección acaba justo al inicio de una línea, prosemirror-tables la recorta a la
+            // celda; se deja al final de la línea anterior, que se ve igual.
+            if (cabeza > ancla && doc.resolve(cabeza).parentOffset === 0 && cabeza > 1) cabeza -= 1
+            try {
+              const sel = TextSelection.between(doc.resolve(ancla), doc.resolve(cabeza))
+              if (!view.state.selection.eq(sel)) view.dispatch(view.state.tr.setSelection(sel))
+            } catch {
+              /* posición no válida: se ignora este movimiento */
+            }
+          }
+          const soltar = () => {
+            window.removeEventListener('mousemove', mover)
+            window.removeEventListener('mouseup', soltar)
+          }
+          // En window (después de los oyentes de prosemirror-tables, que van en el documento).
+          window.addEventListener('mousemove', mover)
+          window.addEventListener('mouseup', soltar)
+          return false
+        },
+      },
+    },
+  })
+}
+
 export const TablaExtras = Extension.create({
   name: 'tablaExtras',
   priority: 1000,
   addProseMirrorPlugins() {
-    return [pluginAltoFila()]
+    return [pluginAltoFila(), pluginSalirDeTabla()]
   },
 })

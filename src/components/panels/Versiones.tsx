@@ -48,9 +48,9 @@ export function PanelVersiones() {
   return (
     <div className="cv-panel">
       <div className="cv-panel-cab">
-        <h3>
+        <h2>
           <History size={16} /> Versiones
-        </h3>
+        </h2>
       </div>
       <div className="cv-panel-filtros">
         <div className="cv-fila-botones">

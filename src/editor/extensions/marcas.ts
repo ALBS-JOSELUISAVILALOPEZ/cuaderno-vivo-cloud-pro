@@ -1,5 +1,5 @@
 import { Extension, Mark, Node, mergeAttributes } from '@tiptap/core'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { Node as PMNode } from '@tiptap/pm/model'
 
@@ -196,11 +196,68 @@ export const SaltoCara = Node.create({
     return {
       insertarSaltoCara:
         () =>
-        ({ commands }) =>
-          commands.insertContent([{ type: 'saltoCara' }, { type: 'paragraph' }]),
+        ({ state, tr, dispatch, commands }) => {
+          const { $from, empty } = state.selection
+          // dentro de listas, tablas, protocolos…: como antes
+          if (!empty || $from.depth !== 1 || !$from.parent.isTextblock) return commands.insertContent([{ type: 'saltoCara' }, { type: 'paragraph' }])
+          if (!dispatch) return true
+          const salto = state.schema.nodes.saltoCara.create()
+          const par = $from.parent
+          let pos: number
+          if ($from.parentOffset === 0 && par.content.size > 0) {
+            // al inicio de una línea con texto: el salto va antes y la línea entera pasa a la cara siguiente
+            pos = $from.before()
+            tr.insert(pos, salto)
+          } else if ($from.parentOffset === par.content.size) {
+            // al final de una línea: el salto va después; solo se crea una línea nueva si no hay nada más abajo
+            pos = $from.after()
+            tr.insert(pos, salto)
+            if (pos + 1 >= tr.doc.content.size) tr.insert(pos + 1, state.schema.nodes.paragraph.create())
+          } else {
+            // en medio: se parte la línea y lo que queda a la derecha pasa a la cara siguiente
+            tr.split($from.pos)
+            pos = $from.pos + 1
+            tr.insert(pos, salto)
+          }
+          tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(pos + 2, tr.doc.content.size)), 1))
+          dispatch(tr.scrollIntoView())
+          return true
+        },
     }
   },
   addKeyboardShortcuts() {
     return { 'Mod-Enter': () => this.editor.commands.insertarSaltoCara() }
+  },
+  // Franja visible y seleccionable (clic → queda marcada; Supr o Retroceso la quitan) con su botón ×.
+  addNodeView() {
+    return ({ editor, getPos }) => {
+      const dom = document.createElement('div')
+      dom.className = 'cv-salto-cara'
+      dom.setAttribute('data-salto-cara', '')
+      dom.contentEditable = 'false'
+      dom.title = 'Salto a la cara siguiente: haz clic para marcarlo y pulsa Supr para quitarlo'
+      const txt = document.createElement('span')
+      txt.className = 'cv-salto-txt'
+      txt.textContent = 'Salto a la cara siguiente'
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'cv-salto-quitar'
+      btn.title = 'Quitar el salto de cara'
+      btn.setAttribute('aria-label', 'Quitar el salto de cara')
+      btn.textContent = '×'
+      btn.addEventListener('mousedown', (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        const pos = typeof getPos === 'function' ? getPos() : null
+        if (typeof pos !== 'number' || !editor.isEditable) return
+        editor.chain().focus().deleteRange({ from: pos, to: pos + 1 }).run()
+      })
+      dom.append(txt, btn)
+      return {
+        dom,
+        stopEvent: (e: Event) => e.target instanceof globalThis.Node && btn.contains(e.target),
+        ignoreMutation: () => true,
+      }
+    }
   },
 })

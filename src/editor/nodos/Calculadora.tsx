@@ -2,20 +2,13 @@ import { Node, mergeAttributes } from '@tiptap/core'
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
 import { useState } from 'react'
 import { Calculator, ChevronDown, ChevronUp, Trash2 } from 'lucide-react'
-import { calculadora, entradasPorDefecto, formatear, soles, type Entradas } from '../../lib/calc/laboral'
-import { FormCalculadora, calcularSeguro } from '../../components/calc/FormCalculadora'
-
-declare module '@tiptap/core' {
-  interface Commands<ReturnType> {
-    calculadoraCV: {
-      insertarCalculadora: (tipo: string, entradas?: Entradas) => ReturnType
-    }
-  }
-}
+import { calculadora, calcularSeguro, entradasPorDefecto, formatear, soles, type Entradas } from '../../lib/calc/laboral'
+import { FormCalculadora } from '../../components/calc/FormCalculadora'
 
 /**
- * Calculadora dentro de la hoja: se edita en vivo y el resultado queda guardado
- * en el cuaderno (también en el PDF y en las exportaciones).
+ * Calculadora antigua (un solo bloque). Ya no se inserta: al abrir una cara se cambia por la
+ * calculadora en partes (CalcPartes.ts) con los mismos datos. Sigue aquí para abrir y exportar
+ * cualquier contenido guardado con ella.
  */
 export const CalculadoraNodo = Node.create({
   name: 'calculadora',
@@ -56,14 +49,6 @@ export const CalculadoraNodo = Node.create({
       ['table', { class: 'cv-calc-tabla' }, ['tbody', {}, ...filas]],
       ['div', { class: 'cv-calc-base' }, `Base: ${def.base}`],
     ] as never
-  },
-  addCommands() {
-    return {
-      insertarCalculadora:
-        (tipo, entradas) =>
-        ({ commands }) =>
-          commands.insertContent({ type: this.name, attrs: { tipo, entradas: entradas ?? entradasPorDefecto(calculadora(tipo)) } }),
-    }
   },
   addNodeView() {
     return ReactNodeViewRenderer(VistaCalculadora)

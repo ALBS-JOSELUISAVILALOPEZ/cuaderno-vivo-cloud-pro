@@ -28,9 +28,9 @@ export function PanelNotas() {
   return (
     <div className="cv-panel">
       <div className="cv-panel-cab">
-        <h3>
+        <h2>
           <StickyNote size={16} /> Notas al margen
-        </h3>
+        </h2>
       </div>
       <div className="cv-panel-filtros">
         <label className="cv-check">
@@ -84,9 +84,9 @@ export function PanelComentarios() {
   return (
     <div className="cv-panel">
       <div className="cv-panel-cab">
-        <h3>
+        <h2>
           <MessageSquare size={16} /> Comentarios
-        </h3>
+        </h2>
       </div>
       <div className="cv-panel-filtros">
         <label className="cv-check">
@@ -104,14 +104,14 @@ export function PanelComentarios() {
   )
 }
 
-function Hilo({ hilo, caraId }: { hilo: HiloComentario; caraId: string }) {
+export function Hilo({ hilo, caraId, compacto = false }: { hilo: HiloComentario; caraId: string; compacto?: boolean }) {
   const [resp, setResp] = useState('')
   const autor = useStore((s) => s.biblioteca.meta.autor)
   const guardar = (h: HiloComentario) => getStore().guardarHilo(caraId, h)
   return (
-    <li className={`cv-tarjeta hilo ${hilo.resuelto ? 'resuelto' : ''}`}>
+    <li className={`cv-tarjeta hilo ${hilo.resuelto ? 'resuelto' : ''}`} data-hilo-tarjeta={hilo.id}>
       <button className="cv-tarjeta-ir" onClick={() => getStore().irA(caraId, { texto: hilo.citado.slice(0, 60) })}>
-        <small>{etiquetaCara(caraId)}</small>
+        {!compacto && <small>{etiquetaCara(caraId)}</small>}
         <em>«{hilo.citado}»</em>
       </button>
       {hilo.mensajes.map((m) => (
@@ -181,9 +181,9 @@ export function PanelTags() {
   return (
     <div className="cv-panel">
       <div className="cv-panel-cab">
-        <h3>
+        <h2>
           <Tags size={16} /> Tags
-        </h3>
+        </h2>
       </div>
       {caraActiva && (
         <div className="cv-panel-filtros">

@@ -2,6 +2,7 @@ import { Extension, type CommandProps } from '@tiptap/core'
 import { Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { MM } from '../../lib/paper'
+import { ponerAtributos } from '../atributosNodo'
 
 /** Tipos de bloque que pueden partirse entre caras o moverse por el paginado. */
 export const TIPOS_BLOQUE = [
@@ -18,10 +19,14 @@ export const TIPOS_BLOQUE = [
   'horizontalRule',
   'protocolo',
   'protocoloParte',
+  'protocoloGrupo',
+  'protocoloRotulo',
   'repregunta',
   'figura',
   'video',
   'calculadora',
+  'calcHoja',
+  'calcTexto',
   'esquema',
   'adjunto',
   'indiceCuaderno',
@@ -40,7 +45,22 @@ declare module '@tiptap/core' {
   }
 }
 
-const TIPOS_TEXTO = ['paragraph', 'heading']
+const TIPOS_TEXTO = ['paragraph', 'heading', 'calcTexto']
+
+/** Interlineado como lo pone la app (1 a 3, sin unidades); cualquier otro se ignora. */
+export function interlineadoSano(v: unknown): string | null {
+  const t = String(v ?? '').trim()
+  if (!/^\d+(\.\d+)?$/.test(t)) return null
+  const n = Number(t)
+  return n >= 0.8 && n <= 4 ? t : null
+}
+/** Espacio antes o después en pt (como lo pone la app), nunca negativo. */
+export function espacioSano(v: string): number | null {
+  const t = v.trim()
+  if (!/^-?\d+(\.\d+)?pt$/.test(t)) return null
+  const n = parseFloat(t)
+  return n >= 0 && n <= 72 ? n : null
+}
 
 /**
  * Atributos comunes:
@@ -79,20 +99,22 @@ export const AtributosBloque = Extension.create({
       {
         types: TIPOS_TEXTO,
         attributes: {
+          // solo valores sanos: un interlineado 0 o un margen negativo pegados de otra página montaban las
+          // líneas unas sobre otras y luego no se podían seleccionar (también arregla lo pegado antes)
           interlineado: {
             default: null,
-            parseHTML: (el) => el.style.lineHeight || null,
-            renderHTML: (a) => (a.interlineado ? { style: `line-height: ${a.interlineado}` } : {}),
+            parseHTML: (el) => interlineadoSano(el.style.lineHeight),
+            renderHTML: (a) => (interlineadoSano(a.interlineado) ? { style: `line-height: ${a.interlineado}` } : {}),
           },
           espacioAntes: {
             default: null,
-            parseHTML: (el) => (el.style.marginTop ? parseFloat(el.style.marginTop) : null),
-            renderHTML: (a) => (a.espacioAntes != null ? { style: `margin-top: ${a.espacioAntes}pt` } : {}),
+            parseHTML: (el) => espacioSano(el.style.marginTop),
+            renderHTML: (a) => (a.espacioAntes != null ? { style: `margin-top: ${Math.max(0, Number(a.espacioAntes) || 0)}pt` } : {}),
           },
           espacioDespues: {
             default: null,
-            parseHTML: (el) => (el.style.marginBottom ? parseFloat(el.style.marginBottom) : null),
-            renderHTML: (a) => (a.espacioDespues != null ? { style: `margin-bottom: ${a.espacioDespues}pt` } : {}),
+            parseHTML: (el) => espacioSano(el.style.marginBottom),
+            renderHTML: (a) => (a.espacioDespues != null ? { style: `margin-bottom: ${Math.max(0, Number(a.espacioDespues) || 0)}pt` } : {}),
           },
           sangria: {
             default: 0,
@@ -115,7 +137,7 @@ export const AtributosBloque = Extension.create({
       let cambio = false
       state.doc.nodesBetween(from, to, (node, pos) => {
         if (TIPOS_TEXTO.includes(node.type.name)) {
-          if (dispatch) tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...fn(node.attrs) })
+          if (dispatch) ponerAtributos(tr, pos, fn(node.attrs))
           cambio = true
         }
       })
@@ -152,7 +174,12 @@ export const AtributosBloque = Extension.create({
       view.dispatch(state.tr.setSelection(extender ? TextSelection.create(state.doc, state.selection.anchor, ini.head) : ini).scrollIntoView())
       return true
     }
+    // Títulos también con Ctrl+Shift+número: en teclados en español, Ctrl+Alt es AltGr y
+    // Ctrl+Alt+número puede escribir un símbolo en vez de poner el título.
+    const titulos = Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`Mod-Shift-${n}`, () => this.editor.commands.toggleHeading({ level: n as 1 | 2 | 3 | 4 | 5 | 6 })]))
     return {
+      ...titulos,
+      'Mod-Shift-0': () => this.editor.commands.setParagraph(),
       'Mod-End': () => irAlFinal(false),
       'Mod-Shift-End': () => irAlFinal(true),
       'Mod-Home': () => irAlInicio(false),
@@ -222,7 +249,7 @@ export const TeclasMargen = Extension.create({
         const resto = Math.round((margen - pasoEspacioMm(view, pos)) * 10) / 10
         attrs = { ...par.attrs, margenIzq: resto >= 0.5 ? resto : null }
       }
-      view.dispatch(state.tr.setNodeMarkup(pos, undefined, attrs).scrollIntoView())
+      view.dispatch(ponerAtributos(state.tr, pos, attrs).scrollIntoView())
       return true
     }
     const avanzar = () => {
@@ -237,7 +264,7 @@ export const TeclasMargen = Extension.create({
       // en el tope no salta a la línea de abajo: para eso está la flecha abajo
       if (margen >= tope) return true
       const nuevo = Math.min(tope, Math.round((margen + pasoEspacioMm(view, pos)) * 10) / 10)
-      view.dispatch(state.tr.setNodeMarkup(pos, undefined, { ...par.attrs, margenIzq: nuevo }).scrollIntoView())
+      view.dispatch(ponerAtributos(state.tr, pos, { margenIzq: nuevo }).scrollIntoView())
       return true
     }
     return {
@@ -283,5 +310,18 @@ export const AvisoLineaVacia = Extension.create<{ texto: string }>({
         },
       }),
     ]
+  },
+})
+
+/**
+ * Tab nunca saca el cursor de la hoja. Si nadie lo usó (p. ej. el primer elemento de una lista, que no
+ * puede bajar de nivel), el navegador pasaba el foco a un botón y la vista saltaba hacia arriba.
+ * Va al final (prioridad mínima): listas, tablas, código y sangría lo usan antes.
+ */
+export const TabSinSalir = Extension.create({
+  name: 'tabSinSalir',
+  priority: 1,
+  addKeyboardShortcuts() {
+    return { Tab: () => this.editor.isEditable, 'Shift-Tab': () => this.editor.isEditable }
   },
 })

@@ -1,17 +1,24 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
-import type { EditorView } from '@tiptap/pm/view'
+import type { EditorProps, EditorView } from '@tiptap/pm/view'
 import type { EditorState } from '@tiptap/pm/state'
 import { ArrowLeftRight, ChevronsUpDown, Copy, Lock, MoreHorizontal, Plus, Trash2, X, FileStack, Settings2 } from 'lucide-react'
 import { useStore, getStore, numeracion, DOC_VACIO } from '../store/useStore'
-import { crearExtensiones } from '../editor/extensiones'
-import { registrarEditor, quitarEditor, setEditorActivo, tomarFoco, marcarPendiente, limpiarPendiente } from '../editor/registro'
+import { crearExtensiones, esquemaCV } from '../editor/extensiones'
+import { abrirSeguro } from '../lib/sanear'
+import { escribirClave, leerClave } from '../lib/storage'
+import type { JSONContent } from '@tiptap/core'
+import { registrarEditor, quitarEditor, setEditorActivo, tomarFoco, marcarPendiente, limpiarPendiente, marcarEdicionTexto, editorDe } from '../editor/registro'
+import { acomodarAncho } from '../editor/acomodarAncho'
 import { programarRevision, sigueEnLaSiguiente } from '../editor/paginacion'
+import { migrarCalculadoras } from '../editor/nodos/CalcPartes'
 import { dimensionesMm, MM, pilaFuente } from '../lib/paper'
 import type { Cara, Trama } from '../types'
 import { CapaTinta } from './drawing/CapaTinta'
 import { Regla } from './Regla'
+import { FranjaComentarios } from './FranjaComentarios'
+import { ponerAtributos } from '../editor/atributosNodo'
 
 const NOMBRE_TRAMA: Record<Trama, string> = { liso: 'Liso', rayado: 'Rayado', cuadriculado: 'Cuadriculado', punteado: 'Punteado' }
 
@@ -69,7 +76,10 @@ export const Pagina = memo(function Pagina({ caraId, zoom }: Props) {
     <div className={`cv-cara-bloque ${activa ? 'activa' : ''}`} id={`cara-${caraId}`} data-cara-bloque={caraId}>
       <div className="cv-cara-tira no-imprimir" style={{ width: wPx * zoom }}>
         <span className="cv-tira-info" title="Ubicación de esta cara">
-          Hoja {num.hoja} · {cara.titulo} · {nombreTam} {p.orientacion === 'horizontal' ? '↔' : ''} ·{' '}
+          Hoja {num.hoja} · {cara.titulo} · {nombreTam} ·{' '}
+          <button className="cv-tira-modo cv-tira-ori" title={p.orientacion === 'horizontal' ? 'Horizontal. Clic para pasarla a vertical (los bloques grandes se acomodan al ancho).' : 'Vertical. Clic para pasarla a horizontal.'} onClick={() => girarCara(caraId)}>
+            {p.orientacion === 'horizontal' ? '▭ Horizontal' : '▯ Vertical'}
+          </button>{' '}
           <button
             className={`cv-tira-modo ${cara.modo}`}
             title={cara.modo === 'paginado' ? 'Paginado: lo que no cabe pasa a la cara siguiente. Clic para expandible.' : 'Expandible: la cara crece. Clic para paginado (conserva el alto alcanzado).'}
@@ -160,13 +170,14 @@ export const Pagina = memo(function Pagina({ caraId, zoom }: Props) {
               ...fondoTrama(p.trama, p.tramaMm, p.tramaColor),
             }}
           >
-            <EditorCara caraId={caraId} area={area} lectura={lectura} />
+            <EditorCara caraId={caraId} area={area} lectura={lectura} nombre={`Hoja ${num.hoja} · ${cara.titulo}`} />
           </div>
           <div className="cv-pie" style={{ bottom: Math.max(3, p.margenes.bottom / 2 - 2.5) * MM }}>
             {cara.titulo} · Hoja {num.hoja} · Cara {num.cara}
           </div>
           <CapaTinta caraId={caraId} anchoMm={dim.w} activa={tintaActiva && !lectura} pagina={pagina} />
         </div>
+        <FranjaComentarios caraId={caraId} envoltura={envoltura} zoom={zoom} />
       </div>
       <AjusteAltura envoltura={envoltura} pagina={pagina} zoom={zoom} />
     </div>
@@ -188,6 +199,24 @@ function AjusteAltura({ envoltura, pagina, zoom }: { envoltura: React.RefObject<
     return () => ro.disconnect()
   }, [envoltura, pagina, zoom])
   return null
+}
+
+/**
+ * Gira la cara entre vertical y horizontal desde la tira de la cara (José, 2 dic 2026: antes solo estaba
+ * en Propiedades). Al pasar a una cara más angosta, las imágenes y tablas que no caben se acomodan.
+ */
+export function girarCara(caraId: string) {
+  const st = getStore()
+  const cara = st.biblioteca.caras[caraId]
+  if (!cara) return
+  const orientacion = cara.props.orientacion === 'horizontal' ? 'vertical' : 'horizontal'
+  st.aplicarProps(caraId, { orientacion }, 'cara')
+  const d = dimensionesMm({ ...cara.props, orientacion })
+  const util = (d.w - cara.props.margenes.left - cara.props.margenes.right) * MM
+  const ed = editorDe(caraId)
+  const n = ed ? acomodarAncho(ed, util) : 0
+  st.avisar(`Cara en ${orientacion}.${n ? ` ${n === 1 ? 'Un bloque grande se acomodó' : `${n} bloques grandes se acomodaron`} al nuevo ancho (Ctrl+Z lo deshace).` : ''}`, 'info')
+  setTimeout(() => programarRevision(caraId), 80)
 }
 
 /** Cambia la cara entre paginado y expandible (al paginar conserva el alto alcanzado). */
@@ -308,14 +337,17 @@ function pasoLinea(view: EditorView): number {
 }
 
 /** Altura horizontal del clic en mm desde el borde del texto, en pasos de 5 mm (null = al borde izquierdo). */
-function xDelClic(view: EditorView, event: MouseEvent): number | null {
+function xDelClic(view: EditorView, event: MouseEvent, caja: HTMLElement = view.dom as HTMLElement): number | null {
   const dom = view.dom as HTMLElement
-  const r = dom.getBoundingClientRect()
-  const esc = r.width / (dom.offsetWidth || 1) || 1
-  const x = (event.clientX - r.left) / esc / MM
+  const esc = dom.getBoundingClientRect().width / (dom.offsetWidth || 1) || 1
+  // dentro de una parte del protocolo se mide desde el borde de su texto (sin el relleno)
+  const cs = getComputedStyle(caja)
+  const izq = parseFloat(cs.paddingLeft) || 0
+  const ancho = caja.clientWidth - izq - (parseFloat(cs.paddingRight) || 0)
+  const x = ((event.clientX - caja.getBoundingClientRect().left) / esc - izq) / MM
   if (x <= 8) return null
   // deja al menos 10 mm para escribir antes del margen derecho
-  const tope = Math.max(10, Math.floor((dom.clientWidth / MM - 10) / 5) * 5)
+  const tope = Math.max(10, Math.floor((ancho / MM - 10) / 5) * 5)
   return Math.min(tope, Math.round(x / 5) * 5)
 }
 
@@ -325,7 +357,7 @@ function fijarInicioLinea(view: EditorView, antes: number, xMm: number | null) {
   if (!par) return
   const tr = view.state.tr
   if ((par.attrs.margenIzq ?? null) !== xMm || Number(par.attrs.sangria || 0) > 0) {
-    tr.setNodeMarkup(antes, undefined, { ...par.attrs, margenIzq: xMm, sangria: 0 })
+    ponerAtributos(tr, antes, { margenIzq: xMm, sangria: 0 })
   }
   tr.setSelection(TextSelection.create(tr.doc, antes + 1))
   view.dispatch(tr)
@@ -343,12 +375,18 @@ function clicEnLineaVacia(view: EditorView, event: MouseEvent, desdeLaHoja = fal
   const esc = r.width / (dom.offsetWidth || 1) || 1
   const hueco = (parseFloat(getComputedStyle(dom).fontSize) || 15) * 0.35 * esc
   const t = event.target as Node
+  // líneas sueltas de la cara o del cuerpo de una parte del protocolo
+  const esCaja = (el: Element | null): el is HTMLElement => !!el && (el === dom || el.classList.contains('cv-parte-cuerpo'))
   const tocado = t instanceof Element ? t.closest('p') : null
   let fila: HTMLElement | null = null
-  if (tocado && tocado.parentElement === dom) fila = tocado
-  else if (desdeLaHoja || t === dom) {
+  let caja: HTMLElement = dom
+  if (tocado && esCaja(tocado.parentElement)) {
+    fila = tocado
+    caja = tocado.parentElement
+  } else if (desdeLaHoja || (t instanceof Element && esCaja(t))) {
+    if (t instanceof HTMLElement && t !== dom && esCaja(t)) caja = t
     // clic a un lado de la línea (antes de su inicio) o en el hueco entre líneas
-    for (const hijo of Array.from(dom.children) as HTMLElement[]) {
+    for (const hijo of Array.from(caja.children) as HTMLElement[]) {
       if (hijo.tagName !== 'P') continue
       const rr = hijo.getBoundingClientRect()
       if (event.clientY >= rr.top - 1 && event.clientY < rr.bottom + hueco) {
@@ -365,11 +403,34 @@ function clicEnLineaVacia(view: EditorView, event: MouseEvent, desdeLaHoja = fal
     return false
   }
   const $p = view.state.doc.resolve(dentro)
-  if ($p.depth !== 1 || $p.parent.type.name !== 'paragraph' || $p.parent.content.size > 0) return false
-  event.preventDefault()
-  fijarInicioLinea(view, $p.before(1), xDelClic(view, event))
-  return true
+  if ($p.depth < 1 || $p.parent.type.name !== 'paragraph' || $p.parent.content.size > 0) return false
+  if ($p.depth > 1 && $p.node($p.depth - 1).type.name !== 'protocoloParte') return false
+  const antes = $p.before()
+  const xMm = xDelClic(view, event, caja)
+  if (desdeLaHoja) {
+    event.preventDefault()
+    fijarInicioLinea(view, antes, xMm)
+    return true
+  }
+  // Dentro del texto se deja seguir al navegador: si el mouse se arrastra, es una selección normal
+  // (antes este clic se «comía» el arrastre y no se podía seleccionar desde una línea vacía).
+  // Si se suelta sin moverse, la línea empieza donde se tocó.
+  const x0 = event.clientX
+  const y0 = event.clientY
+  const docAntes = view.state.doc
+  const soltar = (e: MouseEvent) => {
+    window.removeEventListener('mouseup', soltar, true)
+    if (Math.abs(e.clientX - x0) > 4 || Math.abs(e.clientY - y0) > 4) return
+    setTimeout(() => {
+      if (view.isDestroyed || view.state.doc !== docAntes) return
+      fijarInicioLinea(view, antes, xMm)
+    }, 0)
+  }
+  window.addEventListener('mouseup', soltar, true)
+  return false
 }
+
+let avisoPartido = 0
 
 /**
  * Escribir en cualquier punto: un clic debajo del texto crea las líneas que faltan hasta ahí
@@ -399,7 +460,18 @@ function escribirDondeClic(view: EditorView, event: MouseEvent, caraId: string):
   if (fondo + antes + (lineas - 1) * paso + lh > alto) return false
   const ultimoNodo = doc.lastChild
   // si el último bloque está partido (sigue en la cara siguiente), escribir debajo lo cortaría en dos
-  if (ultimoNodo?.attrs.splitId && ultimoNodo.type.name !== 'paragraph' && sigueEnLaSiguiente(caraId, ultimoNodo.attrs.splitId as string)) return false
+  if (ultimoNodo?.attrs.splitId && ultimoNodo.type.name !== 'paragraph' && sigueEnLaSiguiente(caraId, ultimoNodo.attrs.splitId as string)) {
+    // se explica una vez por minuto (antes el clic no hacía nada y no se sabía por qué)
+    const ahora = Date.now()
+    if (ahora - avisoPartido > 60_000) {
+      avisoPartido = ahora
+      getStore().avisar(
+        'Aquí no se puede escribir: el bloque de arriba sigue en la cara siguiente. Escribe después de su última parte, o achícalo (letra o ancho) para que entre entero en esta cara.',
+        'info',
+      )
+    }
+    return false
+  }
   event.preventDefault()
   const xMm = xDelClic(view, event)
   const tipo = view.state.schema.nodes.paragraph
@@ -412,7 +484,23 @@ function escribirDondeClic(view: EditorView, event: MouseEvent, caraId: string):
   return true
 }
 
-function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.RefObject<HTMLDivElement | null>; lectura: boolean }) {
+/**
+ * Contenido de la cara listo para el editor. Si trae algo que esta versión no conoce, se abre con
+ * todo su texto (en vez de vacía) y el original se guarda una vez como copia de rescate.
+ */
+function contenidoSeguro(caraId: string): JSONContent {
+  const c = getStore().contenidos[caraId] ?? DOC_VACIO
+  // las calculadoras antiguas (un bloque que no se podía partir) pasan a la calculadora en partes
+  const r = abrirSeguro(migrarCalculadoras(c), esquemaCV())
+  if (r.reparado) {
+    const clave = `rescate:${caraId}`
+    void leerClave(clave).then((ya) => (ya ? undefined : escribirClave(clave, { fecha: Date.now(), original: c })))
+    getStore().avisar('Una cara traía elementos que esta versión de la app no conoce: se abrió con todo su texto y se guardó una copia del original. Si usas la app en otra pestaña o equipo, recarga esta página (Ctrl + F5).', 'error')
+  }
+  return r.doc
+}
+
+function EditorCara({ caraId, area, lectura, nombre }: { caraId: string; area: React.RefObject<HTMLDivElement | null>; lectura: boolean; nombre: string }) {
   const extensiones = useMemo(() => crearExtensiones(), [])
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null)
   const volcar = useRef<() => void>(() => {})
@@ -420,21 +508,28 @@ function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.Ref
   // el documento queda igual y no se marca como cambio (evita subidas a la nube sin cambios reales).
   const base = useRef<EditorState['doc'] | null>(null)
 
-  const editor = useEditor({
-    extensions: extensiones,
-    content: getStore().contenidos[caraId] ?? DOC_VACIO,
-    editable: !lectura,
-    immediatelyRender: true,
-    shouldRerenderOnTransaction: false,
-    editorProps: {
-      attributes: { class: 'cv-pm', spellcheck: 'true', lang: 'es', 'data-cara': caraId },
+  // El contenido solo se usa al crear el editor: se lee una vez (antes se revisaba el documento entero en
+  // cada redibujo, y si la cara traía algo desconocido el aviso salía otra vez).
+  const [contenidoInicial] = useState(() => contenidoSeguro(caraId))
+  // Las opciones del editor no cambian entre redibujos. Si fueran un objeto nuevo cada vez, TipTap las
+  // volvía a aplicar enteras en cada clic que cambiaba la cara activa (más lento en caras largas).
+  const editorProps = useMemo<EditorProps>(
+    () => ({
+      // El editor es un campo de texto (role="textbox"): con nombre, el lector de pantalla dice qué cara es
+      // (aviso de accesibilidad de Vercel, 2 dic 2026: «ARIA input fields must have an accessible name»).
+      attributes: { class: 'cv-pm', spellcheck: 'true', lang: 'es', 'data-cara': caraId, 'aria-label': `Texto de la ${nombre}`, 'aria-multiline': 'true' },
+      // al escribir cerca del borde de la pantalla, el cursor queda con aire (no pegado abajo)
+      scrollThreshold: 48,
+      scrollMargin: 96,
       handleClick(view, _pos, event) {
         const a = (event.target as HTMLElement).closest('a[href]') as HTMLAnchorElement | null
         if (!a || a.closest('.cv-indice-nodo') || a.hasAttribute('data-adjunto')) return false
         const href = a.getAttribute('href') || ''
         if (href.startsWith('#cara:')) {
           event.preventDefault()
-          getStore().irA(href.slice(6))
+          const destino = href.slice(6)
+          if (getStore().biblioteca.caras[destino]) getStore().irA(destino)
+          else getStore().avisar('La cara de este enlace ya no existe (se eliminó). Edita el enlace con Ctrl+K para apuntar a otra.', 'error')
           return true
         }
         if (event.ctrlKey || event.metaKey || !view.editable) {
@@ -447,7 +542,7 @@ function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.Ref
       handleDOMEvents: {
         mousedown(view, event) {
           if (!view.editable || event.button !== 0) return false
-          if (clicEnLineaVacia(view, event)) return true
+          clicEnLineaVacia(view, event)
           if (event.target !== view.dom) return false
           return escribirDondeClic(view, event, caraId)
         },
@@ -457,7 +552,17 @@ function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.Ref
           return false
         },
       },
-    },
+    }),
+    [caraId, nombre],
+  )
+
+  const editor = useEditor({
+    extensions: extensiones,
+    content: contenidoInicial,
+    editable: !lectura,
+    immediatelyRender: true,
+    shouldRerenderOnTransaction: false,
+    editorProps,
     onCreate({ editor: ed }) {
       base.current = ed.state.doc
       if (area.current) registrarEditor(caraId, ed, area.current)
@@ -490,6 +595,7 @@ function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.Ref
       }
       marcarPendiente(caraId, () => volcar.current())
       temporizador.current = setTimeout(() => volcar.current(), transaction.getMeta('paginacion') ? 60 : 350)
+      if (transaction.getMeta('addToHistory') !== false && !transaction.getMeta('paginacion')) marcarEdicionTexto()
       programarRevision(caraId)
     },
     onFocus() {
@@ -538,8 +644,9 @@ function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.Ref
       return
     }
     if (!editor || editor.isDestroyed) return
-    const c = getStore().contenidos[caraId] ?? DOC_VACIO
-    editor.commands.setContent(c, { emitUpdate: false })
+    // Fuera del deshacer del texto: Ctrl+Z no debe devolver una importación o una bajada de la nube
+    // a medias, ni borrar lo que se puede rehacer.
+    editor.chain().setMeta('addToHistory', false).setContent(contenidoSeguro(caraId), { emitUpdate: false }).run()
     base.current = editor.state.doc
     programarRevision(caraId)
   }, [version, editor, caraId])

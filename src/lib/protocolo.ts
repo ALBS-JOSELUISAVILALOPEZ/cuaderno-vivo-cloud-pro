@@ -110,10 +110,14 @@ export const VERSIONES_PROTOCOLO: DefProtocolo[] = [
   },
 ]
 
-export const VERSION_DEFECTO: VersionProtocolo = 'emoji-erp'
+/**
+ * Desde el 2 dic 2026 queda una sola versión: la original, con la implementación larga (José). Las otras dos
+ * siguen definidas solo para mostrar y editar bien los protocolos que ya se insertaron con ellas.
+ */
+export const VERSION_DEFECTO: VersionProtocolo = 'original'
 
 export function defVersion(v?: string | null): DefProtocolo {
-  return VERSIONES_PROTOCOLO.find((d) => d.id === v) ?? VERSIONES_PROTOCOLO[0]
+  return VERSIONES_PROTOCOLO.find((d) => d.id === v) ?? VERSIONES_PROTOCOLO.find((d) => d.id === VERSION_DEFECTO)!
 }
 
 /** Partes con las que se crearon los protocolos antes de las versiones (para mostrarlos igual que siempre). */
@@ -142,20 +146,53 @@ export const PREGUNTA_CIERRE = 'Ahora bien: ¿Qué pasaría si…?'
 
 const parrafo = (texto?: string): JSONContent => (texto ? { type: 'paragraph', content: [{ type: 'text', text: texto }] } : { type: 'paragraph' })
 
-const conRotulo = (rotulo: string, texto = ''): JSONContent => ({
-  type: 'paragraph',
-  content: [{ type: 'text', text: rotulo, marks: [{ type: 'bold' }] }, ...(texto ? [{ type: 'text', text: texto }] : [])],
-})
+/**
+ * Párrafo con rótulo en negrita. El espacio final va sin negrita: lo que escribes después del
+ * rótulo («Respuesta: …») sale en letra normal.
+ */
+const conRotulo = (rotulo: string, texto = ''): JSONContent => {
+  const negrita = rotulo.trimEnd()
+  const resto = rotulo.slice(negrita.length) + texto
+  return {
+    type: 'paragraph',
+    content: [{ type: 'text', text: negrita, marks: [{ type: 'bold' }] }, ...(resto ? [{ type: 'text', text: resto }] : [])],
+  }
+}
 
 export const ROTULO_PREGUNTA = (n: number) => `Pregunta ${n}: `
 export const ROTULO_RESPUESTA = 'Mi respuesta: '
+
+/** Rótulos de la repregunta: la pregunta (en uno o más párrafos) y luego la respuesta. */
+export const ROTULO_REPREGUNTA = '❓ Repregunta: '
+export const ROTULO_RESPUESTA_REPREGUNTA = 'Respuesta: '
+export const ES_ROTULO_REPREGUNTA = /^\s*(?:❓\s*)?¿?\s*repregunta\s*\??\s*:\s*/i
+export const ES_ROTULO_RESPUESTA = /^\s*(?:mi\s+)?respuesta\s*:\s*/i
 
 /** Un par «Pregunta n» / «Mi respuesta» para el punto 6. */
 export function parPregunta(n: number): JSONContent[] {
   return [conRotulo(ROTULO_PREGUNTA(n)), conRotulo(ROTULO_RESPUESTA)]
 }
 
-export const attrsParte = (p: DefParte) => ({ parte: p.num, titulo: p.titulo, icono: p.icono || null, grupo: p.grupo ?? null })
+/** `rotulo: 'nodo'`: el subtítulo va como texto editable dentro de la parte (protocoloGrupo / protocoloRotulo). */
+export const attrsParte = (p: DefParte) => ({ parte: p.num, titulo: p.titulo, icono: p.icono || null, grupo: p.grupo ?? null, rotulo: 'nodo' })
+
+/** Subtítulos editables al inicio de una parte: el grupo («1. Explicación clásica») si lo hay y el rótulo de la parte. */
+export function cabeceraParte(p: DefParte): JSONContent[] {
+  const texto = (t: string) => (t ? [{ type: 'text', text: t }] : [])
+  return [...(p.grupo ? [{ type: 'protocoloGrupo', content: texto(p.grupo) }] : []), { type: 'protocoloRotulo', content: texto(rotuloParte(p)) }]
+}
+
+/**
+ * Rótulos que tuvo el punto 3 hasta el 2 dic 2026 (viñetas «Nota / excepción» y «Matiz», y «Justificación»).
+ * Se siguen reconociendo en los protocolos ya escritos.
+ */
+export const ROTULOS_ANOTACION = ['Nota / excepción: ', 'Matiz: ', 'Justificación: '] as const
+/**
+ * Puntos 3 y 4: una línea vacía para el texto y debajo «Justificación:» (José, 2 dic 2026). Sin viñetas
+ * fijas: una nota o un matiz pueden ocupar un párrafo entero, no una línea.
+ */
+export const ROTULO_JUSTIFICACION = 'Justificación: '
+const PARTES_CON_JUSTIFICACION = ['3', '4']
 
 const celda = (tipo: 'tableCell' | 'tableHeader', texto: string, ancho: number): JSONContent => ({
   type: tipo,
@@ -198,6 +235,13 @@ function cuerpoPregunta(lineas: string[], n: number): JSONContent[] {
   return Array.from({ length: Math.max(1, n) }, (_, i) => parPregunta(i + 1)).flat()
 }
 
+/** Cuerpo de los puntos 3 y 4: el texto (o una línea vacía) y debajo «Justificación:», si no la trae ya. */
+function cuerpoConJustificacion(lineas: string[]): JSONContent[] {
+  const yaLaTrae = lineas.some((l) => /^\s*\**\s*justificaci[oó]n\b/i.test(l))
+  const texto = lineas.length ? lineas.map((l) => parrafo(l)) : [parrafo()]
+  return yaLaTrae ? texto : [...texto, conRotulo(ROTULO_JUSTIFICACION)]
+}
+
 /** Nodo protocolo listo para insertar. Las partes vacías quedan con un párrafo vacío. */
 export function nodoProtocolo(c: ContenidoProtocolo, anchoPx = 560): JSONContent {
   const def = defVersion(c.version)
@@ -214,29 +258,28 @@ export function nodoProtocolo(c: ContenidoProtocolo, anchoPx = 560): JSONContent
         if (p.num === '5') {
           cuerpo = [tablaMatriz(def.id, c.matriz, anchoPx - 40)]
           if (lineas.length) cuerpo.push(...lineas.map((l) => parrafo(l)))
+        } else if (PARTES_CON_JUSTIFICACION.includes(p.num) && def.id === 'original') {
+          cuerpo = cuerpoConJustificacion(lineas)
         } else {
           cuerpo = lineas.length ? lineas.map((l) => parrafo(l)) : [parrafo()]
         }
-        return { type: 'protocoloParte', attrs: attrsParte(p), content: cuerpo }
+        return { type: 'protocoloParte', attrs: attrsParte(p), content: [...cabeceraParte(p), ...cuerpo] }
       }),
-      ...(con6 ? [{ type: 'protocoloParte', attrs: attrsParte(def.pregunta), content: cuerpoPregunta(lineas6, c.preguntas ?? 0) }] : []),
+      ...(con6
+        ? [{ type: 'protocoloParte', attrs: attrsParte(def.pregunta), content: [...cabeceraParte(def.pregunta), ...cuerpoPregunta(lineas6, c.preguntas ?? 0)] }]
+        : []),
     ],
   }
 }
 
+/**
+ * Repregunta: «❓ Repregunta:» (la pregunta puede seguir en varios párrafos), «Respuesta:» y, si es
+ * con estructura, el protocolo debajo. Los rótulos son texto normal: se pueden editar o borrar.
+ */
 export function nodoRepregunta(titulo = '', tipo: 'libre' | 'protocolo' = 'libre', anchoPx = 560, version?: VersionProtocolo): JSONContent {
-  if (tipo === 'protocolo') {
-    return {
-      type: 'repregunta',
-      attrs: { tipo },
-      content: [{ type: 'repreguntaTitulo', content: titulo ? [{ type: 'text', text: titulo }] : [] }, nodoProtocolo({ titulo: '', partes: {}, version }, anchoPx - 30)],
-    }
-  }
-  return {
-    type: 'repregunta',
-    attrs: { tipo },
-    content: [{ type: 'repreguntaTitulo', content: titulo ? [{ type: 'text', text: titulo }] : [] }, parrafo()],
-  }
+  const content: JSONContent[] = [conRotulo(ROTULO_REPREGUNTA, titulo), conRotulo(ROTULO_RESPUESTA_REPREGUNTA)]
+  if (tipo === 'protocolo') content.push(nodoProtocolo({ titulo: '', partes: {}, version }, anchoPx - 30))
+  return { type: 'repregunta', attrs: { tipo }, content }
 }
 
 // ───────────────────────── Pegar un protocolo ya hecho ─────────────────────────
@@ -277,11 +320,20 @@ const esDescriptor = (t: string) => {
   return !!n && DESCRIPTORES.some((d) => n === d || n.startsWith(d))
 }
 
+const ORDEN = ['1.1', '1.2', '2', '3', '4', '5', '6']
+
+/** Solo el número de la parte en su línea («2», «2.», «3)», «💡 1.1»…), sin el nombre. */
+const SOLO_NUMERO = /^(?:[^\p{L}\p{N}]*\s*)?(1\.1|1\.2|2|3|4|5|6)(?!\.?\d)\s*[.):*\-–]*\s*$/u
+/** «1.1 texto…» o «1.2: texto…»: los números con decimal no se confunden con una lista numerada. */
+const DECIMAL_Y_TEXTO = /^(?:[^\p{L}\p{N}]*\s*)?(1\.1|1\.2)(?!\.?\d)\s*[.):*\-–]*\s+(.+)$/u
+
 /** Reconoce el inicio de una parte por su número, su ícono o su nombre. */
-function detectarParte(linea: string): { num: string; resto: string } | 'grupo' | null {
+function detectarParte(linea: string): { num: string; resto: string; solo?: boolean } | 'grupo' | null {
   const l = linea.trim().replace(/^[#>*\-\s]+/, '').replace(/\*\*/g, '')
   const n = normalizar(l)
   if (GRUPO_CLASICA.test(n)) return 'grupo'
+  const solo = l.match(SOLO_NUMERO)
+  if (solo) return { num: solo[1], resto: '', solo: true }
   for (const [nro, re] of REGLAS) {
     const m = n.match(re)
     if (m) {
@@ -292,6 +344,9 @@ function detectarParte(linea: string): { num: string; resto: string } | 'grupo' 
       return { num: nro, resto: esDescriptor(resto) ? '' : resto }
     }
   }
+  // «1.1 Una empresa paga…»: el número sin el nombre de la parte
+  const dec = l.match(DECIMAL_Y_TEXTO)
+  if (dec) return { num: dec[1], resto: dec[2].trim() }
   return null
 }
 
@@ -338,7 +393,10 @@ export function parsearProtocolo(texto: string, version: VersionProtocolo = VERS
     if (!linea.trim()) continue
     if (/^\s*\|?\s*:?-{3,}/.test(linea)) continue // separador de tabla markdown
     // dentro del punto 6, «Pregunta 2: …» es contenido, no una parte nueva
-    const p: ReturnType<typeof detectarParte> = actual === '6' && /^\s*\**\s*preguntas?\s*\d/i.test(linea) ? null : detectarParte(linea)
+    let p: ReturnType<typeof detectarParte> = actual === '6' && /^\s*\**\s*preguntas?\s*\d/i.test(linea) ? null : detectarParte(linea)
+    // un número solo en su línea abre una parte solo si va después de la actual (un «2» suelto dentro
+    // de la parte 3 es contenido, no la parte 2)
+    if (p && p !== 'grupo' && p.solo && actual && ORDEN.indexOf(p.num) <= ORDEN.indexOf(actual)) p = null
     if (p === 'grupo') continue
     if (p) {
       actual = p.num
@@ -362,6 +420,45 @@ export function parsearProtocolo(texto: string, version: VersionProtocolo = VERS
       if (/^\s*\|?\s*dimension/i.test(normalizar(linea))) continue
     }
     out.partes[actual]!.push(linea.replace(/^\s*[-*•]\s+/, '• ').replace(/\*\*/g, ''))
+  }
+  return out
+}
+
+/**
+ * Contenido desde un campo por parte (lo que José pega en cada casilla del formulario). Si una
+ * casilla trae también el rótulo de la parte («1.1 Explicación sencilla:…»), el rótulo se quita.
+ * En la parte 5, las líneas que empiezan con el nombre de una fila de la matriz («Excel: …») van a
+ * su fila; las demás quedan como texto debajo de la matriz.
+ */
+export function contenidoDesdeCampos(titulo: string, campos: Partial<Record<string, string>>, version: VersionProtocolo = VERSION_DEFECTO): ContenidoProtocolo {
+  const def = defVersion(version)
+  const out: ContenidoProtocolo = { titulo: titulo.trim(), partes: {}, matriz: {}, version: def.id }
+  for (const p of [...def.partes, def.pregunta]) {
+    const texto = campos[p.num] ?? ''
+    const lineas = texto.replace(/\r/g, '').split('\n').map((l) => l.trimEnd())
+    while (lineas.length && !lineas[0].trim()) lineas.shift()
+    while (lineas.length && !lineas[lineas.length - 1].trim()) lineas.pop()
+    if (!lineas.length) continue
+    // rótulo pegado junto con el contenido
+    const r = detectarParte(lineas[0])
+    if (r && r !== 'grupo' && r.num === p.num) {
+      lineas.shift()
+      if (r.resto) lineas.unshift(r.resto)
+    }
+    const propias: string[] = []
+    for (const linea of lineas) {
+      if (!linea.trim()) continue
+      if (p.num === '5') {
+        const d = detectarFila(linea, def)
+        if (d) {
+          out.matriz![d.etiqueta] = d.valor
+          continue
+        }
+        if (/^\s*\|?\s*:?-{3,}/.test(linea) || /^\s*\|?\s*dimension/i.test(normalizar(linea))) continue
+      }
+      propias.push(linea.replace(/^\s*[-*•]\s+/, '• ').replace(/\*\*/g, ''))
+    }
+    if (propias.length) out.partes[p.num] = propias
   }
   return out
 }

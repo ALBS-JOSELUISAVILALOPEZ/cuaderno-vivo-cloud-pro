@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BrainCircuit, Check, Copy, ExternalLink, GraduationCap, Plus, RotateCcw, Sparkles, X } from 'lucide-react'
+import { BrainCircuit, CalendarCheck, Check, ClipboardCheck, Copy, ExternalLink, GraduationCap, Plus, RotateCcw, Sparkles, X } from 'lucide-react'
 import { Modal, Campo } from './Modal'
 import { anchoUtilPx, caraDestino, editorDestino, textoSeleccionado } from './util'
-import { getStore, useStore } from '../../store/useStore'
+import { carasDeCuaderno, getStore, numeracion, useStore } from '../../store/useStore'
 import { cuadernosEnAlcance, textoPlano, type AlcanceIndice } from '../../lib/indice'
-import { calificar, guardarEstados, guardarPropias, leerEstados, leerPropias, ordenar, tarjetasDeCuadernos, type EstadoTarjeta, type Tarjeta } from '../../lib/repaso'
-import { ACCIONES_IA, instruccion, leerAjustesIA, parsearPreguntas, pedirAClaude, type AccionIA } from '../../lib/ia'
-import { defVersion, parsearProtocolo } from '../../lib/protocolo'
+import { anotarEnDia, calificar, calificarConPuntaje, guardarDia, guardarEstados, guardarPropias, instruccionRepaso, leerDia, leerEstados, leerPropias, ordenar, parsearRepaso, tarjetasDeCuadernos, type EstadoTarjeta, type RepasoDelDia, type RevisionIA, type Tarjeta } from '../../lib/repaso'
+import { ACCIONES_IA, IDIOMAS, instruccion, leerAjustesIA, parsearPreguntas, pedirAccion, pedirIA, proveedor as datosProveedor, puedePedir, PROVEEDORES, type AccionIA, type AjustesIA, type ProveedorIA } from '../../lib/ia'
+import { parsearProtocolo, VERSION_DEFECTO } from '../../lib/protocolo'
 import { htmlAJSON, markdownAHTML } from '../../lib/import/importar'
 import { copiarAlPortapapeles } from '../../lib/archivos'
 import { uid } from '../../lib/ids'
+import { BotonDictar } from '../BotonDictar'
 
 /* ----------------------------------------------------------------- Repaso */
 
@@ -24,11 +25,20 @@ export function DialogoRepaso() {
   const [ver, setVer] = useState(false)
   const [nueva, setNueva] = useState<{ frente: string; dorso: string } | null>(null)
   const [cargado, setCargado] = useState(false)
+  const [mia, setMia] = useState('')
+  const [revision, setRevision] = useState<RevisionIA | null>(null)
+  const [corrigiendo, setCorrigiendo] = useState(false)
+  const [errorIA, setErrorIA] = useState('')
+  const [directo, setDirecto] = useState(false)
+  const [dia, setDia] = useState<RepasoDelDia | null>(null)
+  const [verDia, setVerDia] = useState(false)
 
   useEffect(() => {
-    void Promise.all([leerPropias(), leerEstados()]).then(([p, e]) => {
+    void Promise.all([leerPropias(), leerEstados(), leerAjustesIA(), leerDia()]).then(([p, e, a, d]) => {
       setPropias(p)
       setEstados(e)
+      setDirecto(puedePedir(a, a.proveedor))
+      setDia(d)
       setCargado(true)
     })
   }, [])
@@ -46,13 +56,37 @@ export function DialogoRepaso() {
   const pendientes = mazo.filter((t) => !estados[t.id] || estados[t.id].proxima <= ahora).length
   const t = mazo[i]
 
-  const responder = (sabia: boolean) => {
+  const siguiente = (nuevoEstado: EstadoTarjeta, puntaje: number) => {
     if (!t) return
-    const e = { ...estados, [t.id]: calificar(estados[t.id], sabia) }
+    const e = { ...estados, [t.id]: nuevoEstado }
     setEstados(e)
     void guardarEstados(e)
+    if (dia) {
+      const d = anotarEnDia(dia, { id: t.id, frente: t.frente, puntaje, hora: Date.now(), caraId: t.caraId })
+      setDia(d)
+      void guardarDia(d)
+    }
     setVer(false)
+    setMia('')
+    setRevision(null)
+    setErrorIA('')
     setI((x) => x + 1)
+  }
+  const responder = (sabia: boolean) => t && siguiente(calificar(estados[t.id], sabia), sabia ? 1 : 0)
+  const corregir = async () => {
+    if (!t || !mia.trim()) return
+    setCorrigiendo(true)
+    setErrorIA('')
+    try {
+      const r = parsearRepaso(await pedirIA(instruccionRepaso(t.frente, t.dorso, mia), { esfuerzo: 'low' }))
+      if (!r) throw new Error('La IA respondió en otro formato. Vuelve a intentarlo o califícate tú.')
+      setRevision(r)
+      setVer(true)
+    } catch (e) {
+      setErrorIA(e instanceof Error ? e.message : String(e))
+    } finally {
+      setCorrigiendo(false)
+    }
   }
   const agregar = () => {
     if (!nueva?.frente.trim()) return
@@ -61,16 +95,23 @@ export function DialogoRepaso() {
     void guardarPropias(p)
     setNueva(null)
   }
+  const hoy = dia?.items ?? []
+  const bienHoy = hoy.filter((x) => x.puntaje >= 1).length
+  const flojasHoy = hoy.filter((x) => x.puntaje < 1)
+  const caja = t ? (estados[t.id]?.caja ?? 1) : 1
 
   return (
     <Modal
       titulo="Repaso con tarjetas"
       icono={<GraduationCap size={18} />}
-      ancho={640}
+      ancho={680}
       pie={
         <>
           <button className="btn" onClick={() => setNueva({ frente: '', dorso: '' })}>
             <Plus size={14} /> Tarjeta propia
+          </button>
+          <button className="btn" onClick={() => setVerDia(!verDia)} aria-expanded={verDia}>
+            <CalendarCheck size={14} /> Resumen de hoy ({hoy.length})
           </button>
           <span className="cv-espaciador" />
           <button className="btn" onClick={() => getStore().cerrarDialogo()}>
@@ -88,6 +129,8 @@ export function DialogoRepaso() {
               setAlcance(e.target.value as AlcanceIndice)
               setI(0)
               setVer(false)
+              setMia('')
+              setRevision(null)
             }}
           >
             <option value="cuaderno">Este cuaderno</option>
@@ -97,9 +140,10 @@ export function DialogoRepaso() {
           </select>
         </Campo>
         <p className="cv-ayuda cv-repaso-cuenta">
-          {mazo.length} tarjetas · {pendientes} para hoy
+          {mazo.length} tarjetas · {pendientes} para hoy{hoy.length ? ` · hoy repasaste ${hoy.length} (${bienHoy} bien)` : ''}
         </p>
       </div>
+      {verDia && <ResumenDelDia dia={dia} flojas={flojasHoy} bien={bienHoy} />}
       {nueva && (
         <div className="cv-tarjeta-nueva">
           <Campo etiqueta="Pregunta (frente)" id="rp-f">
@@ -122,6 +166,7 @@ export function DialogoRepaso() {
       {mazo.length > 0 && !t && (
         <div className="cv-repaso-fin">
           <p>¡Terminaste esta ronda!</p>
+          <ResumenDelDia dia={dia} flojas={flojasHoy} bien={bienHoy} />
           <button className="btn primario" onClick={() => setI(0)}>
             <RotateCcw size={14} /> Repasar de nuevo
           </button>
@@ -134,27 +179,72 @@ export function DialogoRepaso() {
               {i + 1} / {mazo.length}
             </span>
             <span>{{ protocolo: 'Protocolo', repregunta: 'Repregunta', titulo: 'Título', propia: 'Propia' }[t.origen]}</span>
-            <span>Caja {estados[t.id]?.caja ?? 1}</span>
+            <span>Caja {caja}</span>
           </div>
           <div className="cv-flash-frente">{t.frente}</div>
-          {ver ? (
-            <>
-              <div className="cv-flash-dorso">{t.dorso}</div>
-              <div className="cv-fila-botones centro">
-                <button className="btn peligro" onClick={() => responder(false)}>
-                  <X size={14} /> No la sabía
-                </button>
-                <button className="btn primario" onClick={() => responder(true)}>
-                  <Check size={14} /> La sabía
+          {!ver && (
+            <div className="cv-repaso-mia">
+              <label htmlFor="rp-mia">Respóndela con tus palabras (escribe o dicta) y la IA te corrige</label>
+              <textarea id="rp-mia" className="cv-area-texto" rows={3} value={mia} maxLength={4000} onChange={(e) => setMia(e.target.value)} placeholder="Tu respuesta" />
+              <div className="cv-fila-botones">
+                <BotonDictar alTexto={(x) => setMia((m) => (m ? m.replace(/\s*$/, ' ') : '') + x)} />
+                <span className="cv-espaciador" />
+                {directo && (
+                  <button className={`btn ${mia.trim() ? 'primario' : ''}`} disabled={!mia.trim() || corrigiendo} onClick={() => void corregir()}>
+                    <Sparkles size={14} /> {corrigiendo ? 'Corrigiendo…' : 'Corregir con IA'}
+                  </button>
+                )}
+                <button className={`btn ${mia.trim() && directo ? '' : 'primario'}`} onClick={() => setVer(true)} autoFocus={!directo}>
+                  Mostrar respuesta
                 </button>
               </div>
-            </>
-          ) : (
-            <div className="cv-fila-botones centro">
-              <button className="btn primario" onClick={() => setVer(true)} autoFocus>
-                Mostrar respuesta
-              </button>
+              {!directo && <p className="cv-ayuda">Para que la IA corrija tu respuesta, entra a tu cuenta (Archivo › Nube) o guarda una clave en Ajustes › IA.</p>}
+              {errorIA && <p className="cv-aviso">{errorIA}</p>}
             </div>
+          )}
+          {ver && (
+            <>
+              {revision && (
+                <div className={`cv-repaso-ia ${revision.puntaje >= 1 ? 'bien' : revision.puntaje > 0 ? 'medio' : 'mal'}`} role="status">
+                  <strong>{revision.puntaje >= 1 ? '✓ Correcta' : revision.puntaje > 0 ? '½ Incompleta' : '✗ Incorrecta'}</strong>
+                  {revision.comentario && <p>{revision.comentario}</p>}
+                  {revision.explicacion && (
+                    <p>
+                      <b>Te lo explico de nuevo:</b> {revision.explicacion}
+                    </p>
+                  )}
+                  {mia.trim() && (
+                    <p className="cv-ayuda">
+                      <b>Tu respuesta:</b> {mia.trim()}
+                    </p>
+                  )}
+                </div>
+              )}
+              <div className="cv-flash-dorso">{revision && <b>En tu cuaderno: </b>}{t.dorso}</div>
+              {revision ? (
+                <div className="cv-fila-botones centro">
+                  <button className="btn primario" autoFocus onClick={() => siguiente(calificarConPuntaje(estados[t.id], revision.puntaje), revision.puntaje)}>
+                    <Check size={14} /> {revision.puntaje >= 1 ? `Siguiente (sube a la caja ${Math.min(6, caja + 1)})` : 'Siguiente (vuelve mañana)'}
+                  </button>
+                  <span className="cv-ayuda">¿No estás de acuerdo?</span>
+                  <button className="btn" onClick={() => responder(true)}>
+                    La sabía
+                  </button>
+                  <button className="btn" onClick={() => siguiente(calificarConPuntaje(estados[t.id], 0), 0)}>
+                    No la sabía
+                  </button>
+                </div>
+              ) : (
+                <div className="cv-fila-botones centro">
+                  <button className="btn peligro" onClick={() => responder(false)}>
+                    <X size={14} /> No la sabía
+                  </button>
+                  <button className="btn primario" onClick={() => responder(true)}>
+                    <Check size={14} /> La sabía
+                  </button>
+                </div>
+              )}
+            </>
           )}
           {t.caraId && (
             <button
@@ -173,34 +263,103 @@ export function DialogoRepaso() {
   )
 }
 
+/** Lo repasado hoy: cuántas, cuáles salieron bien y qué temas reforzar. */
+function ResumenDelDia({ dia, flojas, bien }: { dia: RepasoDelDia | null; flojas: RepasoDelDia['items']; bien: number }) {
+  const b = useStore((s) => s.biblioteca)
+  if (!dia) return null
+  const temas = new Map<string, number>()
+  for (const x of dia.items) {
+    const c = x.caraId ? b.caras[x.caraId] : undefined
+    const cu = c ? b.cuadernos[b.hojas[c.hojaId]?.cuadernoId ?? ''] : undefined
+    const nombre = cu?.titulo ?? 'Tarjetas propias'
+    temas.set(nombre, (temas.get(nombre) ?? 0) + 1)
+  }
+  return (
+    <div className="cv-repaso-dia">
+      <h3>Hoy</h3>
+      {!dia.items.length ? (
+        <p className="cv-ayuda">Todavía no repasaste tarjetas hoy.</p>
+      ) : (
+        <>
+          <p>
+            Repasaste <b>{dia.items.length}</b> tarjetas: <b>{bien}</b> bien y <b>{flojas.length}</b> para reforzar (vuelven mañana).
+          </p>
+          <p className="cv-ayuda">Temas: {[...temas.entries()].map(([n, k]) => `${n} (${k})`).join(' · ')}</p>
+          {flojas.length > 0 && (
+            <ul>
+              {flojas.slice(0, 15).map((x) => (
+                <li key={x.id}>
+                  {x.puntaje > 0 ? '½' : '✗'} {x.frente.split('\n').slice(-1)[0].slice(0, 120)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+      <button
+        className="btn"
+        onClick={() => {
+          getStore().cerrarDialogo()
+          getStore().abrirDialogo('cuestionario', { alcance: 'hoy' })
+        }}
+      >
+        <ClipboardCheck size={14} /> Cuestionario de lo que edité hoy
+      </button>
+    </div>
+  )
+}
+
 /* ------------------------------------------------------------ Asistente IA */
 
 export function DialogoIA({ accion: accionInicial }: { accion?: AccionIA }) {
   const ed = editorDestino()
   const seleccion = textoSeleccionado(ed)
   const caraId = caraDestino()
-  const textoCara = useStore((s) => (caraId ? textoPlano(s.contenidos[caraId]) : ''))
-  const [fuente, setFuente] = useState<'seleccion' | 'cara'>(seleccion ? 'seleccion' : 'cara')
+  const b = useStore((s) => s.biblioteca)
+  const contenidos = useStore((s) => s.contenidos)
+  const cuadernoId = useStore((s) => s.ui.cuadernoId)
+  const caras = useMemo(() => (cuadernoId ? carasDeCuaderno(b, cuadernoId) : []), [b, cuadernoId])
+  const iActiva = Math.max(0, caras.findIndex((c) => c.id === caraId))
+  const [fuente, setFuente] = useState<'seleccion' | 'cara' | 'hoja' | 'rango'>(seleccion ? 'seleccion' : 'cara')
+  const [desde, setDesde] = useState(iActiva)
+  const [hasta, setHasta] = useState(Math.min(Math.max(0, caras.length - 1), iActiva + 1))
   const [accion, setAccion] = useState<AccionIA>(accionInicial ?? 'protocolo')
-  const [clave, setClave] = useState('')
+  const [idioma, setIdioma] = useState('en')
+  const [ajustes, setAjustes] = useState<AjustesIA | null>(null)
+  const [prov, setProv] = useState<ProveedorIA>('claude')
   const [respuesta, setRespuesta] = useState('')
   const [pidiendo, setPidiendo] = useState(false)
   const [error, setError] = useState('')
-  const texto = (fuente === 'seleccion' ? seleccion : textoCara).trim()
+  const deCaras = (ids: string[]) => ids.map((id) => textoPlano(contenidos[id])).filter((t) => t.trim()).join('\n\n')
+  const textoCara = caraId ? textoPlano(contenidos[caraId]) : ''
+  const hojaActiva = caraId ? b.hojas[b.caras[caraId]?.hojaId ?? ''] : undefined
+  const textoHoja = hojaActiva ? deCaras(hojaActiva.caraIds) : ''
+  const [ia, iz] = desde <= hasta ? [desde, hasta] : [hasta, desde]
+  const textoRango = fuente === 'rango' ? deCaras(caras.slice(ia, iz + 1).map((c) => c.id)) : ''
+  const texto = (fuente === 'seleccion' ? seleccion : fuente === 'hoja' ? textoHoja : fuente === 'rango' ? textoRango : textoCara).trim()
+  const etiquetaCara = (i: number) => {
+    const c = caras[i]
+    return c ? `Hoja ${numeracion(b, c.id).hoja} · ${c.titulo}` : ''
+  }
 
   useEffect(() => {
-    void leerAjustesIA().then((a) => a?.clave && setClave(a.clave))
+    void leerAjustesIA().then((a) => {
+      setAjustes(a)
+      setProv(a.proveedor)
+    })
   }, [])
+  const directo = !!ajustes && puedePedir(ajustes, prov)
+  const nombreIA = datosProveedor(prov).nombre
 
   const copiar = async () => {
-    const ok = await copiarAlPortapapeles(instruccion(accion, texto))
-    getStore().avisar(ok ? 'Instrucción copiada. Pégala en Claude y luego pega aquí la respuesta.' : 'No se pudo copiar', ok ? 'info' : 'error')
+    const ok = await copiarAlPortapapeles(instruccion(accion, texto, { idioma }))
+    getStore().avisar(ok ? `Instrucción copiada. Pégala en ${nombreIA} y luego pega aquí la respuesta.` : 'No se pudo copiar', ok ? 'info' : 'error')
   }
   const pedir = async () => {
     setPidiendo(true)
     setError('')
     try {
-      setRespuesta(await pedirAClaude(clave, accion, texto))
+      setRespuesta(await pedirAccion(accion, texto, { idioma, proveedor: prov }))
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -212,7 +371,7 @@ export function DialogoIA({ accion: accionInicial }: { accion?: AccionIA }) {
     if (!e2) return getStore().avisar('Haz clic primero dentro de una hoja.', 'info')
     const ch = e2.chain().focus()
     if (accion === 'protocolo') {
-      const c = parsearProtocolo(respuesta, defVersion(getStore().biblioteca.meta.versionProtocolo).id)
+      const c = parsearProtocolo(respuesta, VERSION_DEFECTO)
       ;(reemplazar ? ch.deleteSelection() : ch).insertarProtocolo(c, anchoUtilPx(caraId)).run()
     } else {
       const json = htmlAJSON(markdownAHTML(respuesta))
@@ -246,28 +405,81 @@ export function DialogoIA({ accion: accionInicial }: { accion?: AccionIA }) {
               El texto seleccionado{seleccion ? ` (${seleccion.length} letras)` : ' (no hay selección)'}
             </option>
             <option value="cara">Toda la cara activa ({textoCara.length} letras)</option>
+            <option value="hoja">Esta hoja, sus dos caras ({textoHoja.length} letras)</option>
+            <option value="rango" disabled={caras.length < 2}>
+              Varias caras u hojas seguidas…
+            </option>
           </select>
         </Campo>
+        {accion === 'traducir' && (
+          <Campo etiqueta="Idioma" id="ia-idioma">
+            <select id="ia-idioma" value={idioma} onChange={(e) => setIdioma(e.target.value)}>
+              {IDIOMAS.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.nombre}
+                </option>
+              ))}
+            </select>
+          </Campo>
+        )}
       </div>
+      {fuente === 'rango' && (
+        <div className="cv-fila-campos">
+          <Campo etiqueta="Desde" id="ia-desde">
+            <select id="ia-desde" value={desde} onChange={(e) => setDesde(Number(e.target.value))}>
+              {caras.map((c, i) => (
+                <option key={c.id} value={i}>
+                  {etiquetaCara(i)}
+                </option>
+              ))}
+            </select>
+          </Campo>
+          <Campo etiqueta="Hasta" id="ia-hasta">
+            <select id="ia-hasta" value={hasta} onChange={(e) => setHasta(Number(e.target.value))}>
+              {caras.map((c, i) => (
+                <option key={c.id} value={i}>
+                  {etiquetaCara(i)}
+                </option>
+              ))}
+            </select>
+          </Campo>
+          <p className="cv-ayuda">{iz - ia + 1} caras · {texto.length} letras</p>
+        </div>
+      )}
       <p className="cv-ayuda">{ACCIONES_IA.find((a) => a.id === accion)?.detalle}</p>
       {!texto && <p className="cv-aviso">No hay texto para trabajar. Selecciona algo en la hoja o escribe en la cara.</p>}
       <div className="cv-fila-botones">
-        {clave ? (
+        <label className="cv-elegir-ia">
+          IA:{' '}
+          <select value={prov} onChange={(e) => setProv(e.target.value as ProveedorIA)} aria-label="IA que responde">
+            {PROVEEDORES.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nombre}
+              </option>
+            ))}
+          </select>
+        </label>
+        {directo ? (
           <button className="btn primario" disabled={!texto || pidiendo} onClick={pedir}>
-            <Sparkles size={14} /> {pidiendo ? 'Pidiendo a Claude…' : 'Pedir a Claude'}
+            <Sparkles size={14} /> {pidiendo ? `Pidiendo a ${nombreIA}…` : `Pedir a ${nombreIA}`}
           </button>
         ) : (
           <>
             <button className="btn primario" disabled={!texto} onClick={copiar}>
               <Copy size={14} /> 1. Copiar instrucción
             </button>
-            <a className="btn" href="https://claude.ai/new" target="_blank" rel="noreferrer">
-              <ExternalLink size={14} /> 2. Abrir Claude
+            <a className="btn" href={datosProveedor(prov).abrir} target="_blank" rel="noreferrer">
+              <ExternalLink size={14} /> 2. Abrir {nombreIA}
             </a>
           </>
         )}
+        {directo && (
+          <button className="btn" disabled={!texto} onClick={copiar} title="Para pegarla tú mismo en la IA">
+            <Copy size={14} /> Copiar instrucción
+          </button>
+        )}
       </div>
-      {!clave && <p className="cv-ayuda">3. Pega abajo la respuesta. (Si guardas tu clave de API en Ajustes › IA, la app pide la respuesta sola.)</p>}
+      {!directo && <p className="cv-ayuda">3. Pega abajo la respuesta. (Si guardas las claves en Ajustes › IA, la app pide la respuesta sola.)</p>}
       {error && <p className="cv-aviso">{error}</p>}
       <Campo etiqueta="Respuesta" id="ia-resp">
         <textarea id="ia-resp" className="cv-area-texto" rows={10} value={respuesta} onChange={(e) => setRespuesta(e.target.value)} placeholder="Aquí aparece (o pegas) la respuesta. Puedes corregirla antes de insertarla." />
