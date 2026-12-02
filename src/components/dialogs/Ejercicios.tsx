@@ -9,6 +9,8 @@ import { avanceFicha, ejercicio, ejerciciosDe, ESTADOS_EJERCICIO, FICHAS_EJERCIC
 import { comprobarArmado, comprobarFormula, comprobarOpcion, comprobarOrden, comprobarSQL, correrSQL, instruccionCaso, instruccionSeguimiento, leerVeredicto, type TablaResultado } from '../../lib/ejercicios/comprobar'
 import { TABLAS_SQL } from '../../lib/ejercicios/datosSql'
 import { explicarRespuesta, modeloDe, teoriaDe } from '../../lib/ejercicios/explicar'
+import { alAbrir, MINUTOS_BORRADOR, semillaNueva, tieneDatosNuevos, variante } from '../../lib/ejercicios/variantes'
+import type { TablaSQL } from '../../lib/ejercicios/datosSql'
 import { ConCodigo, reloj } from './PruebaNivel'
 
 /* ───────────── Guardar el avance ───────────── */
@@ -52,8 +54,8 @@ const leerBorrador = (b: string | undefined, c: Comprobacion, semilla: string): 
   }
 }
 
-async function comprobar(c: Comprobacion, r: Respuesta): Promise<ResultadoComprobacion> {
-  if (c.tipo === 'sql') return comprobarSQL(r.t, c)
+async function comprobar(c: Comprobacion, r: Respuesta, tablas?: TablaSQL[]): Promise<ResultadoComprobacion> {
+  if (c.tipo === 'sql') return comprobarSQL(r.t, c, tablas)
   if (c.tipo === 'formula') return comprobarFormula(r.t, c)
   if (c.tipo === 'opcion') return comprobarOpcion(r.o, c)
   if (c.tipo === 'orden') return r.d ? comprobarArmado(r.o, c) : comprobarOrden(r.o, c)
@@ -198,13 +200,13 @@ function Datos({ t }: { t: TablaDatos }) {
   )
 }
 
-function TablasSQL() {
+function TablasSQL({ tablas = TABLAS_SQL }: { tablas?: TablaSQL[] }) {
   return (
     <details className="cv-ej-sqltablas">
       <summary>
-        <Database size={14} /> Tablas de práctica: {TABLAS_SQL.map((t) => t.nombre).join(', ')}
+        <Database size={14} /> Tablas de práctica: {tablas.map((t) => t.nombre).join(', ')}
       </summary>
-      {TABLAS_SQL.map((t) => (
+      {tablas.map((t) => (
         <Datos key={t.nombre} t={{ titulo: `${t.nombre}: ${t.descripcion}`, columnas: t.columnas.map((c) => c.nombre), filas: t.filas }} />
       ))}
     </details>
@@ -443,10 +445,21 @@ function Aviso({ r }: { r: ResultadoComprobacion }) {
 
 type Fase = 'resolver' | 'guia' | 'fin'
 
-function VentanaEjercicio({ e, progreso, volver, siguiente }: { e: Ejercicio; progreso?: ProgresoEjercicio; volver: () => void; siguiente?: () => void }) {
+/** Clave para mezclar las opciones (cambia con la variante). */
+const claveDe = (e: Ejercicio) => (e.semilla ? `${e.id}:${e.semilla}` : e.id)
+
+function VentanaEjercicio({ e: original, progreso: guardado, volver, siguiente }: { e: Ejercicio; progreso?: ProgresoEjercicio; volver: () => void; siguiente?: () => void }) {
+  const [apertura] = useState(() => alAbrir(original, guardado))
+  const progreso = apertura.progreso
+  const [semilla, setSemilla] = useState(apertura.semilla)
+  const e = useMemo(() => variante(original, semilla), [original, semilla])
+  useEffect(() => {
+    // la variante nueva y el borrador descartado quedan guardados desde que se abre
+    if (apertura.nueva) guardarProgreso(original.id, (p) => ({ ...p, semilla: apertura.semilla, borrador: undefined, paso: undefined }))
+  }, [apertura, original.id])
   const terminado = progreso?.estado === 'solo' || progreso?.estado === 'guiado'
-  const [fase, setFase] = useState<Fase>(terminado ? 'fin' : progreso?.paso !== undefined && progreso.estado === 'pausa' ? 'guia' : 'resolver')
-  const [resp, setResp] = useState<Respuesta>(() => leerBorrador(progreso?.borrador, e.check, e.id))
+  const [fase, setFase] = useState<Fase>(terminado && !apertura.nueva ? 'fin' : progreso?.paso !== undefined && progreso.estado === 'pausa' ? 'guia' : 'resolver')
+  const [resp, setResp] = useState<Respuesta>(() => leerBorrador(progreso?.borrador, e.check, claveDe(e)))
   const [res, setRes] = useState<ResultadoComprobacion | null>(null)
   const [confirmar, setConfirmar] = useState(false)
   const [ocupado, setOcupado] = useState(false)
@@ -485,7 +498,8 @@ function VentanaEjercicio({ e, progreso, volver, siguiente }: { e: Ejercicio; pr
     base.current = seg
     const r = textoFinal && esEscrito(e.check) ? { ...resp, t: textoFinal } : resp
     if (r !== resp) setResp(r)
-    guardarProgreso(e.id, (p) => ({ ...p, estado, borrador: JSON.stringify(r), paso: undefined, seg, ...(charla.length ? { charla } : {}) }))
+    // lo mejor que lograste no baja: si ya lo habías resuelto solo, sigue contando así
+    guardarProgreso(e.id, (p) => ({ ...p, estado: p.estado === 'solo' ? 'solo' : estado, borrador: JSON.stringify(r), paso: undefined, seg, ...(charla.length ? { charla } : {}) }))
     setFase('fin')
   }
 
@@ -500,7 +514,7 @@ function VentanaEjercicio({ e, progreso, volver, siguiente }: { e: Ejercicio; pr
         }
         const { veredicto, resto } = leerVeredicto(await pedirIA(instruccionCaso(e, resp.t, false), { esfuerzo: 'low' }))
         setRes({ ok: veredicto === 'CORRECTO', mensaje: resto || 'La IA no dio detalle.' })
-      } else setRes(await comprobar(e.check, resp))
+      } else setRes(await comprobar(e.check, resp, e.tablas))
       guardarProgreso(e.id, (p) => ({ ...p, intentos: p.intentos + 1, estado: p.estado === 'nuevo' ? 'pausa' : p.estado, borrador: JSON.stringify(resp) }))
     } catch (err) {
       setRes({ ok: false, mensaje: err instanceof Error ? err.message : String(err) })
@@ -536,7 +550,7 @@ function VentanaEjercicio({ e, progreso, volver, siguiente }: { e: Ejercicio; pr
         }
         return
       }
-      const r = await comprobar(e.check, resp)
+      const r = await comprobar(e.check, resp, e.tablas)
       setRes(r)
       guardarProgreso(e.id, (p) => ({ ...p, intentos: p.intentos + 1 }))
       if (r.ok) terminar('solo')
@@ -554,14 +568,14 @@ function VentanaEjercicio({ e, progreso, volver, siguiente }: { e: Ejercicio; pr
   const pausar = () => volver()
 
   const guardarMal = () => {
-    guardarProgreso(e.id, (p) => ({ ...p, estado: 'mal', borrador: JSON.stringify(resp), seg: Math.round(segundos()) }))
+    guardarProgreso(e.id, (p) => ({ ...p, estado: p.estado === 'solo' || p.estado === 'guiado' ? p.estado : 'mal', borrador: JSON.stringify(resp), seg: Math.round(segundos()) }))
     vivo.current.fase = 'fin'
     volver()
   }
 
   const ejecutar = async () => {
     try {
-      setEjecutado(await correrSQL(resp.t))
+      setEjecutado(await correrSQL(resp.t, e.tablas))
     } catch (err) {
       setEjecutado({ error: err instanceof Error ? err.message : String(err) })
     }
@@ -572,7 +586,7 @@ function VentanaEjercicio({ e, progreso, volver, siguiente }: { e: Ejercicio; pr
     try {
       const modelo = e.check.tipo === 'sql' ? e.check.modelo : e.check.tipo === 'formula' ? e.check.aceptadas.filter((a) => !a.startsWith('re:')).join('  ó  ') : ''
       const lenguaje = e.check.tipo === 'sql' ? 'SQL Server (T-SQL)' : e.check.tipo === 'formula' ? { excel: 'Excel', dax: 'DAX de Power BI', powerfx: 'Power Fx' }[e.check.lenguaje] : ''
-      const prompt = `Revisa si la respuesta de un estudiante resuelve bien este ejercicio de ${lenguaje}.\nEnunciado: ${e.enunciado}\nDatos: ${JSON.stringify(e.datos ?? (e.check.tipo === 'sql' ? TABLAS_SQL.map((t) => ({ tabla: t.nombre, columnas: t.columnas.map((c) => c.nombre) })) : ''))}\nSolución modelo (hay otras válidas): ${modelo}\nRespuesta del estudiante: ${resp.t}\n\nEmpieza con «VEREDICTO: CORRECTO» si da el mismo resultado en ${lenguaje} real (aunque se escriba distinto), o «VEREDICTO: INCORRECTO». Luego explica en 2 a 5 líneas, en español sencillo. No inventes funciones.`
+      const prompt = `Revisa si la respuesta de un estudiante resuelve bien este ejercicio de ${lenguaje}.\nEnunciado: ${e.enunciado}\nDatos: ${JSON.stringify(e.datos ?? (e.check.tipo === 'sql' ? (e.tablas ?? TABLAS_SQL).map((t) => ({ tabla: t.nombre, columnas: t.columnas.map((c) => c.nombre), filas: t.filas })) : ''))}\nSolución modelo (hay otras válidas): ${modelo}\nRespuesta del estudiante: ${resp.t}\n\nEmpieza con «VEREDICTO: CORRECTO» si da el mismo resultado en ${lenguaje} real (aunque se escriba distinto), o «VEREDICTO: INCORRECTO». Luego explica en 2 a 5 líneas, en español sencillo. No inventes funciones.`
       const { veredicto, resto } = leerVeredicto(await pedirIA(prompt, { esfuerzo: 'low' }))
       setRevisionIA({ texto: resto, ok: veredicto === 'CORRECTO' })
     } catch (err) {
@@ -580,6 +594,23 @@ function VentanaEjercicio({ e, progreso, volver, siguiente }: { e: Ejercicio; pr
     } finally {
       setOcupado(false)
     }
+  }
+
+  /** Otro ejercicio del mismo subtema (otra semilla), desde cero. Lo resuelto y los intentos se conservan. */
+  const otroEjercicio = () => {
+    const s = semillaNueva()
+    setSemilla(s)
+    setResp(vacia(e.check, `${e.id}:${s}`))
+    setRes(null)
+    setEjecutado(null)
+    setRevisionIA(null)
+    setConfirmar(false)
+    setCharla([])
+    setPaso(0)
+    base.current = 0
+    desde.current = Date.now()
+    guardarProgreso(e.id, (x) => ({ ...x, semilla: s, estado: x.estado === 'nuevo' ? 'pausa' : x.estado, borrador: undefined, paso: undefined, charla: undefined }))
+    setFase('resolver')
   }
 
   const evidencia = () => {
@@ -613,6 +644,11 @@ function VentanaEjercicio({ e, progreso, volver, siguiente }: { e: Ejercicio; pr
           <span>
             <span className={`cv-niv-badge n${e.nivel}`}>{NIVELES[e.nivel]}</span> {p?.nombre}
             {bloque ? ` › ${bloque}` : ''}
+            {semilla > 0 && tieneDatosNuevos(original) && (
+              <span className="cv-ej-variante" title={`Mismo tema, otros datos. Si sales y vuelves antes de ${MINUTOS_BORRADOR} minutos, sigues con este; después te toca otro.`}>
+                · Ejercicio nuevo: otros datos
+              </span>
+            )}
           </span>
         </div>
         <span className="cv-cuest-reloj" title="Tiempo en este ejercicio">
@@ -635,7 +671,7 @@ function VentanaEjercicio({ e, progreso, volver, siguiente }: { e: Ejercicio; pr
             <ConCodigo t={e.enunciado} />
           </p>
           {e.caso && <p className="cv-ayuda">En el trabajo: {e.caso}</p>}
-          {e.check.tipo === 'sql' && <TablasSQL />}
+          {e.check.tipo === 'sql' && <TablasSQL tablas={e.tablas} />}
           {e.datos && (
             <details className="cv-ej-sqltablas" open={e.ficha === 'excel'}>
               <summary>
@@ -649,7 +685,7 @@ function VentanaEjercicio({ e, progreso, volver, siguiente }: { e: Ejercicio; pr
 
           {fase === 'resolver' && (
             <>
-              <Responder c={e.check} r={resp} poner={setResp} semilla={e.id} alEnter={() => void probar()} />
+              <Responder c={e.check} r={resp} poner={setResp} semilla={claveDe(e)} alEnter={() => void probar()} />
               {e.check.tipo === 'formula' && <small className="cv-ayuda">Puedes usar «;» o «,» y escribir las funciones en español o en inglés.</small>}
               {e.check.tipo === 'sql' && <small className="cv-ayuda">Ctrl + Enter comprueba. «Ejecutar» solo muestra lo que devuelve tu consulta.</small>}
               <div className="cv-fila-botones cv-ej-botones">
@@ -739,20 +775,8 @@ function VentanaEjercicio({ e, progreso, volver, siguiente }: { e: Ejercicio; pr
                     <Save size={14} /> Guardarlo como evidencia
                   </button>
                 )}
-                <button
-                  className="btn"
-                  onClick={() => {
-                    setResp(vacia(e.check, e.id + Date.now()))
-                    setRes(null)
-                    setCharla([])
-                    setPaso(0)
-                    base.current = 0
-                    desde.current = Date.now()
-                    guardarProgreso(e.id, (x) => ({ ...x, estado: 'pausa', borrador: undefined, paso: undefined, charla: undefined, seg: 0 }))
-                    setFase('resolver')
-                  }}
-                >
-                  <RotateCcw size={14} /> Intentarlo de nuevo
+                <button className="btn" onClick={otroEjercicio} title={tieneDatosNuevos(original) ? 'Otro ejercicio del mismo tema, con otros datos. Lo que ya resolviste sigue contando.' : 'Otra vez, con las opciones en otro orden. Lo que ya resolviste sigue contando.'}>
+                  <RotateCcw size={14} /> {tieneDatosNuevos(original) ? 'Otro con otros datos' : 'Intentarlo de nuevo'}
                 </button>
                 <button className="btn" onClick={volver}>
                   Volver a la lista
@@ -843,7 +867,7 @@ function Teoria({ e }: { e: Ejercicio }) {
 function PalabraPorPalabra({ e, texto }: { e: Ejercicio; texto: string }) {
   const propio = texto.trim()
   const usado = esEscrito(e.check) ? propio || modeloDe(e.check) : ''
-  const lineas = useMemo(() => (usado ? explicarRespuesta(e.check, usado, e.datos) : []), [e, usado])
+  const lineas = useMemo(() => (usado ? explicarRespuesta(e.check, usado, e.datos, e.tablas) : []), [e, usado])
   if (!lineas.length) return null
   return (
     <div className="cv-ej-palabras">
@@ -885,7 +909,7 @@ function traeDelAnterior(e: Ejercicio, paso: number, tuyas: Map<number, string>)
 function Guia({ e, paso, setPaso, alTerminar }: { e: Ejercicio; paso: number; setPaso: (n: number) => void; alTerminar: (textoFinal?: string) => void }) {
   const tuyas = useRef(new Map<number, string>())
   const conTexto = (k: number): Respuesta => {
-    const base = vacia(e.pasos[k]?.check ?? e.check, `${e.id}-${k}`)
+    const base = vacia(e.pasos[k]?.check ?? e.check, `${claveDe(e)}-${k}`)
     const t = traeDelAnterior(e, k, tuyas.current)
     return t ? { ...base, t } : base
   }
@@ -927,7 +951,7 @@ function Guia({ e, paso, setPaso, alTerminar }: { e: Ejercicio; paso: number; se
   const probar = async () => {
     setOcupado(true)
     try {
-      const r = await comprobar(s.check, resp)
+      const r = await comprobar(s.check, resp, e.tablas)
       if (r.ok && esEscrito(s.check)) tuyas.current.set(paso, resp.t)
       setRes(r)
     } finally {
@@ -948,7 +972,7 @@ function Guia({ e, paso, setPaso, alTerminar }: { e: Ejercicio; paso: number; se
         <strong>Paso {paso + 1} de {e.pasos.length}.</strong> <ConCodigo t={s.que} />
       </p>
       {traido && <p className="cv-ayuda cv-ej-traido">Te dejé escrito lo del paso anterior: sigue desde ahí.</p>}
-      <Responder c={s.check} r={resp} poner={setResp} semilla={`${e.id}-${paso}`} alEnter={() => void probar()} />
+      <Responder c={s.check} r={resp} poner={setResp} semilla={`${claveDe(e)}-${paso}`} alEnter={() => void probar()} />
       <div className="cv-fila-botones">
         <button className="btn primario" onClick={() => void probar()} disabled={ocupado}>
           <Check size={14} /> Comprobar este paso

@@ -43,6 +43,7 @@ export function progresosValidos(x: unknown): ProgresoEjercicio[] {
       inicio: num(q.inicio),
       fecha: num(q.fecha),
       ...(charla?.length ? { charla } : {}),
+      ...(Number.isInteger(q.semilla) && (q.semilla as number) > 0 ? { semilla: q.semilla } : {}),
     })
   }
   return out

@@ -1,5 +1,5 @@
 import type { Comprobacion, Ejercicio, ResultadoComprobacion } from './tipos'
-import { TABLAS_SQL } from './datosSql'
+import { TABLAS_SQL, type TablaSQL } from './datosSql'
 import urlMotor from '../../../node_modules/alasql/dist/alasql.min.js?url'
 
 /* ───────────── Fórmulas (Excel, DAX, Power Fx) ───────────── */
@@ -227,13 +227,13 @@ export interface TablaResultado {
   filas: unknown[][]
 }
 
-/** Ejecuta la consulta en una base nueva con las tablas de práctica. */
-export async function correrSQL(texto: string): Promise<TablaResultado & { nota?: string }> {
+/** Ejecuta la consulta en una base nueva con las tablas de práctica (las de la variante, si las hay). */
+export async function correrSQL(texto: string, tablas: TablaSQL[] = TABLAS_SQL): Promise<TablaResultado & { nota?: string }> {
   const p = prepararSQL(texto)
   if (p.error || !p.sql) throw new Error(p.error)
   const alasql = await cargarMotor()
   const db = new alasql.Database() as unknown as { exec: (sql: string) => unknown; tables: Record<string, { data: Record<string, unknown>[] }> }
-  for (const t of TABLAS_SQL) {
+  for (const t of tablas) {
     db.exec(`CREATE TABLE ${t.nombre} (${t.columnas.map((c) => `${c.nombre} ${c.tipo}`).join(', ')})`)
     db.tables[t.nombre].data = t.filas.map((f) => Object.fromEntries(t.columnas.map((c, i) => [c.nombre, f[i]])))
   }
@@ -270,14 +270,14 @@ const valorComparable = (v: unknown) => {
 }
 const claveFila = (f: unknown[]) => JSON.stringify(f.map(valorComparable))
 
-export async function comprobarSQL(texto: string, c: Extract<Comprobacion, { tipo: 'sql' }>): Promise<ResultadoComprobacion> {
+export async function comprobarSQL(texto: string, c: Extract<Comprobacion, { tipo: 'sql' }>, tablas: TablaSQL[] = TABLAS_SQL): Promise<ResultadoComprobacion> {
   let tuyo: TablaResultado & { nota?: string }
   try {
-    tuyo = await correrSQL(texto)
+    tuyo = await correrSQL(texto, tablas)
   } catch (e) {
     return { ok: false, mensaje: e instanceof Error ? e.message : String(e), nota: 'Este motor de práctica se parece a SQL Server pero no es igual. Si crees que tu consulta está bien, pide a la IA que la revise.' }
   }
-  const esperado = await correrSQL(c.modelo)
+  const esperado = await correrSQL(c.modelo, tablas)
   const base = { tuyo, esperado, ...(tuyo.nota ? { nota: tuyo.nota } : {}) }
   if (tuyo.columnas.length !== esperado.columnas.length)
     return { ok: false, mensaje: `Tu consulta devuelve ${tuyo.columnas.length} ${tuyo.columnas.length === 1 ? 'columna' : 'columnas'} y se esperaban ${esperado.columnas.length}. Revisa qué pones después de SELECT.`, ...base }

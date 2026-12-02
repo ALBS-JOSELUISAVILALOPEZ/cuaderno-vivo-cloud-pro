@@ -1,6 +1,6 @@
 import type { Comprobacion, Ejercicio, TablaDatos } from './tipos'
 import { entrada, usadas, type Argumento, type EntradaGlosario, type Lenguaje } from './glosario'
-import { TABLAS_SQL } from './datosSql'
+import { TABLAS_SQL, type TablaSQL } from './datosSql'
 
 /**
  * Explicación palabra por palabra de una respuesta (José, 2 dic 2026: «pusiste X porque…»).
@@ -339,6 +339,8 @@ function porComas(t: string): string[] {
 }
 
 interface CtxSQL {
+  /** las tablas de práctica */
+  t: TablaSQL[]
   /** alias o nombre → tabla */
   tablas: Map<string, string>
   /** nombres puestos con AS en el SELECT */
@@ -352,7 +354,7 @@ function queEsColumna(c: string, ctx: CtxSQL): string {
   if (col === '*') return alias ? `todas las columnas de ${ctx.tablas.get(alias.toLowerCase()) ?? alias}` : 'todas las columnas'
   const candidatas = alias ? [ctx.tablas.get(alias.toLowerCase())] : [...new Set(ctx.tablas.values())]
   for (const nombre of candidatas) {
-    const t = TABLAS_SQL.find((x) => x.nombre === nombre)
+    const t = ctx.t.find((x) => x.nombre === nombre)
     const cc = t?.columnas.find((x) => x.nombre.toLowerCase() === col.toLowerCase())
     if (t && cc) return `la columna ${cc.nombre} de ${t.nombre} (${cc.que.charAt(0).toLowerCase()}${cc.que.slice(1)})`
   }
@@ -424,19 +426,19 @@ function itemSelect(it: string, ctx: CtxSQL, nivel: number, out: LineaExplicacio
   out.push({ parte: alias ? it : expr, porque: `${q === expr ? 'es lo que quieres ver' : `es ${q}`}${nombre}.`, nivel })
 }
 
-export function explicarSQL(sql: string): LineaExplicacion[] {
+export function explicarSQL(sql: string, tablas: TablaSQL[] = TABLAS_SQL): LineaExplicacion[] {
   const out: LineaExplicacion[] = []
   const t = sql.replace(/\s+/g, ' ').replace(/;\s*$/, '').trim()
   if (!t) return out
   const partes = cortesArriba(t, CLAUSULAS)
   // primero los alias de las tablas (FROM empleados e, JOIN areas AS a)
-  const ctx: CtxSQL = { tablas: new Map(), alias: new Set() }
+  const ctx: CtxSQL = { t: tablas, tablas: new Map(), alias: new Set() }
   for (const m of t.matchAll(/\bAS\s+(\w+)/gi)) ctx.alias.add(m[1].toLowerCase())
   for (const p of partes) {
     if (p.clave === 'FROM' || p.clave.endsWith('JOIN')) {
       const m = p.resto.match(/^(\w+)(?:\s+(?:AS\s+)?(\w+))?/i)
       if (m) {
-        const nombre = TABLAS_SQL.find((x) => x.nombre.toLowerCase() === m[1].toLowerCase())?.nombre ?? m[1]
+        const nombre = tablas.find((x) => x.nombre.toLowerCase() === m[1].toLowerCase())?.nombre ?? m[1]
         ctx.tablas.set(m[1].toLowerCase(), nombre)
         if (m[2] && !/^(WHERE|ON|INNER|LEFT|RIGHT|FULL|JOIN|GROUP|ORDER|HAVING)$/i.test(m[2])) ctx.tablas.set(m[2].toLowerCase(), nombre)
       }
@@ -464,7 +466,7 @@ export function explicarSQL(sql: string): LineaExplicacion[] {
       }
       case p.clave === 'FROM': {
         const m = p.resto.match(/^(\w+)(?:\s+(?:AS\s+)?(\w+))?/i)
-        const tb = TABLAS_SQL.find((x) => x.nombre.toLowerCase() === m?.[1].toLowerCase())
+        const tb = tablas.find((x) => x.nombre.toLowerCase() === m?.[1].toLowerCase())
         out.push({ parte: linea, porque: `${g('FROM')}: ${m?.[1] ?? ''}${tb ? ` (${tb.descripcion.split('.')[0].toLowerCase()})` : ''}.${m?.[2] ? ` «${m[2]}» es su alias: un nombre corto para escribir ${m[2]}.columna.` : ''}`, nivel: 0 })
         break
       }
@@ -510,8 +512,8 @@ export function explicarSQL(sql: string): LineaExplicacion[] {
 /* ───────────── Para un ejercicio ───────────── */
 
 /** La explicación de una respuesta escrita (fórmula o consulta); vacía si es de elegir u ordenar. */
-export function explicarRespuesta(c: Comprobacion, texto: string, datos?: TablaDatos[]): LineaExplicacion[] {
-  if (c.tipo === 'sql') return explicarSQL(texto)
+export function explicarRespuesta(c: Comprobacion, texto: string, datos?: TablaDatos[], tablas?: TablaSQL[]): LineaExplicacion[] {
+  if (c.tipo === 'sql') return explicarSQL(texto, tablas)
   if (c.tipo === 'formula') return explicarFormula(texto, c.lenguaje, datos)
   return []
 }

@@ -1,3 +1,5 @@
+import type { TablaSQL } from './datosSql'
+
 /**
  * Ejercicios de Mis niveles: retos ya armados, por herramienta y por nivel, que se resuelven en su
  * propia ventana (fuera de la cara). Si al enviar algo está mal, se resuelve con guía paso a paso.
@@ -66,13 +68,17 @@ export interface Ejercicio {
   pasos: PasoGuia[]
   /** Explicación larga al terminar: qué hizo cada parte y para qué. */
   explicacion: string
+  /** Variante (0 o sin poner = el ejercicio tal como está escrito; otra = otros datos). */
+  semilla?: number
+  /** SQL: las tablas de práctica de esta variante (si no, las de siempre). */
+  tablas?: TablaSQL[]
 }
 
 export type EstadoEjercicio = 'nuevo' | 'pausa' | 'solo' | 'guiado' | 'mal'
 
 export const ESTADOS_EJERCICIO: Record<EstadoEjercicio, { nombre: string; ayuda: string }> = {
   nuevo: { nombre: 'Sin empezar', ayuda: 'Todavía no lo abriste.' },
-  pausa: { nombre: 'En pausa', ayuda: 'Lo dejaste a medias; tu avance está guardado.' },
+  pausa: { nombre: 'En pausa', ayuda: 'Lo dejaste a medias. Si vuelves antes de 10 minutos, sigues donde quedaste; después te toca otro ejercicio del mismo tema.' },
   solo: { nombre: 'Resuelto solo', ayuda: 'Lo enviaste bien sin guía: cuenta como caso sin guía.' },
   guiado: { nombre: 'Resuelto con guía', ayuda: 'Lo terminaste paso a paso. Vuelve a intentarlo solo otro día.' },
   mal: { nombre: 'Guardado mal', ayuda: 'Lo guardaste aceptando que estaba mal. Puedes reintentarlo.' },
@@ -94,6 +100,8 @@ export interface ProgresoEjercicio {
   fecha: number
   /** Conversación con la IA en los casos (respuesta y repreguntas). */
   charla?: { de: 'yo' | 'ia'; texto: string }[]
+  /** La variante que se está resolviendo (otros datos). El borrador vale solo para ella. */
+  semilla?: number
 }
 
 export interface ResultadoComprobacion {

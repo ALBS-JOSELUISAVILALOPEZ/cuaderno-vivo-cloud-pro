@@ -7922,3 +7922,7 @@ details.cv-ej-sol ul {
   padding: 0;
   margin: 4px 0 0;
 }
+.cv-ej-variante {
+  color: var(--acento-2);
+  font-weight: 600;
+}
