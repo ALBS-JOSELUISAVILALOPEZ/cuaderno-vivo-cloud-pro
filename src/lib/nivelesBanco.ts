@@ -16,6 +16,8 @@ export interface PlantillaBloque {
   clave: string
   nombre: string
   temas: string
+  /** Nivel donde empieza este bloque (1 básico … 5 dominio): ordena la ficha por niveles. Propuesta propia. */
+  nivel?: number
   /** Solo teoría: conocimientos concretos para empezar. */
   filas?: string[]
   /** Solo teoría: norma de referencia (verifica la versión vigente). */
@@ -28,6 +30,8 @@ export interface PlantillaFicha {
   tipo: 'herramienta' | 'teoria'
   /** De dónde sale el temario. */
   referencia: string
+  /** Certificación oficial que sirve de meta «Profesional» (de memoria; verifícala). */
+  certificacion?: string
   bloques: PlantillaBloque[]
 }
 
@@ -61,81 +65,87 @@ export const PLANTILLAS: PlantillaFicha[] = [
     id: 'excel',
     nombre: 'Excel',
     tipo: 'herramienta',
+    certificacion: 'Microsoft Office Specialist: Excel Associate y Excel Expert (de memoria; verifícala en la página oficial).',
     referencia: 'Temarios de Microsoft Office Specialist: Excel Associate y Excel Expert (de memoria; verifícalos).',
     bloques: [
-      { clave: 'libros', nombre: 'Libros, hojas y tablas', temas: 'Formato, tablas de Excel, validación de datos, ordenar y filtrar, proteger.' },
-      { clave: 'formulas', nombre: 'Fórmulas y referencias', temas: 'Referencias relativas y absolutas, SUMA, PROMEDIO, CONTAR.SI, SI, Y/O, nombres.' },
-      { clave: 'busqueda', nombre: 'Búsqueda y condicionales', temas: 'BUSCARX (XLOOKUP), INDICE + COINCIDIR, SUMAR.SI.CONJUNTO, SI.ERROR, tablas de límites.' },
-      { clave: 'dinamicas', nombre: 'Funciones dinámicas, texto y fechas', temas: 'FILTRAR, UNICOS, ORDENAR, LET; TEXTO, FECHA, SIFECHA, DIAS.LAB.' },
-      { clave: 'tablasdin', nombre: 'Tablas y gráficos dinámicos', temas: 'Tablas dinámicas, segmentadores, «Mostrar valores como», gráficos dinámicos.' },
-      { clave: 'pq', nombre: 'Power Query', temas: 'Obtener datos, transformar, anexar y combinar, desde carpeta, actualizar.' },
-      { clave: 'auto', nombre: 'Automatización', temas: 'Macros, VBA, Office Scripts, Power Automate con Excel.' },
+      { clave: 'libros', nivel: 1, nombre: 'Libros, hojas y tablas', temas: 'Formato, tablas de Excel, validación de datos, ordenar y filtrar, proteger.' },
+      { clave: 'formulas', nivel: 1, nombre: 'Fórmulas y referencias', temas: 'Referencias relativas y absolutas, SUMA, PROMEDIO, CONTAR.SI, SI, Y/O, nombres.' },
+      { clave: 'busqueda', nivel: 2, nombre: 'Búsqueda y condicionales', temas: 'BUSCARX (XLOOKUP), INDICE + COINCIDIR, SUMAR.SI.CONJUNTO, SI.ERROR, tablas de límites.' },
+      { clave: 'dinamicas', nivel: 3, nombre: 'Funciones dinámicas, texto y fechas', temas: 'FILTRAR, UNICOS, ORDENAR, LET; TEXTO, FECHA, SIFECHA, DIAS.LAB.' },
+      { clave: 'tablasdin', nivel: 2, nombre: 'Tablas y gráficos dinámicos', temas: 'Tablas dinámicas, segmentadores, «Mostrar valores como», gráficos dinámicos.' },
+      { clave: 'pq', nivel: 3, nombre: 'Power Query', temas: 'Obtener datos, transformar, anexar y combinar, desde carpeta, actualizar.' },
+      { clave: 'auto', nivel: 4, nombre: 'Automatización', temas: 'Macros, VBA, Office Scripts, Power Automate con Excel.' },
     ],
   },
   {
     id: 'pbi',
     nombre: 'Power BI',
     tipo: 'herramienta',
+    certificacion: 'PL-300: Microsoft Power BI Data Analyst (de memoria; verifícala en la página oficial).',
     referencia: 'Habilidades medidas del examen PL-300 de Microsoft (de memoria; verifícalas). DAX va aparte por propuesta propia.',
     bloques: [
-      { clave: 'preparar', nombre: 'Preparar los datos', temas: 'Power Query: conectar, limpiar, tipos, combinar, perfil de datos.' },
-      { clave: 'modelar', nombre: 'Modelar los datos', temas: 'Modelo estrella, relaciones, tabla calendario, cardinalidad.' },
-      { clave: 'dax', nombre: 'DAX', temas: 'Medidas y columnas, CALCULATE, contexto de filtro, inteligencia de tiempo.' },
-      { clave: 'visualizar', nombre: 'Visualizar y analizar', temas: 'Elegir el visual, segmentadores, interacciones, diseño de informes.' },
-      { clave: 'administrar', nombre: 'Administrar y proteger', temas: 'Áreas de trabajo, publicar, puerta de enlace, actualización, RLS.' },
+      { clave: 'preparar', nivel: 1, nombre: 'Preparar los datos', temas: 'Power Query: conectar, limpiar, tipos, combinar, perfil de datos.' },
+      { clave: 'modelar', nivel: 2, nombre: 'Modelar los datos', temas: 'Modelo estrella, relaciones, tabla calendario, cardinalidad.' },
+      { clave: 'dax', nivel: 2, nombre: 'DAX', temas: 'Medidas y columnas, CALCULATE, contexto de filtro, inteligencia de tiempo.' },
+      { clave: 'visualizar', nivel: 1, nombre: 'Visualizar y analizar', temas: 'Elegir el visual, segmentadores, interacciones, diseño de informes.' },
+      { clave: 'administrar', nivel: 3, nombre: 'Administrar y proteger', temas: 'Áreas de trabajo, publicar, puerta de enlace, actualización, RLS.' },
     ],
   },
   {
     id: 'sql',
     nombre: 'SQL Server',
     tipo: 'herramienta',
+    certificacion: 'No hay un examen vigente solo de consultas T-SQL; la referencia más cercana es DP-300 (administración de bases de datos en Azure SQL) (de memoria; verifícala en la página oficial).',
     referencia: 'Temario propio a partir de la documentación de T-SQL (no hay un examen vigente solo de consultas).',
     bloques: [
-      { clave: 'basicas', nombre: 'Consultas básicas', temas: 'SELECT, WHERE, ORDER BY, TOP, NULL, alias.' },
-      { clave: 'uniones', nombre: 'Uniones', temas: 'INNER, LEFT, RIGHT y FULL JOIN; dónde va cada filtro.' },
-      { clave: 'agrupacion', nombre: 'Agrupación', temas: 'GROUP BY, HAVING, COUNT, SUM, AVG.' },
-      { clave: 'subconsultas', nombre: 'Subconsultas y CTE', temas: 'Subconsultas, EXISTS, WITH (CTE).' },
-      { clave: 'ventana', nombre: 'Funciones de ventana', temas: 'ROW_NUMBER, RANK, DENSE_RANK, OVER (PARTITION BY).' },
-      { clave: 'modificar', nombre: 'Modificar datos y transacciones', temas: 'INSERT, UPDATE, DELETE, BEGIN TRAN, ROLLBACK.' },
-      { clave: 'rendimiento', nombre: 'Vistas, índices y rendimiento', temas: 'Vistas, índices, filtros que usan el índice.' },
+      { clave: 'basicas', nivel: 1, nombre: 'Consultas básicas', temas: 'SELECT, WHERE, ORDER BY, TOP, NULL, alias.' },
+      { clave: 'uniones', nivel: 2, nombre: 'Uniones', temas: 'INNER, LEFT, RIGHT y FULL JOIN; dónde va cada filtro.' },
+      { clave: 'agrupacion', nivel: 2, nombre: 'Agrupación', temas: 'GROUP BY, HAVING, COUNT, SUM, AVG.' },
+      { clave: 'subconsultas', nivel: 3, nombre: 'Subconsultas y CTE', temas: 'Subconsultas, EXISTS, WITH (CTE).' },
+      { clave: 'ventana', nivel: 3, nombre: 'Funciones de ventana', temas: 'ROW_NUMBER, RANK, DENSE_RANK, OVER (PARTITION BY).' },
+      { clave: 'modificar', nivel: 2, nombre: 'Modificar datos y transacciones', temas: 'INSERT, UPDATE, DELETE, BEGIN TRAN, ROLLBACK.' },
+      { clave: 'rendimiento', nivel: 4, nombre: 'Vistas, índices y rendimiento', temas: 'Vistas, índices, filtros que usan el índice.' },
     ],
   },
   {
     id: 'pp',
     nombre: 'Power Platform',
     tipo: 'herramienta',
+    certificacion: 'PL-900 (Fundamentals) y, para quien construye, PL-200 (de memoria; verifícala en la página oficial).',
     referencia: 'Habilidades medidas del examen PL-900 de Microsoft (de memoria; verifícalas).',
     bloques: [
-      { clave: 'componentes', nombre: 'Valor y componentes', temas: 'Entornos, conectores, directivas de datos (DLP), administración.' },
-      { clave: 'dataverse', nombre: 'Dataverse', temas: 'Tablas, relaciones, seguridad por roles.' },
-      { clave: 'apps', nombre: 'Power Apps', temas: 'Apps de lienzo y basadas en modelo, Power Fx.' },
-      { clave: 'automate', nombre: 'Power Automate', temas: 'Flujos instantáneos, automatizados, programados y de escritorio; aprobaciones.' },
-      { clave: 'copilot', nombre: 'Copilot Studio y Power Pages', temas: 'Agentes conversacionales y sitios web.' },
+      { clave: 'componentes', nivel: 1, nombre: 'Valor y componentes', temas: 'Entornos, conectores, directivas de datos (DLP), administración.' },
+      { clave: 'dataverse', nivel: 3, nombre: 'Dataverse', temas: 'Tablas, relaciones, seguridad por roles.' },
+      { clave: 'apps', nivel: 2, nombre: 'Power Apps', temas: 'Apps de lienzo y basadas en modelo, Power Fx.' },
+      { clave: 'automate', nivel: 1, nombre: 'Power Automate', temas: 'Flujos instantáneos, automatizados, programados y de escritorio; aprobaciones.' },
+      { clave: 'copilot', nivel: 3, nombre: 'Copilot Studio y Power Pages', temas: 'Agentes conversacionales y sitios web.' },
     ],
   },
   {
     id: 'm365',
     nombre: 'M365 y Active Directory',
     tipo: 'herramienta',
+    certificacion: 'MS-102: Microsoft 365 Administrator (de memoria; verifícala en la página oficial).',
     referencia: 'Temario propio (MS-900 se retiró el 31 mar 2026). Para el nivel avanzado, la referencia es el examen de administrador de Microsoft 365.',
     bloques: [
-      { clave: 'centro', nombre: 'Centro de administración', temas: 'Usuarios, licencias, grupos y roles.' },
-      { clave: 'identidad', nombre: 'Identidad y seguridad', temas: 'Entra ID, MFA, acceso condicional, soporte de inicio de sesión.' },
-      { clave: 'ad', nombre: 'Active Directory', temas: 'Unidades organizativas, grupos, directivas de grupo (GPO).' },
-      { clave: 'dns', nombre: 'Dominios y DNS', temas: 'Verificar un dominio, registros TXT, MX, CNAME y SPF.' },
-      { clave: 'colaboracion', nombre: 'Colaboración', temas: 'Exchange, SharePoint, OneDrive y Teams.' },
+      { clave: 'centro', nivel: 1, nombre: 'Centro de administración', temas: 'Usuarios, licencias, grupos y roles.' },
+      { clave: 'identidad', nivel: 2, nombre: 'Identidad y seguridad', temas: 'Entra ID, MFA, acceso condicional, soporte de inicio de sesión.' },
+      { clave: 'ad', nivel: 3, nombre: 'Active Directory', temas: 'Unidades organizativas, grupos, directivas de grupo (GPO).' },
+      { clave: 'dns', nivel: 2, nombre: 'Dominios y DNS', temas: 'Verificar un dominio, registros TXT, MX, CNAME y SPF.' },
+      { clave: 'colaboracion', nivel: 1, nombre: 'Colaboración', temas: 'Exchange, SharePoint, OneDrive y Teams.' },
     ],
   },
   {
     id: 'proc',
     nombre: 'Procesos y requerimientos',
     tipo: 'herramienta',
+    certificacion: 'BPMN: OCEB 2 (OMG). Requerimientos: IREB CPRE Foundation Level. Ágil: Professional Scrum Master (PSM I) (de memoria; verifícala en la página oficial).',
     referencia: 'BPMN 2.0 (OMG), Guía Scrum y Kanban; temario propio (de memoria).',
     bloques: [
-      { clave: 'agil', nombre: 'Kanban, Scrum y JIRA', temas: 'Tablero, límite de trabajo en curso, épicas, historias, sprints.' },
-      { clave: 'bpmn', nombre: 'BPMN', temas: 'Eventos, tareas, compuertas, carriles.' },
-      { clave: 'requerimientos', nombre: 'Requerimientos', temas: 'Historias de usuario, criterios de aceptación, funcionales y no funcionales.' },
-      { clave: 'arquitectura', nombre: 'Arquitectura', temas: 'Monolito y microservicios, APIs.' },
+      { clave: 'agil', nivel: 1, nombre: 'Kanban, Scrum y JIRA', temas: 'Tablero, límite de trabajo en curso, épicas, historias, sprints.' },
+      { clave: 'bpmn', nivel: 2, nombre: 'BPMN', temas: 'Eventos, tareas, compuertas, carriles.' },
+      { clave: 'requerimientos', nivel: 1, nombre: 'Requerimientos', temas: 'Historias de usuario, criterios de aceptación, funcionales y no funcionales.' },
+      { clave: 'arquitectura', nivel: 3, nombre: 'Arquitectura', temas: 'Monolito y microservicios, APIs.' },
     ],
   },
   {

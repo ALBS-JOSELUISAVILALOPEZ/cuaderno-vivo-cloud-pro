@@ -49,7 +49,10 @@ export const TIPOS_EVIDENCIA: Record<TipoEvidencia, { nombre: string; ayuda: str
   curso: { nombre: 'Curso', ayuda: 'Un curso terminado. Sale en la constancia como formación, pero no da nivel por sí solo.' },
 }
 
-export const MOTIVOS_CAMBIO = ['Lo pensé mejor y ahora lo sé', 'Había leído mal la pregunta', 'Dudé y cambié', 'Otra pregunta me dio una pista', 'Otro motivo']
+/** Al cambiar una respuesta ya dejada: por qué habías marcado la anterior… */
+export const MOTIVOS_ANTES = ['La sabía (o creí saberla)', 'Por descarte', 'No la sabía: leyendo las opciones me pareció esa', 'Adiviné', 'Leí mal la pregunta']
+/** …y por qué la cambias ahora. */
+export const MOTIVOS_CAMBIO = ['Ya me acordé', 'Lo pensé mejor (razoné)', 'Otra pregunta me dio una pista', 'Había leído mal la pregunta', 'Dudé y cambié']
 
 export const CONFIANZAS: { id: Confianza; nombre: string; ayuda: string }[] = [
   { id: 'sabia', nombre: 'Lo sabía', ayuda: 'La respuesta te salió sin dudar.' },

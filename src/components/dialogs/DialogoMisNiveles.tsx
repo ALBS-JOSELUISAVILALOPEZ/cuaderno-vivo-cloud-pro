@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Award, BookMarked, ChevronDown, ChevronRight, ClipboardCheck, Download, ExternalLink, Link2, ListChecks, Plus, Printer, Scale, Trash2 } from 'lucide-react'
+import { Award, BookMarked, ChevronDown, ChevronRight, ClipboardCheck, Download, Dumbbell, ExternalLink, Link2, ListChecks, Plus, Printer, Scale, Trash2 } from 'lucide-react'
 import { Modal, Campo } from './Modal'
 import { caraDestino } from './util'
 import { getStore, rutaDeCara, useStore } from '../../store/useStore'
@@ -26,9 +26,11 @@ import {
   TIPOS_EVIDENCIA,
 } from '../../lib/niveles'
 import { PruebaNivel, reloj, RevisionRespuestas } from './PruebaNivel'
+import { PestanaEjercicios } from './Ejercicios'
+import { avanceFicha, ejerciciosDe, progresosValidos } from '../../lib/ejercicios'
 import type { BloqueNivel, EvidenciaNivel, FichaNivel, ReglasNiveles, TipoEvidencia, TipoFicha } from '../../types'
 
-type Pestana = 'fichas' | 'prueba' | 'constancia' | 'reglas'
+type Pestana = 'fichas' | 'ejercicios' | 'prueba' | 'constancia' | 'reglas'
 
 const lista = () => fichasValidas(getStore().biblioteca.meta.misNiveles)
 const guardarLista = (l: FichaNivel[]) => getStore().setMeta({ misNiveles: l })
@@ -82,6 +84,7 @@ export function DialogoMisNiveles({ pestana: inicial }: { pestana?: Pestana }) {
   const [pestana, setPestana] = useState<Pestana>(inicial ?? 'fichas')
   const [sel, setSel] = useState<string | null>(null)
   const [bancoPrueba, setBancoPrueba] = useState<string | undefined>()
+  const [fichaEj, setFichaEj] = useState<string | undefined>()
   const actual = fichas.find((f) => f.id === sel) ?? fichas[0]
 
   return (
@@ -90,6 +93,7 @@ export function DialogoMisNiveles({ pestana: inicial }: { pestana?: Pestana }) {
         {(
           [
             ['fichas', `Mis fichas (${fichas.length})`, <ListChecks size={14} key="f" />],
+            ['ejercicios', 'Ejercicios', <Dumbbell size={14} key="e" />],
             ['prueba', 'Prueba de nivel', <ClipboardCheck size={14} key="p" />],
             ['constancia', 'Constancia', <Award size={14} key="c" />],
             ['reglas', 'Reglas y fuentes', <Scale size={14} key="r" />],
@@ -113,12 +117,18 @@ export function DialogoMisNiveles({ pestana: inicial }: { pestana?: Pestana }) {
                 setBancoPrueba(b)
                 setPestana('prueba')
               }}
+              practicar={(f) => {
+                setFichaEj(f)
+                setPestana('ejercicios')
+              }}
             />
           ) : (
             <div className="cv-vacio">Agrega tu primera ficha: elige una herramienta (Excel, Power BI, SQL…) o un tema de teoría.</div>
           )}
         </div>
       )}
+
+      {pestana === 'ejercicios' && <PestanaEjercicios key={fichaEj ?? 'ej'} fichaInicial={fichaEj ?? actual?.plantilla} />}
 
       {pestana === 'prueba' && (
         <PruebaNivel
@@ -203,7 +213,7 @@ function ListaFichas({ fichas, reglas, actual, elegir }: { fichas: FichaNivel[];
 
 /* ───────────── Detalle de una ficha ───────────── */
 
-function DetalleFicha({ ficha, reglas, hacerPrueba }: { ficha: FichaNivel; reglas: ReglasNiveles; hacerPrueba: (banco: string) => void }) {
+function DetalleFicha({ ficha, reglas, hacerPrueba, practicar }: { ficha: FichaNivel; reglas: ReglasNiveles; hacerPrueba: (banco: string) => void; practicar: (ficha: string) => void }) {
   const [nombre, setNombre] = useState(ficha.nombre)
   const [abierto, setAbierto] = useState<string | null>(null)
   const [nuevaEv, setNuevaEv] = useState<string | null>(null)
@@ -220,8 +230,13 @@ function DetalleFicha({ ficha, reglas, hacerPrueba }: { ficha: FichaNivel; regla
           onBlur={() => nombre.trim() && nombre !== ficha.nombre && cambiarFicha(ficha.id, (f) => ({ ...f, nombre: nombre.trim() }))}
           aria-label="Nombre de la ficha"
         />
+        {ficha.plantilla && ejerciciosDe(ficha.plantilla).length > 0 && (
+          <button className="btn btn-sm primario" onClick={() => practicar(ficha.plantilla as string)}>
+            <Dumbbell size={14} /> Ejercicios ({ejerciciosDe(ficha.plantilla).length})
+          </button>
+        )}
         {banco && (
-          <button className="btn btn-sm primario" onClick={() => hacerPrueba(banco.id)}>
+          <button className="btn btn-sm" onClick={() => hacerPrueba(banco.id)}>
             <ClipboardCheck size={14} /> Hacer la prueba
           </button>
         )}
@@ -233,7 +248,7 @@ function DetalleFicha({ ficha, reglas, hacerPrueba }: { ficha: FichaNivel; regla
       </p>
 
       {ficha.tipo === 'herramienta' ? (
-        <BloquesHerramienta ficha={ficha} reglas={reglas} abierto={abierto} setAbierto={setAbierto} agregarEvidencia={(bid) => setNuevaEv(bid)} />
+        <BloquesHerramienta ficha={ficha} reglas={reglas} abierto={abierto} setAbierto={setAbierto} agregarEvidencia={(bid) => setNuevaEv(bid)} practicar={() => ficha.plantilla && practicar(ficha.plantilla)} />
       ) : (
         <BloquesTeoria ficha={ficha} reglas={reglas} />
       )}
@@ -252,7 +267,13 @@ function DetalleFicha({ ficha, reglas, hacerPrueba }: { ficha: FichaNivel; regla
   )
 }
 
-function BloquesHerramienta({ ficha, reglas, abierto, setAbierto, agregarEvidencia }: { ficha: FichaNivel; reglas: ReglasNiveles; abierto: string | null; setAbierto: (id: string | null) => void; agregarEvidencia: (bloqueId: string) => void }) {
+function BloquesHerramienta({ ficha, reglas, abierto, setAbierto, agregarEvidencia, practicar }: { ficha: FichaNivel; reglas: ReglasNiveles; abierto: string | null; setAbierto: (id: string | null) => void; agregarEvidencia: (bloqueId: string) => void; practicar: () => void }) {
+  const progCrudo = useStore((s) => s.biblioteca.meta.progresoEjercicios)
+  const avance = useMemo(() => (ficha.plantilla ? avanceFicha(ficha.plantilla, progresosValidos(progCrudo)) : null), [ficha.plantilla, progCrudo])
+  const ref = plantilla(ficha.plantilla)
+  const nivelDe = (b: BloqueNivel) => ref?.bloques.find((x) => x.clave === b.clave)?.nivel ?? 0
+  const ejDe = (b: BloqueNivel) => (ficha.plantilla && b.clave ? ejerciciosDe(ficha.plantilla).filter((e) => e.bloque === b.clave).length : 0)
+  const bandas = [1, 2, 3, 4, 5, 0].map((n) => ({ n, bloques: ficha.bloques.filter((b) => nivelDe(b) === n) })).filter((x) => x.bloques.length || (x.n && avance?.porNivel[x.n]))
   return (
     <>
       <table className="cv-niv-tabla bloques">
@@ -265,7 +286,19 @@ function BloquesHerramienta({ ficha, reglas, abierto, setAbierto, agregarEvidenc
           </tr>
         </thead>
         <tbody>
-          {ficha.bloques.map((b) => {
+          {bandas.map(({ n, bloques }) => [
+            <tr key={`banda-${n}`} className="cv-niv-banda">
+              <td colSpan={4}>
+                {n ? <span className={`cv-niv-badge n${n}`}>{NIVELES[n]}</span> : <strong>Otros bloques</strong>}
+                {n ? <span className="cv-ayuda"> {DESCRIPCION_NIVEL[n]}</span> : null}
+                {n && avance?.porNivel[n] ? (
+                  <button className="btn btn-sm" onClick={practicar} title="Abre los ejercicios de esta herramienta">
+                    <Dumbbell size={13} /> {avance.porNivel[n].total} ejercicios · {avance.porNivel[n].solo} resueltos solo
+                  </button>
+                ) : null}
+              </td>
+            </tr>,
+            ...bloques.map((b) => {
             const st = estadoBloque(ficha, b, reglas)
             const abiertoAqui = abierto === b.id
             const enlazadas = ficha.evidencias.filter((e) => e.bloqueId === b.id).length
@@ -293,6 +326,7 @@ function BloquesHerramienta({ ficha, reglas, abierto, setAbierto, agregarEvidenc
                     </div>
                   )}
                   {!abiertoAqui && b.temas && <small className="cv-ayuda cv-niv-temas">{b.temas}</small>}
+                  {!abiertoAqui && ejDe(b) > 0 && <small className="cv-ayuda cv-niv-temas">{ejDe(b)} {ejDe(b) === 1 ? 'ejercicio' : 'ejercicios'} para practicar</small>}
                 </td>
                 <td>
                   <span className={`cv-niv-badge n${st.nivel}`}>{NIVELES[st.nivel]}</span>
@@ -319,7 +353,16 @@ function BloquesHerramienta({ ficha, reglas, abierto, setAbierto, agregarEvidenc
                 </td>
               </tr>
             )
-          })}
+          }),
+          ])}
+          {ref?.certificacion && (
+            <tr className="cv-niv-banda">
+              <td colSpan={4}>
+                <span className="cv-niv-badge n5">Profesional (certificación)</span>
+                <span className="cv-ayuda"> Rindes como alguien con la certificación oficial. Meta: {ref.certificacion} Se acredita subiendo el certificado como evidencia.</span>
+              </td>
+            </tr>
+          )}
         </tbody>
       </table>
       <div className="cv-fila-botones">

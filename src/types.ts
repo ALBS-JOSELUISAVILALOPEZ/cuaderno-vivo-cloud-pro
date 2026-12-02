@@ -268,6 +268,7 @@ export interface Biblioteca {
     /** Cuestionarios con IA ya entregados (los más nuevos primero). En la nube va en su propia fila. */ historialCuestionarios?: ResultadoCuestionario[];
     /** Fichas de Mis niveles. En la nube va en su propia fila. */ misNiveles?: FichaNivel[];
     /** Reglas del protocolo de niveles (si faltan, las de fábrica). */ reglasNiveles?: ReglasNiveles;
+    /** Avance en los ejercicios de Mis niveles. En la nube va en su propia fila. */ progresoEjercicios?: import('./lib/ejercicios/tipos').ProgresoEjercicio[];
   };
   tomoIds: string[];
   tomos: Record<string, Tomo>;

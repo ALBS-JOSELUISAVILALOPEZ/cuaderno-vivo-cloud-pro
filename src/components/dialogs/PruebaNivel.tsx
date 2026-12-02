@@ -5,7 +5,7 @@ import { escribirClave, leerClave } from '../../lib/storage'
 import { copiarAlPortapapeles } from '../../lib/archivos'
 import { uid } from '../../lib/ids'
 import { BANCO, bancoDe, type BancoHerramienta } from '../../lib/nivelesBanco'
-import { CONFIANZAS, ENERGIAS, evaluarPrueba, evidenciaDePrueba, fichaDesdePlantilla, fichasValidas, MOTIVACIONES, MOTIVOS_CAMBIO, NIVELES, ordenMezclado } from '../../lib/niveles'
+import { CONFIANZAS, ENERGIAS, evaluarPrueba, evidenciaDePrueba, fichaDesdePlantilla, fichasValidas, MOTIVACIONES, MOTIVOS_ANTES, MOTIVOS_CAMBIO, NIVELES, ordenMezclado } from '../../lib/niveles'
 import type { Confianza, DetallePrueba, ReglasNiveles, RespuestaPrueba } from '../../types'
 
 const CLAVE = 'niveles:prueba'
@@ -57,7 +57,7 @@ export function PruebaNivel({ reglas, bancoInicial, alGuardar }: { reglas: Regla
   const [elegido, setElegido] = useState(bancoInicial && bancoDe(bancoInicial) ? bancoInicial : BANCO[0].id)
   const [energia, setEnergia] = useState(0)
   const [motivo, setMotivo] = useState('')
-  const [pendiente, setPendiente] = useState<{ de: number; a: number } | null>(null)
+  const [pendiente, setPendiente] = useState<{ de: number; a: number; antes?: string } | null>(null)
   const [, setTic] = useState(0)
   const desde = useRef(Date.now())
 
@@ -274,15 +274,30 @@ export function PruebaNivel({ reglas, bancoInicial, alGuardar }: { reglas: Regla
         </button>
       </div>
 
-      {pendiente && (
-        <div className="cv-niv-cambio" role="group" aria-label="Por qué cambias">
-          <strong>Cambiaste tu respuesta. ¿Por qué?</strong>
+      {pendiente && !pendiente.antes && (
+        <div className="cv-niv-cambio" role="group" aria-label="Por qué habías marcado la anterior">
+          <strong>Cambiaste tu respuesta. Antes de seguir: la que habías marcado, ¿por qué la marcaste?</strong>
           <div className="cv-fila-botones">
-            {MOTIVOS_CAMBIO.map((m) => (
-              <button key={m} className="btn btn-sm" onClick={() => confirmarCambio(m)}>
+            {MOTIVOS_ANTES.map((m) => (
+              <button key={m} className="btn btn-sm" onClick={() => setPendiente({ ...pendiente, antes: m })}>
                 {m}
               </button>
             ))}
+          </div>
+        </div>
+      )}
+      {pendiente?.antes && (
+        <div className="cv-niv-cambio" role="group" aria-label="Por qué cambias">
+          <strong>¿Y por qué la cambias ahora?</strong> <small className="cv-ayuda">(Antes: {pendiente.antes.toLowerCase()}.)</small>
+          <div className="cv-fila-botones">
+            {MOTIVOS_CAMBIO.map((m) => (
+              <button key={m} className="btn btn-sm" onClick={() => confirmarCambio(`Antes: ${pendiente.antes}. Ahora: ${m}`)}>
+                {m}
+              </button>
+            ))}
+            <button className="btn btn-sm" onClick={() => setPendiente({ ...pendiente, antes: undefined })}>
+              Volver
+            </button>
           </div>
         </div>
       )}

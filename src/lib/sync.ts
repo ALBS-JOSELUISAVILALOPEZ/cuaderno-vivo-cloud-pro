@@ -116,12 +116,15 @@ export const ID_HIST_CALC = 'historial-calc'
 export const ID_HIST_CUEST = 'historial-cuest'
 /** Fila aparte para las fichas de Mis niveles. */
 export const ID_MIS_NIVELES = 'mis-niveles'
+/** Fila aparte para el avance en los ejercicios de Mis niveles. */
+export const ID_EJERCICIOS = 'ejercicios'
 
 /** Listas de la meta que van en su propia fila (cada una se sube solo cuando cambia). */
 const FILAS_APARTE = [
   { id: ID_HIST_CALC, clave: 'historialCalc', titulo: 'historial de calculadoras', posicion: 1 },
   { id: ID_HIST_CUEST, clave: 'historialCuestionarios', titulo: 'historial de cuestionarios', posicion: 2 },
   { id: ID_MIS_NIVELES, clave: 'misNiveles', titulo: 'mis niveles', posicion: 3 },
+  { id: ID_EJERCICIOS, clave: 'progresoEjercicios', titulo: 'ejercicios', posicion: 4 },
 ] as const
 const IDS_APARTE = new Set<string>(FILAS_APARTE.map((f) => f.id))
 
