@@ -8,6 +8,7 @@ import { descargar } from '../../lib/archivos'
 import { imprimirHTML } from '../../lib/export/imprimir'
 import { BANCO, bancoDe, plantilla, PLANTILLAS } from '../../lib/nivelesBanco'
 import {
+  bancoDePrueba,
   constanciaHTML,
   DESCRIPCION_NIVEL,
   ENERGIAS,
@@ -18,6 +19,7 @@ import {
   fichaEnBlanco,
   fichasValidas,
   NIVELES,
+  POR_NIVEL,
   REGLAS_FABRICA,
   reglasDe,
   resumenFicha,
@@ -625,7 +627,8 @@ function ListaEvidencias({ ficha, reglas }: { ficha: FichaNivel; reglas: ReglasN
   return (
     <ul className="cv-niv-evidencias">
       {orden.map((e) => {
-        const banco = e.prueba ? bancoDe(e.prueba.banco) : undefined
+        const bancoTodo = e.prueba ? bancoDe(e.prueba.banco) : undefined
+        const banco = bancoTodo && bancoDePrueba(bancoTodo, e.prueba?.sel)
         const aprobada = e.tipo === 'cuestionario' && e.porcentaje !== undefined ? e.porcentaje >= reglas.umbral : e.aprobada
         return (
           <li key={e.id}>
@@ -822,7 +825,7 @@ function Reglas({ reglas }: { reglas: ReglasNiveles }) {
         <li>Los números: {reglas.umbral} %, {reglas.diasRepeticion} días, {reglas.diasVigencia} días y {String(reglas.pesoDescarte).replace('.', ',')} por descarte.</li>
         <li>Qué pide cada nivel, que Básico se logre solo con la prueba y que Avanzado pida un proyecto o un certificado.</li>
         <li>Que un acierto adivinado valga 0 y que la disposición no cambie la nota.</li>
-        <li>Las {BANCO.reduce((s, b) => s + b.preguntas.length, 0)} preguntas de la prueba (3 por nivel): sirven para una primera lectura, no para afirmar un nivel por sí solas.</li>
+        <li>Las {BANCO.reduce((s, b) => s + b.preguntas.length, 0)} preguntas del banco (cada intento saca hasta {POR_NIVEL} por nivel): sirven para una primera lectura, no para afirmar un nivel por sí solas.</li>
       </ul>
     </div>
   )

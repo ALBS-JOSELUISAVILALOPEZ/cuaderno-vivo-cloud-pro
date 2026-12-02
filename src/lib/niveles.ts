@@ -1,5 +1,5 @@
 import type { BloqueNivel, Confianza, DetallePrueba, EvidenciaNivel, FichaNivel, FilaConocimiento, ReglasNiveles, RespuestaPrueba, TipoEvidencia, TipoFicha } from '../types'
-import { plantilla, PLANTILLAS, type BancoHerramienta } from './nivelesBanco'
+import { bancoDe, plantilla, PLANTILLAS, type BancoHerramienta } from './nivelesBanco'
 import { uid } from './ids'
 
 /**
@@ -196,6 +196,68 @@ export function ordenMezclado(semilla: string, n: number): number[] {
   return a
 }
 
+/** Preguntas de cada nivel en un intento de la Prueba de nivel. */
+export const POR_NIVEL = 5
+
+/** Cuántas preguntas trae un intento de ese banco. */
+export const preguntasPorIntento = (banco: BancoHerramienta) =>
+  Array.from({ length: banco.max }, (_, k) => Math.min(POR_NIVEL, banco.preguntas.filter((p) => p.n === k + 1).length)).reduce((s, x) => s + x, 0)
+
+/**
+ * Las preguntas de un intento, como un banco más chico (sus posiciones van de 0 en adelante y `sel` dice
+ * de dónde vino cada una). Sin `sel` válido (pruebas de antes del 2 dic 2026) son las primeras del banco.
+ */
+export function bancoDePrueba(banco: BancoHerramienta, sel?: unknown): BancoHerramienta {
+  const total = banco.preguntas.length
+  const ok = Array.isArray(sel) && sel.length > 0 && sel.every((k) => Number.isInteger(k) && k >= 0 && k < total)
+  const k: number[] = ok ? (sel as number[]) : [...Array(Math.min(banco.base ?? total, total)).keys()]
+  return { ...banco, preguntas: k.map((i) => banco.preguntas[i]), sel: k }
+}
+
+/**
+ * Elige las preguntas de un intento: hasta POR_NIVEL de cada nivel, de básico a avanzado. Primero van las
+ * que menos veces viste y, entre ellas, se reparten los bloques; el resto, al azar. `vistas` = posición en el
+ * banco completo → veces que salió.
+ */
+export function elegirPreguntas(banco: BancoHerramienta, vistas: Record<number, number> = {}, azar: () => number = Math.random): number[] {
+  const sel: number[] = []
+  for (let n = 1; n <= banco.max; n++) {
+    const resto = banco.preguntas
+      .map((p, i) => ({ b: p.b, i, v: vistas[i] ?? 0, r: azar() }))
+      .filter((x) => banco.preguntas[x.i].n === n)
+      .sort((a, z) => a.v - z.v || a.r - z.r)
+    const elegidas: typeof resto = []
+    const bloques = new Set<string>()
+    while (elegidas.length < POR_NIVEL && resto.length) {
+      const menos = resto[0].v
+      // entre las menos vistas, la primera de un bloque que todavía no salió; si no hay, la primera
+      let k = resto.findIndex((x) => x.v === menos && !bloques.has(x.b))
+      if (k < 0) k = 0
+      const [x] = resto.splice(k, 1)
+      elegidas.push(x)
+      bloques.add(x.b)
+    }
+    sel.push(...elegidas.sort((a, z) => a.r - z.r).map((x) => x.i))
+  }
+  return sel
+}
+
+/** Veces que salió cada pregunta de un banco en las pruebas guardadas en tus fichas. */
+export function vistasEnFichas(fichas: FichaNivel[], banco: BancoHerramienta): Record<number, number> {
+  const v: Record<number, number> = {}
+  for (const f of fichas)
+    for (const e of f.evidencias)
+      if (e.tipo === 'prueba' && e.prueba?.banco === banco.id) for (const k of bancoDePrueba(banco, e.prueba.sel).sel ?? []) v[k] = (v[k] ?? 0) + 1
+  return v
+}
+
+/** Junta dos cuentas de vistas quedándose con la mayor (lo de este equipo y lo de las fichas pueden ser la misma prueba). */
+export function juntarVistas(a: Record<number, number> = {}, b: Record<number, number> = {}): Record<number, number> {
+  const v: Record<number, number> = { ...a }
+  for (const [k, n] of Object.entries(b)) if (Number.isFinite(n)) v[Number(k)] = Math.max(v[Number(k)] ?? 0, n)
+  return v
+}
+
 /** Lo que vale una respuesta: acierto sabido 1, por descarte el peso de las reglas, adivinado 0; error o «No lo sé», 0. */
 export function puntaje(r: RespuestaPrueba | undefined, reglas: ReglasNiveles): number {
   if (!r || r.o !== 0) return 0
@@ -301,6 +363,7 @@ export function evidenciaDePrueba(banco: BancoHerramienta, respuestas: Respuesta
     detalle: `${banco.nombre}: ${banco.preguntas.length} preguntas. Lectura: ${NIVELES[r.nivelGeneral]}.`,
     prueba: {
       banco: banco.id,
+      ...(banco.sel ? { sel: banco.sel } : {}),
       segundos: r.segundos,
       nivelGeneral: r.nivelGeneral,
       porBloque: r.porBloque,
@@ -339,7 +402,7 @@ const esPrueba = (e: EvidenciaNivel) => e.tipo === 'prueba' || e.tipo === 'cuest
 const esExterna = (e: EvidenciaNivel) => e.tipo === 'proyecto' || e.tipo === 'certificado'
 
 /** Qué falta para el nivel n (lista vacía = cumple). Cada nivel pide también los anteriores. */
-function faltanPara(n: number, ev: EvidenciaNivel[], nivelDe: (e: EvidenciaNivel) => number, reglas: ReglasNiveles, sinPreguntas: boolean): string[] {
+function faltanPara(n: number, ev: EvidenciaNivel[], nivelDe: (e: EvidenciaNivel) => number, reglas: ReglasNiveles, sinPreguntas: false | 'banco' | 'intento'): string[] {
   const nombre = NIVELES[n]
   const faltan: string[] = []
   if (n >= 4) {
@@ -349,9 +412,11 @@ function faltanPara(n: number, ev: EvidenciaNivel[], nivelDe: (e: EvidenciaNivel
   const pruebas = ev.filter((e) => esPrueba(e) && nivelDe(e) >= n).sort((a, z) => a.fecha - z.fecha)
   if (!pruebas.length)
     faltan.push(
-      sinPreguntas
+      sinPreguntas === 'banco'
         ? `Aprobar un cuestionario de nivel ${nombre} sobre este bloque (la Prueba de nivel no tiene preguntas suyas; sirve un Cuestionario con IA)`
-        : `Aprobar una prueba de nivel ${nombre} (${reglas.umbral} % o más)`,
+        : sinPreguntas === 'intento'
+          ? `Aprobar una prueba de nivel ${nombre} (${reglas.umbral} % o más). Las que hiciste no tocaron este bloque: otro intento puede traer sus preguntas, o sirve un Cuestionario con IA`
+          : `Aprobar una prueba de nivel ${nombre} (${reglas.umbral} % o más)`,
     )
   if (n >= 2) {
     const dias = reglas.diasRepeticion
@@ -372,7 +437,9 @@ export function estadoBloque(f: FichaNivel, b: BloqueNivel, reglasEntrada: Regla
   const ev = f.evidencias.filter((e) => nivelDe(e) > 0)
   // ¿Hubo Pruebas de nivel que no tenían ninguna pregunta de este bloque?
   const pruebasApp = f.evidencias.filter((e) => e.tipo === 'prueba' && e.prueba)
-  const sinPreguntas = pruebasApp.length > 0 && pruebasApp.every((e) => !b.clave || !(b.clave in (e.prueba?.porBloque ?? {})))
+  const ninguna = pruebasApp.length > 0 && pruebasApp.every((e) => !b.clave || !(b.clave in (e.prueba?.porBloque ?? {})))
+  const enBanco = !!b.clave && !!bancoDe(f.plantilla)?.preguntas.some((p) => p.b === b.clave)
+  const sinPreguntas = ninguna ? (enBanco ? 'intento' : 'banco') : false
   let nivel = 0
   let siguiente: EstadoBloque['siguiente']
   for (let n = 1; n <= 5; n++) {

@@ -5,16 +5,21 @@ import { escribirClave, leerClave } from '../../lib/storage'
 import { copiarAlPortapapeles } from '../../lib/archivos'
 import { uid } from '../../lib/ids'
 import { BANCO, bancoDe, type BancoHerramienta } from '../../lib/nivelesBanco'
-import { CONFIANZAS, ENERGIAS, evaluarPrueba, evidenciaDePrueba, fichaDesdePlantilla, fichasValidas, MOTIVACIONES, MOTIVOS_ANTES, MOTIVOS_CAMBIO, NIVELES, ordenMezclado } from '../../lib/niveles'
+import { bancoDePrueba, CONFIANZAS, elegirPreguntas, ENERGIAS, evaluarPrueba, evidenciaDePrueba, fichaDesdePlantilla, fichasValidas, juntarVistas, MOTIVACIONES, MOTIVOS_ANTES, MOTIVOS_CAMBIO, NIVELES, ordenMezclado, POR_NIVEL, preguntasPorIntento, vistasEnFichas } from '../../lib/niveles'
 import type { Confianza, DetallePrueba, ReglasNiveles, RespuestaPrueba } from '../../types'
 
 const CLAVE = 'niveles:prueba'
+/** Veces que salió cada pregunta en este equipo, por banco (también las pruebas que no se guardaron). */
+const CLAVE_VISTAS = 'niveles:vistas'
+type Vistas = Record<string, Record<number, number>>
 const NIV_CORTO = ['', 'Básico', 'Intermedio', 'Avanzado']
 
 /** Prueba que se está respondiendo; se guarda en este equipo para no perderla si se cierra la ventana. */
 interface EnCurso {
   id: string
   banco: string
+  /** Preguntas del banco que salieron en este intento, en orden (sin esto: las primeras, como antes del 2 dic 2026). */
+  sel?: number[]
   actual: number
   resp: Record<number, { o: number; c?: Confianza; cambios?: { de: number; a: number; motivo: string }[] }>
   /** Preguntas ya dejadas atrás al menos una vez: si se cambia su respuesta, se pregunta por qué. */
@@ -58,6 +63,7 @@ export function PruebaNivel({ reglas, bancoInicial, alGuardar }: { reglas: Regla
   const [energia, setEnergia] = useState(0)
   const [motivo, setMotivo] = useState('')
   const [pendiente, setPendiente] = useState<{ de: number; a: number; antes?: string } | null>(null)
+  const [vistas, setVistas] = useState<Vistas>({})
   const [, setTic] = useState(0)
   const desde = useRef(Date.now())
 
@@ -67,12 +73,16 @@ export function PruebaNivel({ reglas, bancoInicial, alGuardar }: { reglas: Regla
     void leerClave<EnCurso>(CLAVE).then((g) => {
       if (vivo && g && !g.guardadaEn && bancoDe(g.banco)) setGuardado(g)
     })
+    void leerClave<Vistas>(CLAVE_VISTAS).then((v) => {
+      if (vivo && v && typeof v === 'object') setVistas(v)
+    })
     return () => {
       vivo = false
     }
   }, [])
 
-  const banco = curso ? bancoDe(curso.banco) : undefined
+  const bancoTodo = curso ? bancoDe(curso.banco) : undefined
+  const banco = useMemo(() => (bancoTodo ? bancoDePrueba(bancoTodo, curso?.sel) : undefined), [bancoTodo, curso?.sel])
 
   // El reloj de la pregunta corre solo mientras se responde.
   const respondiendo = !!curso && !curso.entregada
@@ -108,9 +118,13 @@ export function PruebaNivel({ reglas, bancoInicial, alGuardar }: { reglas: Regla
   )
 
   const empezar = () => {
+    const b = bancoDe(elegido)
+    if (!b) return
+    // primero las preguntas que menos viste (en este equipo o en las pruebas guardadas en tus fichas)
+    const sel = elegirPreguntas(b, juntarVistas(vistas[b.id], vistasEnFichas(fichasValidas(getStore().biblioteca.meta.misNiveles), b)))
     desde.current = Date.now()
     setPendiente(null)
-    poner({ id: uid('pr'), banco: elegido, actual: 0, resp: {}, vistas: [], seg: {}, disposicion: energia || motivo ? { ...(energia ? { energia } : {}), ...(motivo ? { motivo } : {}) } : undefined })
+    poner({ id: uid('pr'), banco: elegido, sel, actual: 0, resp: {}, vistas: [], seg: {}, disposicion: energia || motivo ? { ...(energia ? { energia } : {}), ...(motivo ? { motivo } : {}) } : undefined })
   }
 
   const seguir = (g: EnCurso) => {
@@ -132,7 +146,7 @@ export function PruebaNivel({ reglas, bancoInicial, alGuardar }: { reglas: Regla
                 </>
               ) : (
                 <>
-                  Tienes una prueba sin entregar: <strong>{bancoDe(guardado.banco)?.nombre}</strong> ({Object.keys(guardado.resp).length} de {bancoDe(guardado.banco)?.preguntas.length} respondidas).
+                  Tienes una prueba sin entregar: <strong>{bancoDe(guardado.banco)?.nombre}</strong> ({Object.keys(guardado.resp).length} de {bancoDePrueba(bancoDe(guardado.banco)!, guardado.sel).preguntas.length} respondidas).
                 </>
               )}
             </span>
@@ -151,14 +165,14 @@ export function PruebaNivel({ reglas, bancoInicial, alGuardar }: { reglas: Regla
           </div>
         )}
         <p className="cv-ayuda">
-          Responde sin buscar. Después de cada respuesta dices si la sabías, si fue por descarte o si adivinaste: un acierto por descarte vale {String(reglas.pesoDescarte).replace('.', ',')} y uno adivinado, 0. Puedes volver a una pregunta y cambiar la respuesta; te preguntará por qué. Cada pregunta lleva su cronómetro. Los resultados se ven al entregar.
+          Responde sin buscar. Después de cada respuesta dices si la sabías, si fue por descarte o si adivinaste: un acierto por descarte vale {String(reglas.pesoDescarte).replace('.', ',')} y uno adivinado, 0. Puedes volver a una pregunta y cambiar la respuesta; te preguntará por qué. Cada pregunta lleva su cronómetro. Los resultados se ven al entregar. Cada intento saca hasta {POR_NIVEL} preguntas por nivel, primero las que menos has visto, y mezcla las opciones de nuevo.
         </p>
         <div className="cv-niv-bancos" role="radiogroup" aria-label="Herramienta">
           {BANCO.map((b) => (
             <button key={b.id} role="radio" aria-checked={elegido === b.id} className={`cv-niv-banco${elegido === b.id ? ' on' : ''}`} onClick={() => setElegido(b.id)}>
               <strong>{b.nombre}</strong>
               <span>
-                {b.preguntas.length} preguntas · hasta {NIVELES[b.max]}
+                {preguntasPorIntento(b)} preguntas por intento, de {b.preguntas.length} · hasta {NIVELES[b.max]}
                 {b.max < 3 ? ' (conceptos)' : ''}
               </span>
             </button>
@@ -195,7 +209,8 @@ export function PruebaNivel({ reglas, bancoInicial, alGuardar }: { reglas: Regla
   const i = curso.actual
   const p = banco.preguntas[i]
   const r = curso.resp[i]
-  const orden = ordenMezclado(`${banco.id}-${i}`, p.o.length)
+  // con preguntas elegidas, las opciones se mezclan distinto en cada intento
+  const orden = ordenMezclado(curso.sel ? `${curso.id}-${i}` : `${banco.id}-${i}`, p.o.length)
   const listo = (x: EnCurso['resp'][number] | undefined) => !!x && (x.o === -1 || !!x.c)
   const puedeSeguir = listo(r) && !pendiente
   const todas = banco.preguntas.every((_, k) => listo(curso.resp[k]))
@@ -229,6 +244,12 @@ export function PruebaNivel({ reglas, bancoInicial, alGuardar }: { reglas: Regla
   const entregar = () => {
     const c = conTiempo(curso)
     poner({ ...c, vistas: c.vistas.includes(i) ? c.vistas : [...c.vistas, i], entregada: true })
+    // anotar en este equipo qué preguntas salieron, para que el próximo intento traiga otras
+    const delBanco = { ...(vistas[banco.id] ?? {}) }
+    for (const k of banco.sel ?? []) delBanco[k] = (delBanco[k] ?? 0) + 1
+    const nuevas = { ...vistas, [banco.id]: delBanco }
+    setVistas(nuevas)
+    void escribirClave(CLAVE_VISTAS, nuevas)
   }
 
   return (

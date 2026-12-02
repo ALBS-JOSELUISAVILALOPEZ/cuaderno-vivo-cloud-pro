@@ -195,6 +195,7 @@ export interface RespuestaPrueba {
 
 export interface DetallePrueba {
   /** Herramienta del banco (excel, pbi, sql…). */ banco: string;
+  /** Qué preguntas del banco salieron, en orden (desde el 2 dic 2026; antes eran las primeras). */ sel?: number[];
   segundos: number;
   /** Nivel que leyó la prueba en toda la herramienta. */ nivelGeneral: number;
   /** Nivel que respalda la prueba en cada bloque (clave del bloque → nivel). Un bloque sin preguntas no aparece. */ porBloque: Record<string, number>;

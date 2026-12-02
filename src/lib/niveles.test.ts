@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { BANCO, bancoDe, PLANTILLAS } from './nivelesBanco'
 import {
+  bancoDePrueba,
   codigoConstancia,
+  elegirPreguntas,
+  juntarVistas,
+  POR_NIVEL,
+  preguntasPorIntento,
+  vistasEnFichas,
   constanciaHTML,
   DIA,
   estadoBloque,
@@ -20,7 +26,8 @@ import type { EvidenciaNivel, FichaNivel, RespuestaPrueba } from '../types'
 
 const R = REGLAS_FABRICA
 const HOY = Date.UTC(2026, 11, 2, 17)
-const excel = bancoDe('excel')!
+/** La prueba de Excel como era antes del 2 dic 2026: sus 9 preguntas, en orden. */
+const excel = bancoDePrueba(bancoDe('excel')!)
 
 /** Responde todas las preguntas de los niveles dados: bien y «lo sabía». */
 const todasBien = (banco = excel, hasta = 3): RespuestaPrueba[] =>
@@ -41,10 +48,16 @@ describe('banco y plantillas', () => {
         expect(q.n).toBeLessThanOrEqual(b.max)
       }
       expect(b.frases.length).toBe(b.max + 1)
-      // cada nivel tiene al menos 3 preguntas
-      for (let n = 1; n <= b.max; n++) expect(b.preguntas.filter((q) => q.n === n).length).toBeGreaterThanOrEqual(3)
+      // cada nivel alcanza para un intento completo, y ninguna pregunta se repite
+      for (let n = 1; n <= b.max; n++) expect(b.preguntas.filter((q) => q.n === n).length, `${b.id} nivel ${n}`).toBeGreaterThanOrEqual(POR_NIVEL)
+      expect(new Set(b.preguntas.map((q) => q.q)).size, b.id).toBe(b.preguntas.length)
+      for (const q of b.preguntas) expect(q.o.length, `${b.id}: ${q.k}`).toBe(4)
     }
-    expect(BANCO.reduce((s, b) => s + b.preguntas.length, 0)).toBe(45)
+    // las 45 de antes siguen primero y en su lugar (las pruebas guardadas las recuerdan por posición)
+    expect(BANCO.reduce((s, b) => s + (b.base ?? 0), 0)).toBe(45)
+    expect(bancoDe('excel')!.preguntas[0].k).toBe('promedio con celdas vacías')
+    expect(bancoDe('proc')!.preguntas[5].k).toBe('JIRA: épica')
+    expect(BANCO.reduce((s, b) => s + b.preguntas.length, 0)).toBe(129)
   })
 
   it('una ficha desde plantilla trae sus bloques con clave; la de teoría, sus conocimientos y la fuente', () => {
@@ -61,6 +74,62 @@ describe('banco y plantillas', () => {
     const a = ordenMezclado('excel-3', 4)
     expect(ordenMezclado('excel-3', 4)).toEqual(a)
     expect([...a].sort()).toEqual([0, 1, 2, 3])
+  })
+})
+
+describe('preguntas de cada intento', () => {
+  /** Azar con semilla, para que la prueba dé siempre lo mismo. */
+  const semilla = (n: number) => () => ((n = (n * 16807) % 2147483647) - 1) / 2147483646
+
+  it('cada intento trae más de 9 preguntas, de básico a avanzado, sin repetir', () => {
+    for (const b of BANCO) {
+      const sel = elegirPreguntas(b, {}, semilla(7))
+      expect(sel.length, b.id).toBe(preguntasPorIntento(b))
+      expect(sel.length, b.id).toBeGreaterThan(9)
+      expect(new Set(sel).size).toBe(sel.length)
+      const niveles = sel.map((k) => b.preguntas[k].n)
+      expect(niveles).toEqual([...niveles].sort((x, y) => x - y))
+    }
+  })
+
+  it('el siguiente intento trae primero las que no salieron y reparte los bloques', () => {
+    const b = bancoDe('excel')!
+    const uno = elegirPreguntas(b, {}, semilla(3))
+    const vistas = Object.fromEntries(uno.map((k) => [k, 1]))
+    const dos = elegirPreguntas(b, vistas, semilla(11))
+    // 9 por nivel: el segundo intento trae las 4 que faltaban de cada nivel y repite solo 1 por nivel
+    expect(dos.filter((k) => uno.includes(k)).length).toBe(3)
+    // en básico hay dos bloques (libros y fórmulas): salen los dos
+    const basico = uno.filter((k) => b.preguntas[k].n === 1)
+    expect(new Set(basico.map((k) => b.preguntas[k].b)).size).toBe(2)
+    // otro azar, sin vistas: otro orden (o al menos otras preguntas)
+    expect(elegirPreguntas(b, {}, semilla(99))).not.toEqual(uno)
+  })
+
+  it('el banco del intento usa las preguntas elegidas; sin selección válida, las 9 de antes', () => {
+    const b = bancoDe('sql')!
+    const sel = elegirPreguntas(b, {}, semilla(5))
+    const p = bancoDePrueba(b, sel)
+    expect(p.preguntas.map((q) => q.q)).toEqual(sel.map((k) => b.preguntas[k].q))
+    expect(p.sel).toEqual(sel)
+    expect(bancoDePrueba(b).preguntas).toHaveLength(9)
+    expect(bancoDePrueba(b, [0, 999]).preguntas).toHaveLength(9)
+    expect(bancoDePrueba(b, 'x').preguntas).toHaveLength(9)
+  })
+
+  it('la evidencia guarda qué preguntas salieron y de ahí se cuentan las vistas', () => {
+    const b = bancoDe('pbi')!
+    const p = bancoDePrueba(b, elegirPreguntas(b, {}, semilla(2)))
+    const resp = p.preguntas.map((_, i) => ({ i, o: 0, c: 'sabia' as const, seg: 5 }))
+    const e = evidenciaDePrueba(p, resp, R, undefined, HOY)
+    expect(e.prueba!.sel).toEqual(p.sel)
+    expect(e.detalle).toMatch(/15 preguntas/)
+    const f = fichaDesdePlantilla('pbi', HOY)!
+    f.evidencias = [e, evidenciaDePrueba(bancoDePrueba(b), [], R, undefined, HOY)]
+    const v = vistasEnFichas([f], b)
+    for (const k of p.sel!) expect(v[k]).toBe(k < 9 ? 2 : 1)
+    expect(v[0]).toBeGreaterThanOrEqual(1) // la prueba vieja usó las 9 primeras
+    expect(juntarVistas({ 1: 3, 2: 1 }, { 2: 4, 5: 1 })).toEqual({ 1: 3, 2: 4, 5: 1 })
   })
 })
 
@@ -174,10 +243,14 @@ describe('nivel de cada bloque', () => {
   it('si la Prueba de nivel no tiene preguntas del bloque, lo dice y sugiere un cuestionario', () => {
     const f = ficha()
     f.evidencias = [evidenciaDePrueba(excel, todasBien(excel, 3), R, undefined, HOY)]
+    // el banco no tiene preguntas de automatización
+    const auto = f.bloques.find((b) => b.clave === 'auto')!
+    expect(estadoBloque(f, auto, R, HOY).siguiente!.faltan[0]).toMatch(/no tiene preguntas suyas/)
+    // sí tiene de libros, pero esa prueba no sacó ninguna: otro intento puede traerlas
     const libros = f.bloques.find((b) => b.clave === 'libros')!
     const st = estadoBloque(f, libros, R, HOY)
     expect(st.nivel).toBe(0)
-    expect(st.siguiente!.faltan[0]).toMatch(/no tiene preguntas suyas/)
+    expect(st.siguiente!.faltan[0]).toMatch(/no tocaron este bloque/)
     // y un cuestionario a mano sobre ese bloque sí le da Básico
     f.evidencias.push(ev({ tipo: 'cuestionario', nivel: 1, porcentaje: 90, bloqueId: libros.id }))
     expect(estadoBloque(f, libros, R, HOY).nivel).toBe(1)

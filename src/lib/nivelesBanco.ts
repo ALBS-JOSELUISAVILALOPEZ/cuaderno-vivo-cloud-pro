@@ -8,9 +8,11 @@
  * - Bloques de Excel: los temarios de Microsoft Office Specialist (Excel Associate y Expert).
  * - SQL, M365/AD y Procesos: temario propio (MS-900 se retiró el 31 mar 2026; no hay un examen
  *   vigente de consultas T-SQL). Los temarios se citan de memoria: verifícalos en learn.microsoft.com.
- * - Las 45 preguntas son las de la prueba «Diagnóstico de nivel» (1 dic 2026). La opción 0 es la correcta;
- *   en pantalla se muestran mezcladas.
+ * - Las 45 primeras preguntas son las de la prueba «Diagnóstico de nivel» (1 dic 2026); las demás están en
+ *   nivelesBancoMas.ts (2 dic 2026). La opción 0 es la correcta; en pantalla se muestran mezcladas.
  */
+
+import { PREGUNTAS_MAS } from './nivelesBancoMas'
 
 export interface PlantillaBloque {
   clave: string
@@ -58,6 +60,10 @@ export interface BancoHerramienta {
   /** Qué decir según el nivel que leyó la prueba (0 = por debajo de básico). */
   frases: string[]
   preguntas: PreguntaBanco[]
+  /** Cuántas preguntas tenía el banco antes del 2 dic 2026 (las pruebas de antes usaron esas, en orden). */
+  base?: number
+  /** Solo en el banco de un intento: posición de cada pregunta en el banco completo. */
+  sel?: number[]
 }
 
 export const PLANTILLAS: PlantillaFicha[] = [
@@ -317,5 +323,11 @@ export const BANCO: BancoHerramienta[] = [
     ],
   },
 ]
+
+// Las preguntas nuevas van al final: las pruebas guardadas recuerdan sus preguntas por posición.
+for (const b of BANCO) {
+  b.base = b.preguntas.length
+  b.preguntas.push(...(PREGUNTAS_MAS[b.id] ?? []))
+}
 
 export const bancoDe = (id: string | undefined) => BANCO.find((b) => b.id === id)
