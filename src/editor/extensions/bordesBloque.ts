@@ -6,7 +6,8 @@ import { todosLosEditores } from '../registro'
 import { getStore } from '../../store/useStore'
 import { pasarACara } from './entreCaras'
 import { abrirMenuCaja } from './menuCaja'
-import { tieneCaja } from './disposicion'
+import { anchoMinimo, cajaDe, esLinea, llevarBloque, ponerCaja, tieneCaja, type Destino } from './disposicion'
+import { estiloDe, ponerEstilo, SIN_LETRA, LETRA_MAX, LETRA_MIN, TIPOS_ESTILO } from './estiloBloque'
 
 /**
  * Bordes de los bloques (calculadora, bloque de código, esquema, imagen, tabla, protocolo…).
@@ -284,6 +285,19 @@ function entrarAlBorde(view: EditorView, e: KeyboardEvent, editor: Editor): bool
   return false
 }
 
+type AsaTam = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
+const ASAS_TAM: AsaTam[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
+const TITULOS_TAM: Record<AsaTam, string> = {
+  n: 'Arrastra hacia arriba o abajo: letra más grande o más chica en todo el bloque',
+  s: 'Arrastra hacia arriba o abajo: letra más grande o más chica en todo el bloque',
+  e: 'Arrastra a los lados: más ancho o más angosto',
+  w: 'Arrastra a los lados: más ancho o más angosto',
+  ne: 'Arrastra la esquina: todo más grande o más chico (ancho y letra)',
+  nw: 'Arrastra la esquina: todo más grande o más chico (ancho y letra)',
+  se: 'Arrastra la esquina: todo más grande o más chico (ancho y letra)',
+  sw: 'Arrastra la esquina: todo más grande o más chico (ancho y letra)',
+}
+
 /** Las franjas de arriba y de abajo que aparecen al pasar el mouse por un bloque. */
 class AsasBordes {
   private capa: HTMLElement
@@ -291,6 +305,13 @@ class AsasBordes {
   private abajo: HTMLElement
   /** pastilla «⇔ Ancho y lugar» (abajo a la izquierda del bloque) */
   private lugar: HTMLButtonElement
+  /** asa para arrastrar el bloque a otro lugar de la cara */
+  private mano: HTMLElement
+  /** asas para estirar o achicar: 4 esquinas y 4 lados */
+  private tams: Record<AsaTam, HTMLElement>
+  /** cartel con la medida mientras se estira, y guía de dónde va a quedar el bloque al moverlo */
+  private cartel: HTMLElement
+  private guia: HTMLElement
   private pos: number | null = null
   private ocultar: ReturnType<typeof setTimeout> | null = null
   private cont: HTMLElement | null
@@ -316,7 +337,24 @@ class AsasBordes {
       e.stopPropagation()
       if (this.pos != null && this.view.editable) abrirMenuCaja(this.view, this.pos, this.lugar)
     })
-    this.capa.append(this.arriba, this.abajo, this.lugar)
+    this.mano = document.createElement('div')
+    this.mano.className = 'cv-asa cv-asa-mano'
+    this.mano.textContent = '⠿'
+    this.mano.title = 'Arrastra para mover el bloque: encima o debajo de una línea o de otro bloque, o a su izquierda o derecha (quedan lado a lado)'
+    this.mano.addEventListener('pointerdown', (e) => this.arrastrar(e))
+    this.tams = {} as Record<AsaTam, HTMLElement>
+    for (const a of ASAS_TAM) {
+      const t = document.createElement('div')
+      t.className = `cv-asa cv-asa-tam ${a}`
+      t.title = TITULOS_TAM[a]
+      t.addEventListener('pointerdown', (e) => this.estirar(e, a))
+      this.tams[a] = t
+    }
+    this.cartel = document.createElement('div')
+    this.cartel.className = 'cv-asa-cartel'
+    this.guia = document.createElement('div')
+    this.guia.className = 'cv-mover-guia'
+    this.capa.append(this.arriba, this.abajo, ...ASAS_TAM.map((a) => this.tams[a]), this.lugar, this.mano, this.cartel, this.guia)
     this.cont = view.dom.parentElement
     this.cont?.appendChild(this.capa)
     view.dom.addEventListener('mousemove', this.mover)
@@ -393,9 +431,212 @@ class AsasBordes {
     // no se ve, baja con la vista (siempre a la mano, sin ir hasta el borde)
     const visibleArriba = (Math.max(r.top, 8) - rc.top) / esc
     const y = Math.min(Math.max(top - 11, visibleArriba), top + alto - 22)
-    this.lugar.style.left = `${left + 6}px`
+    this.lugar.style.left = `${left + 42}px`
     this.lugar.style.top = `${Math.max(top - 11, y)}px`
+    // la mano para mover, junto a la pastilla (no en bloques partidos entre caras)
+    this.mano.hidden = !tieneCaja(n) || !!n?.attrs.splitId
+    this.mano.style.left = `${left + 12}px`
+    this.mano.style.top = `${Math.max(top - 11, y)}px`
+    // asas de tamaño: en las esquinas y en el medio de cada lado (la imagen y la calculadora tienen las suyas)
+    const conTam = !!n && TIPOS_ESTILO.includes(n.type.name) && n.type.name !== 'figura'
+    const conLetra = conTam && !SIN_LETRA.has(n!.type.name)
+    const xs = { w: left, e: left + ancho, c: left + ancho / 2 }
+    const ys = { n: top, s: top + alto, c: top + alto / 2 }
+    for (const a of ASAS_TAM) {
+      const t = this.tams[a]
+      t.hidden = !conTam || ((a === 'n' || a === 's') && !conLetra)
+      const x = a.includes('w') ? xs.w : a.includes('e') ? xs.e : xs.c
+      const yy = a.includes('n') ? ys.n : a.includes('s') ? ys.s : ys.c
+      t.style.left = `${x}px`
+      t.style.top = `${yy}px`
+    }
     this.capa.classList.add('visible')
+  }
+
+  /** Coordenadas de pantalla → de la capa (la cara puede estar con zoom). */
+  private aCapa(x: number, y: number) {
+    const rc = this.cont!.getBoundingClientRect()
+    const esc = rc.width / (this.cont!.offsetWidth || 1) || 1
+    return { x: (x - rc.left) / esc, y: (y - rc.top) / esc, esc }
+  }
+
+  /**
+   * Estirar o achicar desde una esquina o un lado. Los lados izquierdo y derecho cambian el ancho; arriba
+   * y abajo, la letra de todo el bloque; las esquinas, las dos cosas en la misma proporción (como la
+   * calculadora). Mientras se arrastra se ve la medida; al soltar se guarda (Ctrl+Z lo deshace).
+   */
+  private estirar(e: PointerEvent, asa: AsaTam) {
+    if (this.pos == null || !this.view.editable || e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    const view = this.view
+    const pos = this.pos
+    const n = view.state.doc.nodeAt(pos)
+    const el = view.nodeDOM(pos)
+    if (!n || !(el instanceof HTMLElement)) return
+    const dom = view.dom as HTMLElement
+    const cs = getComputedStyle(dom)
+    const rc = dom.getBoundingClientRect()
+    const esc = rc.width / (dom.offsetWidth || 1) || 1
+    const anchoCara = (dom.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) * esc
+    const r0 = el.getBoundingClientRect()
+    const c0 = cajaDe(n)
+    const l0 = estiloDe(n).letra ?? 100
+    const conLetra = !SIN_LETRA.has(n.type.name)
+    const centro = c0.lugar === 'centro' && c0.ancho < 100
+    const min = anchoMinimo(n)
+    const x0 = e.clientX
+    const y0 = e.clientY
+    let ancho = c0.ancho
+    let letra = l0
+    const estAncho = el.style.width
+    const estLetra = el.style.fontSize
+    this.capa.classList.add('estirando')
+    const mover = (ev: PointerEvent) => {
+      const dx = ev.clientX - x0
+      const dy = ev.clientY - y0
+      const k = centro ? 2 : 1
+      const w = asa.includes('e') ? r0.width + k * dx : asa.includes('w') ? r0.width - k * dx : r0.width
+      const h = asa.includes('s') ? r0.height + dy : asa.includes('n') ? r0.height - dy : r0.height
+      const rh = Math.max(0.1, w / r0.width)
+      const rv = Math.max(0.1, h / r0.height)
+      if (asa === 'e' || asa === 'w') {
+        ancho = (w / anchoCara) * 100
+      } else if (asa === 'n' || asa === 's') {
+        letra = l0 * rv
+      } else {
+        const f = conLetra && Math.abs(rv - 1) > Math.abs(rh - 1) ? rv : rh
+        ancho = c0.ancho * f
+        if (conLetra) letra = l0 * f
+      }
+      ancho = Math.round(Math.max(min, Math.min(100, ancho)))
+      letra = Math.round(Math.max(LETRA_MIN, Math.min(LETRA_MAX, letra)) / 5) * 5
+      el.style.width = ancho < 100 ? `${ancho}%` : ''
+      el.style.fontSize = conLetra && letra !== 100 ? `${letra}%` : ''
+      const p = this.aCapa(ev.clientX, ev.clientY)
+      this.cartel.textContent = conLetra && asa !== 'e' && asa !== 'w' ? `${ancho} % · letra ${letra} %` : `${ancho} % del ancho`
+      this.cartel.style.left = `${p.x + 14}px`
+      this.cartel.style.top = `${p.y + 14}px`
+      this.cartel.classList.add('visible')
+    }
+    const soltar = () => {
+      window.removeEventListener('pointermove', mover)
+      window.removeEventListener('pointerup', soltar)
+      this.capa.classList.remove('estirando')
+      this.cartel.classList.remove('visible')
+      el.style.width = estAncho
+      el.style.fontSize = estLetra
+      if (view.state.doc.nodeAt(pos) !== n) return
+      const nueva = ancho !== c0.ancho ? ponerCaja(view, pos, { ancho }) : pos
+      if (conLetra && letra !== l0 && nueva != null) ponerEstilo(view, nueva, { letra })
+    }
+    window.addEventListener('pointermove', mover)
+    window.addEventListener('pointerup', soltar)
+  }
+
+  /**
+   * Mover el bloque arrastrando la mano ⠿: una guía muestra dónde va a quedar (encima o debajo de una
+   * línea o de un bloque, o a la izquierda o la derecha de otro bloque). Al soltar se mueve; Esc cancela.
+   */
+  private arrastrar(e: PointerEvent) {
+    if (this.pos == null || !this.view.editable || e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    const view = this.view
+    const pos = this.pos
+    const n = view.state.doc.nodeAt(pos)
+    const el = view.nodeDOM(pos)
+    if (!n || !(el instanceof HTMLElement)) return
+    const espacio = (view.dom as HTMLElement).closest('.cv-espacio') as HTMLElement | null
+    let destino: { pos: number; donde: Destino } | null = null
+    let ultimo = { x: e.clientX, y: e.clientY }
+    let rueda: ReturnType<typeof setInterval> | null = null
+    el.classList.add('cv-moviendo')
+    this.capa.classList.add('moviendo')
+    const NOMBRE: Record<Destino, string> = { encima: 'Encima', debajo: 'Debajo', izquierda: 'A la izquierda', derecha: 'A la derecha' }
+    const buscar = (x: number, y: number) => {
+      destino = null
+      this.guia.classList.remove('visible')
+      let t = document.elementFromPoint(x, y) as HTMLElement | null
+      if (!t || !view.dom.contains(t)) return
+      while (t && t.parentElement !== view.dom) t = t.parentElement
+      if (!t) return
+      let p = -1
+      let h: PMNode | null = null
+      view.state.doc.forEach((c, q) => {
+        if (p < 0 && view.nodeDOM(q) === t) {
+          p = q
+          h = c
+        }
+      })
+      if (p < 0 || !h) return
+      const hijo = h as PMNode
+      if (p === pos) return
+      // la nota del propio bloque no cuenta
+      if (p === pos + n.nodeSize && hijo.type.name === 'paragraph' && hijo.attrs.nota) return
+      const r = t.getBoundingClientRect()
+      let donde: Destino
+      if (!esLinea(hijo) && tieneCaja(hijo) && !hijo.attrs.splitId && x < r.left + r.width * 0.25) donde = 'izquierda'
+      else if (!esLinea(hijo) && tieneCaja(hijo) && !hijo.attrs.splitId && x > r.right - r.width * 0.25) donde = 'derecha'
+      else donde = y < r.top + r.height / 2 ? 'encima' : 'debajo'
+      destino = { pos: p, donde }
+      const a = this.aCapa(r.left, r.top)
+      const z = this.aCapa(r.right, r.bottom)
+      const g = this.guia.style
+      if (donde === 'izquierda' || donde === 'derecha') {
+        g.left = `${(donde === 'izquierda' ? a.x : z.x) - 2}px`
+        g.top = `${a.y}px`
+        g.width = '4px'
+        g.height = `${z.y - a.y}px`
+      } else {
+        g.left = `${a.x}px`
+        g.top = `${(donde === 'encima' ? a.y : z.y) - 2}px`
+        g.width = `${z.x - a.x}px`
+        g.height = '4px'
+      }
+      this.guia.dataset.texto = NOMBRE[donde]
+      this.guia.classList.add('visible')
+    }
+    const mover = (ev: PointerEvent) => {
+      ultimo = { x: ev.clientX, y: ev.clientY }
+      buscar(ev.clientX, ev.clientY)
+    }
+    // cerca del borde de arriba o de abajo, la vista se desplaza sola
+    if (espacio) {
+      rueda = setInterval(() => {
+        const r = espacio.getBoundingClientRect()
+        const d = ultimo.y < r.top + 50 ? -14 : ultimo.y > r.bottom - 50 ? 14 : 0
+        if (d) {
+          espacio.scrollTop += d
+          buscar(ultimo.x, ultimo.y)
+        }
+      }, 30)
+    }
+    const terminar = (hacer: boolean) => {
+      window.removeEventListener('pointermove', mover)
+      window.removeEventListener('pointerup', soltar)
+      window.removeEventListener('keydown', tecla, true)
+      if (rueda) clearInterval(rueda)
+      el.classList.remove('cv-moviendo')
+      this.capa.classList.remove('moviendo')
+      this.guia.classList.remove('visible')
+      const d = destino as { pos: number; donde: Destino } | null
+      if (hacer && d && view.state.doc.nodeAt(pos) === n) {
+        llevarBloque(view, pos, d.pos, d.donde)
+        view.focus()
+      }
+    }
+    const soltar = () => terminar(true)
+    const tecla = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault()
+        ev.stopPropagation()
+        terminar(false)
+      }
+    }
+    window.addEventListener('pointermove', mover)
+    window.addEventListener('pointerup', soltar)
+    window.addEventListener('keydown', tecla, true)
   }
 
   update() {

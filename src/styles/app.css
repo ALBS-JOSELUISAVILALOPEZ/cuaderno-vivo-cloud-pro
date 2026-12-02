@@ -2239,20 +2239,56 @@ input[type='color'] {
   border-radius: 3px;
   z-index: 6;
 }
-.cv-fig-asa.der {
-  right: -6px;
-  top: calc(50% - 6px);
-  cursor: ew-resize;
+/* asas de la imagen: se ven al pasar el mouse o con la imagen elegida */
+.cv-fig-asa {
+  opacity: 0;
+  transition: opacity 0.12s;
 }
-.cv-fig-asa.izq {
-  left: -6px;
-  top: calc(50% - 6px);
-  cursor: ew-resize;
+.cv-figura:hover .cv-fig-asa,
+.cv-figura.cv-sel .cv-fig-asa {
+  opacity: 1;
 }
-.cv-fig-asa.abajo {
-  bottom: -6px;
+.cv-fig-asa.n,
+.cv-fig-asa.s {
   left: calc(50% - 6px);
   cursor: ns-resize;
+}
+.cv-fig-asa.n {
+  top: -6px;
+}
+.cv-fig-asa.s {
+  bottom: -6px;
+}
+.cv-fig-asa.e,
+.cv-fig-asa.w {
+  top: calc(50% - 6px);
+  cursor: ew-resize;
+}
+.cv-fig-asa.e {
+  right: -6px;
+}
+.cv-fig-asa.w {
+  left: -6px;
+}
+.cv-fig-asa.nw {
+  left: -6px;
+  top: -6px;
+  cursor: nwse-resize;
+}
+.cv-fig-asa.ne {
+  right: -6px;
+  top: -6px;
+  cursor: nesw-resize;
+}
+.cv-fig-asa.sw {
+  left: -6px;
+  bottom: -6px;
+  cursor: nesw-resize;
+}
+.cv-fig-asa.se {
+  right: -6px;
+  bottom: -6px;
+  cursor: nwse-resize;
 }
 .cv-figura.cv-sel .cv-fig-caja {
   outline: 2px solid #3b82f6;
@@ -7551,4 +7587,157 @@ pre.cv-ej-sol {
     flex: 1 1 160px;
     margin: 2px 0 4px 6px;
   }
+}
+
+/* ───────── Barra del bloque elegido (arriba): letra, estilo, lugar, mover, nota, eliminar ───────── */
+.cv-barra-bloque .cv-btn-letra {
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1;
+}
+.cv-barra-bloque .cv-btn-texto {
+  font-size: 12px;
+  margin-left: 2px;
+}
+.cv-barra-bloque .btn-herr {
+  width: auto;
+  min-width: 28px;
+  padding: 0 5px;
+}
+.cv-barra-bloque .cv-letra-valor {
+  min-width: 40px;
+  text-align: center;
+}
+.cv-ancla-estilo {
+  display: inline-flex;
+}
+/* el tamaño de letra del bloque también llega al código (que tiene su tamaño fijo) */
+.cv-con-estilo .cv-codigo {
+  font-size: calc(13px * var(--bloque-letra, 1));
+  font-family: var(--bloque-fuente, var(--mono));
+}
+.cv-con-estilo .cv-codigo-cab {
+  font-size: 12px;
+}
+
+/* ───────── Asas de los bloques: 4 esquinas y 4 lados para el tamaño, y la mano ⠿ para moverlo ───────── */
+.cv-asa-tam {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  margin: -6px 0 0 -6px;
+  box-sizing: border-box;
+  border: 2px solid var(--acento);
+  border-radius: 3px;
+  background: #fff;
+  pointer-events: auto;
+  opacity: 0;
+  z-index: 2;
+  transition: opacity 0.12s, transform 0.12s;
+  touch-action: none;
+}
+.cv-asa-tam[hidden],
+.cv-asa-mano[hidden] {
+  display: none;
+}
+.cv-asas-bloque.visible .cv-asa-tam,
+.cv-asas-bloque.estirando .cv-asa-tam {
+  opacity: 0.95;
+}
+.cv-asa-tam:hover {
+  transform: scale(1.3);
+  background: var(--acento);
+}
+.cv-asa-tam.n,
+.cv-asa-tam.s {
+  cursor: ns-resize;
+}
+.cv-asa-tam.e,
+.cv-asa-tam.w {
+  cursor: ew-resize;
+}
+.cv-asa-tam.ne,
+.cv-asa-tam.sw {
+  cursor: nesw-resize;
+}
+.cv-asa-tam.nw,
+.cv-asa-tam.se {
+  cursor: nwse-resize;
+}
+.cv-asa-mano {
+  position: absolute;
+  width: 24px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--acento) 55%, transparent);
+  background: var(--fondo-2);
+  color: var(--acento);
+  font: 700 15px/20px system-ui, sans-serif;
+  text-align: center;
+  cursor: grab;
+  pointer-events: auto;
+  opacity: 0;
+  z-index: 3;
+  transition: opacity 0.12s;
+  touch-action: none;
+  user-select: none;
+}
+.cv-asas-bloque.visible .cv-asa-mano {
+  opacity: 0.9;
+}
+.cv-asa-mano:hover {
+  opacity: 1 !important;
+  background: var(--acento);
+  color: #fff;
+}
+.cv-asas-bloque.moviendo .cv-asa-mano {
+  cursor: grabbing;
+}
+.cv-asas-bloque.moviendo,
+.cv-asas-bloque.estirando {
+  cursor: grabbing;
+}
+.cv-moviendo {
+  opacity: 0.45;
+  outline: 2px dashed var(--acento);
+  outline-offset: 2px;
+}
+.cv-asa-cartel {
+  position: absolute;
+  display: none;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--acento);
+  color: #fff;
+  font: 600 11px/1 system-ui, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 5;
+}
+.cv-asa-cartel.visible {
+  display: block;
+}
+.cv-mover-guia {
+  position: absolute;
+  display: none;
+  border-radius: 3px;
+  background: var(--acento);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--acento) 25%, transparent);
+  pointer-events: none;
+  z-index: 5;
+}
+.cv-mover-guia.visible {
+  display: block;
+}
+.cv-mover-guia::after {
+  content: attr(data-texto);
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--acento);
+  color: #fff;
+  font: 600 10.5px/1 system-ui, sans-serif;
+  white-space: nowrap;
 }

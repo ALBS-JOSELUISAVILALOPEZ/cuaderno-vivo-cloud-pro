@@ -14,6 +14,7 @@ import { FUENTES, pilaFuente } from '../lib/paper'
 import type { EstiloNumero, EstiloVineta } from '../editor/extensions/listas'
 import { BarraTabla } from './BarraTabla'
 import { BarraProtocolo } from './BarraProtocolo'
+import { BarraBloque } from './BarraBloque'
 import { SelectorTamano, MIN_TAM, MAX_TAM } from './SelectorTamano'
 import { etiquetasNiveles, NORMAS_TITULOS, normaTitulos } from '../lib/normasTitulos'
 
@@ -344,6 +345,7 @@ export function BarraFormato() {
       </div>
       {estado?.protocolo && !lectura && editor && <BarraProtocolo editor={editor} />}
       {estado?.tabla && !lectura && editor && <BarraTabla editor={editor} />}
+      {!lectura && editor && <BarraBloque editor={editor} />}
       {/* aquí se muestran las opciones del bloque elegido (esquema): no ocupan lugar dentro de la cara */}
       {!lectura && <div id="cv-slot-bloque" className="cv-slot-bloque" />}
     </div>

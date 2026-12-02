@@ -1,6 +1,6 @@
 import { Extension } from '@tiptap/core'
 import type { Node as PMNode } from '@tiptap/pm/model'
-import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
+import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { todosLosEditores } from '../registro'
 import { ponerAtributos } from '../atributosNodo'
@@ -45,6 +45,10 @@ export interface Caja {
 }
 
 export const ANCHO_CAJA_MIN = 10
+
+/** Una línea de texto de la cara (párrafo o título). El bloque de código también es «de texto» para
+ * ProseMirror, pero aquí es un bloque. */
+export const esLinea = (n: PMNode | null | undefined): boolean => !!n && n.isTextblock && n.type.name !== 'codeBlock'
 
 /** Fracciones que se ofrecen (en % de la cara). */
 export const FRACCIONES: { et: string; titulo: string; v: number }[] = [
@@ -100,6 +104,13 @@ export function atributosCaja(c: Caja | null): Record<string, string> {
   return a
 }
 
+/** Los atributos que guardan esa caja en ese bloque (la calculadora usa los suyos). */
+function atributosDeCaja(n: PMNode, c: Caja): Record<string, unknown> {
+  return n.type.name === 'calcHoja'
+    ? { ancho: Math.round(c.ancho), alinear: c.lugar, ajuste: c.costado ? 'costado' : 'linea' }
+    : { caja: cajaSana(c) }
+}
+
 /**
  * Cambia ancho, lugar o «al costado» de un bloque y de sus otras partes si está partido entre caras.
  * Si queda al costado, se asegura de que haya una línea después para escribir al lado.
@@ -113,15 +124,12 @@ export function ponerCaja(view: EditorView, pos: number, cambio: Partial<Caja>):
   sig.ancho = Math.max(min, Math.min(100, sig.ancho))
   if (sig.ancho >= 100) sig.costado = false
   if (sig.lugar === 'centro' && sig.costado) sig.lugar = 'izquierda'
-  const attrs: Record<string, unknown> =
-    n.type.name === 'calcHoja'
-      ? { ancho: Math.round(sig.ancho), alinear: sig.lugar, ajuste: sig.costado ? 'costado' : 'linea' }
-      : { caja: cajaSana(sig) }
+  const attrs = atributosDeCaja(n, sig)
   const tr = ponerAtributos(view.state.tr, pos, attrs)
   let nueva = pos
   if (sig.costado) {
     const despues = tr.doc.resolve(pos + n.nodeSize).nodeAfter
-    if (!despues || !despues.isTextblock) tr.insert(pos + n.nodeSize, view.state.schema.nodes.paragraph.create())
+    if (!despues || !esLinea(despues)) tr.insert(pos + n.nodeSize, view.state.schema.nodes.paragraph.create())
     // pegado a otro bloque que ya está al costado: se quita la línea vacía que los separa, para que
     // queden uno al lado del otro (si no, este empezaría una línea más abajo)
     const $p = tr.doc.resolve(pos)
@@ -205,14 +213,158 @@ export function escribirAlCostado(view: EditorView, pos: number): boolean {
     // la nota va pegada al bloque: se escribe después de ella
     const fn = fin + sig.nodeSize
     sig = tr.doc.resolve(fn).nodeAfter
-    if (!sig || !sig.isTextblock) tr = tr.insert(fn, view.state.schema.nodes.paragraph.create())
+    if (!sig || !esLinea(sig)) tr = tr.insert(fn, view.state.schema.nodes.paragraph.create())
     tr.setSelection(TextSelection.create(tr.doc, fn + 1))
   } else {
-    if (!sig || !sig.isTextblock) tr = tr.insert(fin, view.state.schema.nodes.paragraph.create())
+    if (!sig || !esLinea(sig)) tr = tr.insert(fin, view.state.schema.nodes.paragraph.create())
     tr.setSelection(TextSelection.create(tr.doc, fin + 1))
   }
   view.dispatch(tr.scrollIntoView())
   view.focus()
+  return true
+}
+
+/** El bloque más su nota de debajo (van juntos al moverlos): [desde, hasta) en la cara. */
+function conNota(doc: PMNode, i: number, pos: number): { fin: number; cuantos: number } {
+  const n = doc.child(i)
+  const sig = i + 1 < doc.childCount ? doc.child(i + 1) : null
+  if (sig && sig.type.name === 'paragraph' && sig.attrs.nota) return { fin: pos + n.nodeSize + sig.nodeSize, cuantos: 2 }
+  return { fin: pos + n.nodeSize, cuantos: 1 }
+}
+
+/**
+ * Sube o baja un bloque (con su nota) por encima o por debajo de lo que tiene al lado: una línea de
+ * texto, o un bloque entero con su nota. Devuelve la posición nueva del bloque, o null si no se movió.
+ */
+export function moverBloque(view: EditorView, pos: number, dir: -1 | 1): number | null {
+  const { state } = view
+  const doc = state.doc
+  const n = doc.nodeAt(pos)
+  if (!n || !view.editable) return null
+  const $p = doc.resolve(pos)
+  if ($p.depth !== 0) return null
+  const i = $p.index(0)
+  const { fin, cuantos } = conNota(doc, i, pos)
+  const contenido = doc.slice(pos, fin).content
+  const tr = state.tr
+  let destino: number
+  if (dir < 0) {
+    if (i === 0) return null
+    let j = i - 1
+    let ini = pos - doc.child(j).nodeSize
+    // encima hay la nota de otro bloque: se pasa por encima de los dos
+    if (doc.child(j).type.name === 'paragraph' && doc.child(j).attrs.nota && j > 0 && !esLinea(doc.child(j - 1))) {
+      j--
+      ini -= doc.child(j).nodeSize
+    }
+    tr.delete(pos, fin)
+    tr.insert(ini, contenido)
+    destino = ini
+  } else {
+    const j = i + cuantos
+    if (j >= doc.childCount) return null
+    const sig = conNota(doc, j, fin)
+    const salto = esLinea(doc.child(j)) ? doc.child(j).nodeSize : sig.fin - fin
+    tr.delete(pos, fin)
+    tr.insert(pos + salto, contenido)
+    destino = pos + salto
+  }
+  // la selección sigue en el mismo lugar del bloque
+  const sel = state.selection
+  try {
+    if (sel instanceof NodeSelection && sel.from === pos) tr.setSelection(NodeSelection.create(tr.doc, destino))
+    else if (sel.from >= pos && sel.to <= fin) tr.setSelection(TextSelection.create(tr.doc, destino + (sel.anchor - pos), destino + (sel.head - pos)))
+  } catch {
+    /* si no se puede, queda donde la deje ProseMirror */
+  }
+  view.dispatch(tr.scrollIntoView())
+  return destino
+}
+
+export type Destino = 'encima' | 'debajo' | 'izquierda' | 'derecha'
+
+/**
+ * Lleva un bloque (con su nota) junto a otro hijo de la cara, en un solo paso (Ctrl+Z lo devuelve):
+ *  - encima / debajo: antes o después de esa línea o de ese bloque (con su nota);
+ *  - izquierda / derecha de otro bloque: quedan lado a lado (los dos «al costado», de 1/2 si no
+ *    caben), como al poner un protocolo a la izquierda de una tabla: la tabla pasa a la derecha.
+ */
+export function llevarBloque(view: EditorView, pos: number, otro: number, donde: Destino): boolean {
+  const { state } = view
+  const doc = state.doc
+  const a = doc.nodeAt(pos)
+  const b = doc.nodeAt(otro)
+  if (!a || !b || !view.editable || pos === otro) return false
+  const $a = doc.resolve(pos)
+  const $b = doc.resolve(otro)
+  if ($a.depth !== 0 || $b.depth !== 0) return false
+  const ia = $a.index(0)
+  const { fin } = conNota(doc, ia, pos)
+  if (otro > pos && otro < fin) return false
+  // encima o debajo de un bloque que está en una fila lado a lado: antes o después de toda la fila
+  let ib = $b.index(0)
+  let iniB = otro
+  if (donde === 'encima' && alCostado(b)) {
+    while (ib > 0 && ib - 1 !== ia && alCostado(doc.child(ib - 1))) {
+      ib--
+      iniB -= doc.child(ib).nodeSize
+    }
+  }
+  let finB = conNota(doc, $b.index(0), otro).fin
+  if (donde === 'debajo' && alCostado(b)) {
+    let k = doc.resolve(finB).index(0)
+    while (k < doc.childCount && k !== ia && (alCostado(doc.child(k)) || (doc.child(k).type.name === 'paragraph' && doc.child(k).attrs.nota))) {
+      finB += doc.child(k).nodeSize
+      k++
+    }
+  }
+  const tr = state.tr
+  const lado = donde === 'izquierda' || donde === 'derecha'
+  if (lado) {
+    if (!tieneCaja(a) || !tieneCaja(b)) return false
+    const ca = cajaDe(a)
+    const cb = cajaDe(b)
+    let anchoA = ca.ancho < 100 ? ca.ancho : 50
+    let anchoB = cb.ancho < 100 ? cb.ancho : 50
+    if (anchoA + anchoB > 100) {
+      if (100 - anchoB >= Math.max(anchoMinimo(a), 20)) anchoA = 100 - anchoB
+      else anchoA = anchoB = 50
+    }
+    ponerAtributos(tr, pos, atributosDeCaja(a, { ancho: Math.max(anchoMinimo(a), anchoA), lugar: 'izquierda', costado: true }))
+    ponerAtributos(tr, otro, atributosDeCaja(b, { ancho: Math.max(anchoMinimo(b), anchoB), lugar: 'izquierda', costado: true }))
+  } else if (tieneCaja(a) && cajaDe(a).costado && !esLinea(b)) {
+    // encima o debajo de otro bloque: deja de estar al costado
+    ponerAtributos(tr, pos, atributosDeCaja(a, { ...cajaDe(a), costado: false }))
+  }
+  // a la izquierda: justo antes del otro; a la derecha: justo después (antes de su nota, que pasa a
+  // ser la nota de la fila); encima: antes; debajo: después del otro y de su nota
+  const destino = donde === 'izquierda' ? otro : donde === 'encima' ? iniB : donde === 'derecha' ? otro + b.nodeSize : finB
+  let posA = pos
+  if (!(destino >= pos && destino <= fin)) {
+    const contenido = tr.doc.slice(pos, fin).content
+    tr.delete(pos, fin)
+    posA = tr.mapping.map(destino)
+    tr.insert(posA, contenido)
+  }
+  // lado a lado (o al costado de unas líneas): una línea después, para escribir debajo o al lado
+  if (lado || alCostado(tr.doc.nodeAt(posA))) {
+    let k = tr.doc.resolve(posA).index(0)
+    let p = posA
+    while (k < tr.doc.childCount) {
+      const h = tr.doc.child(k)
+      if (!alCostado(h) && !(h.type.name === 'paragraph' && h.attrs.nota)) break
+      p += h.nodeSize
+      k++
+    }
+    if (k >= tr.doc.childCount || !esLinea(tr.doc.child(k))) tr.insert(p, state.schema.nodes.paragraph.create())
+  }
+  if (!tr.docChanged) return false
+  try {
+    tr.setSelection(NodeSelection.create(tr.doc, posA))
+  } catch {
+    /* queda donde la deje ProseMirror */
+  }
+  view.dispatch(tr.scrollIntoView())
   return true
 }
 

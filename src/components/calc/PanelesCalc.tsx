@@ -213,7 +213,7 @@ export function PanelesCalc() {
 let formatoGuardado: FormatoColor = 'hex'
 
 /** Casilla para escribir un color a mano en HEX, RGB o HSL. Se aplica con Enter o al salir. */
-function CasillaColor({ valor, formato, etiqueta, onCambio }: { valor: string; formato: FormatoColor; etiqueta: string; onCambio: (hex: string) => void }) {
+export function CasillaColor({ valor, formato, etiqueta, onCambio }: { valor: string; formato: FormatoColor; etiqueta: string; onCambio: (hex: string) => void }) {
   const mostrado = escribirColor(valor, formato)
   const [texto, setTexto] = useState(mostrado)
   const [malo, setMalo] = useState(false)

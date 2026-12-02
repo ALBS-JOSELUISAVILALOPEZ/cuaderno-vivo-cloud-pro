@@ -12,7 +12,7 @@ export function cerrarMenuCaja() {
   abierto?.cerrar()
 }
 
-const NOMBRES: Record<string, string> = {
+export const NOMBRES: Record<string, string> = {
   calcHoja: 'Calculadora',
   codeBlock: 'Bloque de código',
   table: 'Tabla',

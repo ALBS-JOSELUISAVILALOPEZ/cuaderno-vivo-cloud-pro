@@ -155,6 +155,9 @@ export const Figura = Node.create({
   },
 })
 
+type AsaFig = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
+const ASAS_FIG: AsaFig[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
+
 function VistaFigura({ node, updateAttributes, selected, deleteNode, editor }: ReactNodeViewProps) {
   const a = node.attrs as {
     src: string
@@ -198,7 +201,11 @@ function VistaFigura({ node, updateAttributes, selected, deleteNode, editor }: R
     return el.getBoundingClientRect().width / (el.offsetWidth || 1) || 1
   }
 
-  const iniciarResize = (e: React.MouseEvent, esquina: 'der' | 'izq' | 'abajo') => {
+  /**
+   * Asas en las 4 esquinas y los 4 lados (José, 2 dic 2026). Lados: ancho o alto; esquinas: las dos
+   * cosas. Con la proporción bloqueada, cualquier asa agranda o achica la imagen entera sin deformarla.
+   */
+  const iniciarResize = (e: React.MouseEvent, asa: AsaFig) => {
     e.preventDefault()
     e.stopPropagation()
     const x0 = e.clientX
@@ -206,21 +213,26 @@ function VistaFigura({ node, updateAttributes, selected, deleteNode, editor }: R
     const w0 = ancho
     const h0 = alto
     const esc = escalaPantalla()
+    const k = a.alineacion === 'centro' ? 2 : 1
     let w = w0
     let h = h0
     const mover = (ev: MouseEvent) => {
-      const dx = (ev.clientX - x0) / esc
+      const dx = ((ev.clientX - x0) / esc) * k
       const dy = (ev.clientY - y0) / esc
-      if (esquina === 'abajo' && !a.proporcion) {
-        h = Math.max(30, h0 + dy)
+      const wN = asa.includes('e') ? w0 + dx : asa.includes('w') ? w0 - dx : w0
+      const hN = asa.includes('s') ? h0 + dy : asa.includes('n') ? h0 - dy : h0
+      if (a.proporcion) {
+        // una sola medida manda: la del lado que se arrastra (en la esquina, la que más cambió, para agrandar o achicar)
+        const f = asa === 'n' || asa === 's' ? hN / h0 : asa === 'e' || asa === 'w' ? wN / w0 : Math.abs(wN / w0 - 1) > Math.abs(hN / h0 - 1) ? wN / w0 : hN / h0
+        w = Math.max(40, Math.min(anchoMax, w0 * f))
+        h = w * proporcionVisible
       } else {
-        w = Math.max(40, Math.min(anchoMax, w0 + (esquina === 'izq' ? -dx : dx)))
-        if (!a.proporcion) h = Math.max(30, h0 + dy)
+        w = Math.max(40, Math.min(anchoMax, wN))
+        h = Math.max(30, hN)
       }
       if (caja.current) {
         caja.current.style.width = `${w}px`
-        if (!a.proporcion || esquina === 'abajo') caja.current.style.height = `${h}px`
-        else caja.current.style.height = `${w * proporcionVisible}px`
+        caja.current.style.height = `${h}px`
       }
     }
     const soltar = () => {
@@ -366,13 +378,15 @@ function VistaFigura({ node, updateAttributes, selected, deleteNode, editor }: R
               {editAnot !== an.id && an.texto && <div className="cv-fig-anot-tip">{an.texto}</div>}
             </div>
           ))}
-          {selected && editable && (
-            <>
-              <span className="cv-fig-asa der" onMouseDown={(e) => iniciarResize(e, 'der')} />
-              <span className="cv-fig-asa izq" onMouseDown={(e) => iniciarResize(e, 'izq')} />
-              {!a.proporcion && <span className="cv-fig-asa abajo" onMouseDown={(e) => iniciarResize(e, 'abajo')} />}
-            </>
-          )}
+          {editable &&
+            ASAS_FIG.map((x) => (
+              <span
+                key={x}
+                className={`cv-fig-asa ${x}`}
+                title={x.length === 2 ? 'Arrastra la esquina para agrandar o achicar la imagen' : x === 'e' || x === 'w' ? 'Arrastra para hacerla más ancha o más angosta' : 'Arrastra para hacerla más alta o más baja'}
+                onMouseDown={(e) => iniciarResize(e, x)}
+              />
+            ))}
         </div>
       )}
       {a.mostrarLeyenda && (

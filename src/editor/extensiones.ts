@@ -19,6 +19,7 @@ import { SeleccionCaras } from './seleccionCaras'
 import { BordesBloque } from './extensions/bordesBloque'
 import { FlechasFuera } from './extensions/flechasFuera'
 import { Disposicion } from './extensions/disposicion'
+import { EstiloDeBloque } from './extensions/estiloBloque'
 import { VerificadorCodigo } from './extensions/verificadorCodigo'
 import { Figura } from './nodos/Figura'
 import { Adjunto, BloqueCodigo, Video } from './nodos/Medios'
@@ -96,6 +97,7 @@ export function crearExtensiones(opciones: { placeholder?: string } = {}): AnyEx
     BordesBloque,
     FlechasFuera,
     Disposicion,
+    EstiloDeBloque,
     AvisoLineaVacia.configure({ texto: opciones.placeholder ?? 'Haz clic y escribe…' }),
     Placeholder.configure({
       includeChildren: true,
