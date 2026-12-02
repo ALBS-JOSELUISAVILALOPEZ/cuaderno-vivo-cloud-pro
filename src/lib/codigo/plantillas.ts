@@ -1,5 +1,7 @@
 import { sinTildes } from "./catalogo";
 import { ACCIONES_MAS, GRUPO_BASE } from "./accionesMas";
+import { ACCIONES_JAVA } from "./accionesJava";
+import { ACCIONES_LENGUAJES } from "./accionesLenguajes";
 
 /**
  * Ayudas para «Crear fórmula» y las «acciones» guiadas de cada lenguaje.
@@ -1218,7 +1220,11 @@ for (const [lang, lista] of Object.entries(ACCIONES)) {
   const temas = GRUPO_BASE[lang] ?? {};
   for (const a of lista) a.grupo ??= temas[a.nombre];
 }
-for (const [lang, mas] of Object.entries(ACCIONES_MAS)) {
+for (const [lang, mas] of [
+  ...Object.entries(ACCIONES_MAS),
+  ...Object.entries(ACCIONES_JAVA),
+  ...Object.entries(ACCIONES_LENGUAJES),
+]) {
   const ya = new Set((ACCIONES[lang] ??= []).map((a) => a.nombre));
   ACCIONES[lang].push(...mas.filter((a) => !ya.has(a.nombre)));
 }

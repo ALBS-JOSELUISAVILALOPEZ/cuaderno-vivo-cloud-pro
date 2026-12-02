@@ -206,7 +206,28 @@ const MAL: [string, string, RegExp][] = [
   ["vbnet", "Sub X()\n    If a == 1 Then b = 2\nEnd Sub", /«==»/],
   ["vbnet", 'Sub X()\n    MsgBox "hola"\n', /no se cierra/],
   ["xml", "<a><b></a>", /no se cierra/],
+  ["xml", "<a href=x.html>ir</a>", /va entre comillas/],
+  ["bash", 'echo "(hola"\necho )', /Sobra/],
 ];
+
+describe("falsos errores corregidos (2 dic)", () => {
+  it("XML: un = dentro de comillas no es otro atributo", () => {
+    expect(
+      todo(
+        "xml",
+        '<meta name="viewport" content="width=device-width, initial-scale=1" />',
+      ),
+    ).toEqual([]);
+  });
+  it("Bash: las opciones de un case terminan en ) sin (", () => {
+    expect(
+      todo(
+        "bash",
+        'case "$1" in\n  cts) echo "CTS" ;;\n  a|b) echo "$(date)" ;;\n  *) echo "otra" ;;\nesac',
+      ),
+    ).toEqual([]);
+  });
+});
 
 describe("C++: #include no pide std::", () => {
   it("#include <vector> con std::vector no avisa", () => {

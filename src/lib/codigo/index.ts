@@ -85,6 +85,29 @@ const BASICO: Record<string, ConfigLexico> = {
   bash: { comillas: ['"', "'"], escape: "barra", pares: "()" },
 };
 
+/**
+ * Bash: en un case, cada opción termina en «)» sin «(» (cts) echo …). Se tapa ese «)» con un espacio
+ * (mismo largo, así las posiciones no cambian) para que no cuente como paréntesis de más.
+ */
+export function taparCaseBash(texto: string): string {
+  let dentro = 0;
+  return texto
+    .split("\n")
+    .map((linea) => {
+      if (/^\s*case\b.*\bin\s*(#.*)?$/.test(linea)) {
+        dentro++;
+        return linea;
+      }
+      if (dentro && /^\s*esac\b/.test(linea)) {
+        dentro--;
+        return linea;
+      }
+      if (!dentro) return linea;
+      return linea.replace(/^(\s*[^\s()#][^()\n]*?)\)/, (_, a: string) => `${a} `);
+    })
+    .join("\n");
+}
+
 function verificarXml(texto: string): Diagnostico[] {
   const d: Diagnostico[] = [];
   const pila: { n: string; a: number; b: number }[] = [];
@@ -96,8 +119,11 @@ function verificarXml(texto: string): Diagnostico[] {
     const [, cierra, nombre, attrs, sola] = m;
     const a = m.index;
     const b = a + m[0].length;
-    for (const at of attrs.matchAll(/\s([^\s=/>]+)\s*=\s*([^\s"'>][^\s>]*)/g))
-      d.push({
+    // cada atributo con su valor completo (así un «=» dentro de comillas no cuenta como otro atributo)
+    for (const at of attrs.matchAll(
+      /\s([^\s=/>]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s>]+))?/g,
+    ))
+      if (at[2] && !/^["']/.test(at[2])) d.push({
         desde: a,
         hasta: b,
         severidad: "error",
@@ -228,7 +254,11 @@ function revisar(lenguaje: string, texto: string): Diagnostico[] {
       const cfg = BASICO[lenguaje];
       return cfg
         ? [
-            ...analizarLexico(texto, cfg, "el código").diagnosticos,
+            ...analizarLexico(
+              lenguaje === "bash" ? taparCaseBash(texto) : texto,
+              cfg,
+              "el código",
+            ).diagnosticos,
             ...comillasTipograficas(texto, "El código"),
           ]
         : [];
