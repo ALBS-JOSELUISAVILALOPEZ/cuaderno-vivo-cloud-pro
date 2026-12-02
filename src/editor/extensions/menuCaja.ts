@@ -1,5 +1,6 @@
 import type { EditorView } from '@tiptap/pm/view'
 import { FRACCIONES, agregarNota, anchoMinimo, cajaDe, escribirAlCostado, ponerCaja, tieneCaja, type Lugar } from './disposicion'
+import { ponerFilaCentro, TIPOS_CENTRO } from '../nodos/FilaCentro'
 
 /**
  * Menú «Ancho y lugar» de un bloque: se abre desde la pastilla ⇔ que aparece al pasar el mouse por
@@ -157,7 +158,7 @@ export function abrirMenuCaja(view: EditorView, pos0: number, ancla: HTMLElement
     ch.disabled = c.ancho >= 100 || c.lugar === 'centro'
     ch.addEventListener('change', () => cambiar({ costado: ch.checked }))
     const txt = document.createElement('span')
-    txt.innerHTML = 'Usar el espacio de al lado<small>Texto u otro bloque al costado. Con «Centro» no hay espacio de al lado.</small>'
+    txt.innerHTML = 'Usar el espacio de al lado<small>Texto u otro bloque al costado. Al centro, usa «Centro con texto a los dos lados».</small>'
     lado.append(ch, txt)
     cuerpo.append(lado)
 
@@ -177,6 +178,15 @@ export function abrirMenuCaja(view: EditorView, pos0: number, ancla: HTMLElement
         cerrar()
         if (z) escribirAlCostado(view, z.pos)
       }),
+      ...(tipo && TIPOS_CENTRO.includes(tipo) && view.state.doc.resolve(pos).depth === 0
+        ? [
+            boton('▥ Centro con texto a los dos lados', 'Tres columnas: texto a la izquierda, el bloque y texto a la derecha', () => {
+              const y = nodo()
+              cerrar()
+              if (y) ponerFilaCentro(view, y.pos, cajaDe(y.n).ancho)
+            }),
+          ]
+        : []),
       boton('＋ Nota debajo', 'Nota como en los artículos: «Nota. Extraído de…»', () => {
         const y = nodo()
         cerrar()

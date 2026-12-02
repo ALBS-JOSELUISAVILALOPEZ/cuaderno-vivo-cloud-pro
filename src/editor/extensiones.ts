@@ -27,6 +27,7 @@ import { CalculadoraNodo } from './nodos/Calculadora'
 import { CalcAviso, CalcDato, CalcFila, CalcHoja, CalcTexto } from './nodos/CalcPartes'
 import { Esquema } from './nodos/Esquema'
 import { IndiceCuaderno } from './nodos/IndiceCuaderno'
+import { CentroFila, FilaCentro, LadoTexto } from './nodos/FilaCentro'
 
 /** Todas las extensiones del editor de una cara (el mismo esquema para todas). */
 export function crearExtensiones(opciones: { placeholder?: string } = {}): AnyExtension[] {
@@ -87,6 +88,9 @@ export function crearExtensiones(opciones: { placeholder?: string } = {}): AnyEx
     CalcAviso,
     Esquema,
     IndiceCuaderno,
+    FilaCentro,
+    LadoTexto,
+    CentroFila,
     AtributosBloque,
     TeclasMargen,
     TabSinSalir,

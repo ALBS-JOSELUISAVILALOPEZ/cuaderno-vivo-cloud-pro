@@ -122,10 +122,15 @@ const claveEstilo = new PluginKey<DecorationSet>('estiloBloque')
 
 function decorar(state: EditorState): DecorationSet {
   const decos: Decoration[] = []
-  state.doc.forEach((n, pos) => {
+  const poner = (n: PMNode, pos: number) => {
     if (!tieneEstilo(n)) return
     const css = cssEstilo(estiloSano(n.attrs.estilo))
     if (css) decos.push(Decoration.node(pos, pos + n.nodeSize, { class: 'cv-con-estilo', style: css }))
+  }
+  state.doc.forEach((n, pos) => {
+    poner(n, pos)
+    // el bloque del centro de una fila con texto a los dos lados
+    if (n.type.name === 'filaCentro' && n.childCount === 3 && n.child(1).firstChild) poner(n.child(1).firstChild!, pos + 1 + n.child(0).nodeSize + 1)
   })
   return DecorationSet.create(state.doc, decos)
 }

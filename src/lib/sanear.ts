@@ -17,8 +17,10 @@ import type { Schema } from '@tiptap/pm/model'
  *   7 = ancho y lugar de los bloques (atributo «caja»: 1/2, 1/3…, izquierda/centro/derecha, al
  *       costado) y nota debajo de un bloque (atributo «nota» del párrafo)
  *   8 = avance de los ejercicios de Mis niveles en su propia fila de la nube (ejercicios)
+ *   9 = estilo de los bloques (atributo «estilo»: letra, fuente, colores, borde) y bloque al centro
+ *       con texto a los dos lados (filaCentro, ladoTexto, centroFila)
  */
-export const ESQUEMA_APP = 8
+export const ESQUEMA_APP = 9
 
 export const MENSAJE_APP_ANTIGUA = 'La nube tiene datos de una versión más nueva de la app. Recarga la página (Ctrl + F5) para usarla; no se subió ni se bajó nada.'
 

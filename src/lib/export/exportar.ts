@@ -106,6 +106,9 @@ code{background:#e2e8f0;border-radius:4px;padding:0 4px;font-family:"JetBrains M
 .cv-repregunta{border:2px dashed #f59e0b;border-radius:10px;background:#fffbeb;padding:6px 12px;margin:.6em 0}
 .cv-repregunta-titulo{font-weight:700;color:#92400e}
 .cv-repregunta-titulo::before{content:"❓ Repregunta: "}
+.cv-fila-tres{display:grid;grid-template-columns:minmax(0,1fr) var(--fila-centro,50%) minmax(0,1fr);column-gap:14px;align-items:start;margin:.4em 0}.cv-fila-lado,.cv-fila-centro{min-width:0}.cv-fila-centro>*{margin-top:0;margin-bottom:0;max-width:100%}
+.cv-ancho-bloque{width:var(--caja-ancho);max-width:100%;box-sizing:border-box}.cv-ancho-bloque[data-caja-lugar=centro]{margin-left:auto;margin-right:auto}.cv-ancho-bloque[data-caja-lugar=derecha]{margin-left:auto;margin-right:0}
+.cv-ancho-bloque[data-caja-costado]{float:left;width:calc(var(--caja-ancho) - 12px);margin-right:12px}.cv-ancho-bloque[data-caja-costado][data-caja-lugar=derecha]{float:right;margin-left:12px;margin-right:0}
 .cv-nota{background:linear-gradient(transparent 60%,#fde68a 60%);cursor:help}
 .cv-comentario{background:#fef3c7;border-bottom:2px solid #f59e0b}
 .cv-hashtag{color:#0369a1;font-weight:600}

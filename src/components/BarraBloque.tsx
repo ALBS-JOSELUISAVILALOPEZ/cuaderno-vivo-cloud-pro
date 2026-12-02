@@ -4,7 +4,7 @@ import type { EditorState } from '@tiptap/pm/state'
 import { NodeSelection } from '@tiptap/pm/state'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { useEditorState } from '@tiptap/react'
-import { ArrowDown, ArrowLeftToLine, ArrowRightToLine, ArrowUp, Columns2, Palette, StickyNote, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeftToLine, ArrowRightToLine, ArrowUp, Columns2, Columns3, Palette, StickyNote, Trash2, X } from 'lucide-react'
 import { Flotante } from './Flotante'
 import { CasillaColor } from './calc/PanelesCalc'
 import { FUENTES, pilaFuente } from '../lib/paper'
@@ -12,6 +12,7 @@ import type { FormatoColor } from '../lib/colores'
 import { abrirMenuCaja, NOMBRES } from '../editor/extensions/menuCaja'
 import { agregarNota, cajaDe, moverBloque, ponerCaja, type Lugar } from '../editor/extensions/disposicion'
 import { borrarBloque } from '../editor/extensions/bordesBloque'
+import { filaDe, ponerFilaCentro, quitarFilaCentro, TIPOS_CENTRO } from '../editor/nodos/FilaCentro'
 import {
   cambiarLetra,
   estiloDe,
@@ -24,9 +25,18 @@ import {
   type EstiloBloque,
 } from '../editor/extensions/estiloBloque'
 
-/** El bloque (hijo directo de la cara) donde está el cursor o que está seleccionado entero. */
-export function bloqueActual(state: EditorState): { pos: number; node: PMNode } | null {
+/**
+ * El bloque (hijo directo de la cara) donde está el cursor o que está seleccionado entero. Si es el
+ * bloque del centro de una fila con texto a los dos lados, también dice dónde está la fila.
+ */
+export function bloqueActual(state: EditorState): { pos: number; node: PMNode; fila?: number } | null {
   const sel = state.selection
+  const f = filaDe(state.doc, sel.from)
+  if (f) {
+    const inner = state.doc.nodeAt(f.bloque)
+    if (inner && tieneEstilo(inner) && sel.from >= f.bloque && sel.to <= f.bloque + inner.nodeSize) return { pos: f.bloque, node: inner, fila: f.fila }
+    return null
+  }
   if (sel instanceof NodeSelection && sel.$from.depth === 0 && tieneEstilo(sel.node)) return { pos: sel.from, node: sel.node }
   const $f = sel.$from
   if ($f.depth < 1) return null
@@ -63,8 +73,9 @@ export function BarraBloque({ editor }: { editor: Editor }) {
     selector: () => {
       const x = bloqueActual(editor.state)
       if (!x) return null
-      const i = editor.state.doc.resolve(x.pos).index(0)
+      const i = editor.state.doc.resolve(x.fila ?? x.pos).index(0)
       return {
+        enFila: x.fila != null,
         tipo: x.node.type.name,
         estilo: JSON.stringify(estiloDe(x.node)),
         caja: JSON.stringify(cajaDe(x.node)),
@@ -93,8 +104,25 @@ export function BarraBloque({ editor }: { editor: Editor }) {
   const conLetra = !SIN_LETRA.has(b.tipo)
   const letra = estilo.letra ?? 100
   const nombre = NOMBRES[b.tipo] ?? 'Bloque'
+  const fila = () => bloqueActual(editor.state)?.fila ?? null
+  // en una fila con texto a los dos lados, mover o subir y bajar es mover la fila entera
+  const deFila = (f: (p: number) => unknown) => {
+    const q = fila() ?? pos()
+    if (q != null && view.editable) f(q)
+  }
   const lugar = (l: Lugar) =>
-    hacer((p) => ponerCaja(view, p, caja.ancho >= 100 ? { ancho: 50, lugar: l, costado: l !== 'centro' } : { lugar: l }))
+    hacer((p) => {
+      if (b.enFila) {
+        if (l === 'centro') return
+        // sale de la fila y queda a ese lado, con el texto al costado
+        quitarFilaCentro(view, p)
+        const q = bloqueActual(editor.state)?.pos
+        if (q != null) ponerCaja(view, q, { lugar: l, costado: true })
+        return
+      }
+      ponerCaja(view, p, caja.ancho >= 100 ? { ancho: 50, lugar: l, costado: l !== 'centro' } : { lugar: l })
+    })
+  const filaTres = () => hacer((p) => (b.enFila ? quitarFilaCentro(view, p) : ponerFilaCentro(view, p, caja.ancho)))
 
   return (
     <div className="cv-grupo cv-barra-tabla cv-barra-bloque" role="group" aria-label={`Opciones: ${nombre}`}>
@@ -118,29 +146,43 @@ export function BarraBloque({ editor }: { editor: Editor }) {
         </Btn>
       </span>
       <span className="sep" />
-      <Btn titulo="Ancho y lugar: todo, 1/2, 1/3…; texto u otro bloque al costado" onClick={(el) => hacer((p) => abrirMenuCaja(view, p, el))}>
-        <Columns2 size={15} />
-      </Btn>
-      <Btn titulo="A la izquierda (texto al costado derecho)" activo={caja.ancho < 100 && caja.lugar === 'izquierda'} onClick={() => lugar('izquierda')}>
+      {!b.enFila && (
+        <Btn titulo="Ancho y lugar: todo, 1/2, 1/3…; texto u otro bloque al costado" onClick={(el) => hacer((p) => abrirMenuCaja(view, p, el))}>
+          <Columns2 size={15} />
+        </Btn>
+      )}
+      <Btn titulo="A la izquierda (texto al costado derecho)" activo={!b.enFila && caja.ancho < 100 && caja.lugar === 'izquierda'} onClick={() => lugar('izquierda')}>
         <ArrowLeftToLine size={15} />
       </Btn>
-      <Btn titulo="Al centro" activo={caja.ancho < 100 && caja.lugar === 'centro'} onClick={() => lugar('centro')}>
+      <Btn titulo="Al centro" activo={b.enFila || (caja.ancho < 100 && caja.lugar === 'centro')} onClick={() => lugar('centro')}>
         <span className="cv-btn-letra">⇹</span>
       </Btn>
-      <Btn titulo="A la derecha (texto al costado izquierdo)" activo={caja.ancho < 100 && caja.lugar === 'derecha'} onClick={() => lugar('derecha')}>
+      <Btn titulo="A la derecha (texto al costado izquierdo)" activo={!b.enFila && caja.ancho < 100 && caja.lugar === 'derecha'} onClick={() => lugar('derecha')}>
         <ArrowRightToLine size={15} />
       </Btn>
-      <Btn titulo="Subir el bloque (pasa encima de la línea o del bloque de arriba)" deshabilitado={b.primero} onClick={() => hacer((p) => moverBloque(view, p, -1))}>
+      {TIPOS_CENTRO.includes(b.tipo) && (
+        <Btn
+          titulo={b.enFila ? 'Quitar el texto de los lados (el texto queda arriba y abajo del bloque)' : 'Al centro con texto a los dos lados (tres columnas: texto, bloque, texto)'}
+          activo={b.enFila}
+          onClick={filaTres}
+        >
+          <Columns3 size={15} />
+        </Btn>
+      )}
+      <Btn titulo="Subir el bloque (pasa encima de la línea o del bloque de arriba)" deshabilitado={b.primero} onClick={() => deFila((p) => moverBloque(view, p, -1))}>
         <ArrowUp size={15} />
       </Btn>
-      <Btn titulo="Bajar el bloque (pasa debajo de la línea o del bloque de abajo)" deshabilitado={b.ultimo} onClick={() => hacer((p) => moverBloque(view, p, 1))}>
+      <Btn titulo="Bajar el bloque (pasa debajo de la línea o del bloque de abajo)" deshabilitado={b.ultimo} onClick={() => deFila((p) => moverBloque(view, p, 1))}>
         <ArrowDown size={15} />
       </Btn>
       <span className="sep" />
-      <Btn titulo="Nota debajo del bloque («Nota. Extraído de…»)" onClick={() => hacer((p) => agregarNota(view, p))}>
+      <Btn titulo="Nota debajo del bloque («Nota. Extraído de…»)" onClick={() => deFila((p) => agregarNota(view, p))}>
         <StickyNote size={15} />
       </Btn>
-      <Btn titulo={`Eliminar ${nombre.toLowerCase()} (Ctrl+Z lo devuelve)`} onClick={() => hacer((p) => borrarBloque(view, p))}>
+      <Btn
+        titulo={b.enFila ? `Eliminar ${nombre.toLowerCase()} (el texto de los lados se queda; Ctrl+Z lo devuelve)` : `Eliminar ${nombre.toLowerCase()} (Ctrl+Z lo devuelve)`}
+        onClick={() => hacer((p) => (b.enFila ? quitarFilaCentro(view, p, true) : borrarBloque(view, p)))}
+      >
         <Trash2 size={15} />
       </Btn>
       {estiloAbierto && (

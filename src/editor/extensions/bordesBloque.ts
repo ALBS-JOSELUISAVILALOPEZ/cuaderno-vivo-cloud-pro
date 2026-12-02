@@ -8,6 +8,7 @@ import { pasarACara } from './entreCaras'
 import { abrirMenuCaja } from './menuCaja'
 import { anchoMinimo, cajaDe, esLinea, llevarBloque, ponerCaja, tieneCaja, type Destino } from './disposicion'
 import { estiloDe, ponerEstilo, SIN_LETRA, LETRA_MAX, LETRA_MIN, TIPOS_ESTILO } from './estiloBloque'
+import { ANCHO_CENTRO_MAX, ANCHO_CENTRO_MIN, anchoFila, filaDe } from '../nodos/FilaCentro'
 
 /**
  * Bordes de los bloques (calculadora, bloque de código, esquema, imagen, tabla, protocolo…).
@@ -355,7 +356,9 @@ class AsasBordes {
     this.guia = document.createElement('div')
     this.guia.className = 'cv-mover-guia'
     this.capa.append(this.arriba, this.abajo, ...ASAS_TAM.map((a) => this.tams[a]), this.lugar, this.mano, this.cartel, this.guia)
-    this.cont = view.dom.parentElement
+    // la capa va en la hoja (no en el área del texto, que recorta lo que sale de ella): así la mano y
+    // la pastilla pueden ir en el margen, a la izquierda del bloque, sin tapar su contenido
+    this.cont = (view.dom.closest('.cv-pagina') as HTMLElement | null) ?? view.dom.parentElement
     this.cont?.appendChild(this.capa)
     view.dom.addEventListener('mousemove', this.mover)
     this.capa.addEventListener('mouseenter', this.quedarse)
@@ -398,9 +401,19 @@ class AsasBordes {
     if (!el) return
     let pos = -1
     this.view.state.doc.forEach((n, p) => {
-      if (pos < 0 && esBloque(n) && this.view.nodeDOM(p) === el) pos = p
+      if (pos >= 0 || this.view.nodeDOM(p) !== el) return
+      if (TIPOS_BLOQUE.has(n.type.name)) pos = p
+      else if (n.type.name === 'filaCentro' && n.childCount === 3) {
+        // fila con texto a los dos lados: las asas son del bloque del centro (si el mouse está en él)
+        const q = p + 1 + n.child(0).nodeSize + 1
+        const interior = this.view.nodeDOM(q)
+        if (interior instanceof HTMLElement && interior.contains(e.target as Node)) {
+          pos = q
+          el = interior
+        }
+      }
     })
-    if (pos < 0) {
+    if (pos < 0 || !el) {
       if (this.pos != null) this.salir()
       return
     }
@@ -425,18 +438,22 @@ class AsasBordes {
     this.arriba.style.top = `${top - 9}px`
     this.abajo.style.top = `${top + alto + 1}px`
     const n = this.pos != null ? this.view.state.doc.nodeAt(this.pos) : null
+    const enFila = this.pos != null && this.view.state.doc.resolve(this.pos).depth > 0
     // (en un bloque partido, el cambio llega también a sus otras partes)
-    this.lugar.hidden = !tieneCaja(n)
+    this.lugar.hidden = !tieneCaja(n) || enFila
+    this.arriba.hidden = enFila
+    this.abajo.hidden = enFila
     // sobre el borde de arriba del bloque, a la izquierda; si el bloque es alto y su parte de arriba
     // no se ve, baja con la vista (siempre a la mano, sin ir hasta el borde)
+    // la mano ⠿ y la pastilla ⇔ van a la izquierda del bloque, fuera de él (en el margen), una debajo
+    // de la otra, para no tapar su contenido (antes la pastilla tapaba la primera celda de una tabla)
     const visibleArriba = (Math.max(r.top, 8) - rc.top) / esc
-    const y = Math.min(Math.max(top - 11, visibleArriba), top + alto - 22)
-    this.lugar.style.left = `${left + 42}px`
-    this.lugar.style.top = `${Math.max(top - 11, y)}px`
-    // la mano para mover, junto a la pastilla (no en bloques partidos entre caras)
+    const y = Math.max(top, Math.min(visibleArriba, top + alto - 48))
     this.mano.hidden = !tieneCaja(n) || !!n?.attrs.splitId
-    this.mano.style.left = `${left + 12}px`
-    this.mano.style.top = `${Math.max(top - 11, y)}px`
+    this.mano.style.left = `${left - 30}px`
+    this.mano.style.top = `${y}px`
+    this.lugar.style.left = `${left - 30}px`
+    this.lugar.style.top = `${this.mano.hidden ? y : y + 26}px`
     // asas de tamaño: en las esquinas y en el medio de cada lado (la imagen y la calculadora tienen las suyas)
     const conTam = !!n && TIPOS_ESTILO.includes(n.type.name) && n.type.name !== 'figura'
     const conLetra = conTam && !SIN_LETRA.has(n!.type.name)
@@ -480,11 +497,16 @@ class AsasBordes {
     const esc = rc.width / (dom.offsetWidth || 1) || 1
     const anchoCara = (dom.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) * esc
     const r0 = el.getBoundingClientRect()
-    const c0 = cajaDe(n)
+    // el bloque del centro de una fila con texto a los dos lados: su ancho es el de la columna del medio
+    const f = filaDe(view.state.doc, pos)
+    const fila = f && f.bloque === pos ? f : null
+    const elFila = fila ? view.nodeDOM(fila.fila) : null
+    const c0 = fila ? { ancho: Number(fila.nodo.attrs.ancho) || 50, lugar: 'centro' as const, costado: false } : cajaDe(n)
     const l0 = estiloDe(n).letra ?? 100
     const conLetra = !SIN_LETRA.has(n.type.name)
     const centro = c0.lugar === 'centro' && c0.ancho < 100
-    const min = anchoMinimo(n)
+    const min = fila ? ANCHO_CENTRO_MIN : anchoMinimo(n)
+    const max = fila ? ANCHO_CENTRO_MAX : 100
     const x0 = e.clientX
     const y0 = e.clientY
     let ancho = c0.ancho
@@ -509,9 +531,10 @@ class AsasBordes {
         ancho = c0.ancho * f
         if (conLetra) letra = l0 * f
       }
-      ancho = Math.round(Math.max(min, Math.min(100, ancho)))
+      ancho = Math.round(Math.max(min, Math.min(max, ancho)))
       letra = Math.round(Math.max(LETRA_MIN, Math.min(LETRA_MAX, letra)) / 5) * 5
-      el.style.width = ancho < 100 ? `${ancho}%` : ''
+      if (elFila instanceof HTMLElement) elFila.style.setProperty('--fila-centro', `${ancho}%`)
+      else el.style.width = ancho < 100 ? `${ancho}%` : ''
       el.style.fontSize = conLetra && letra !== 100 ? `${letra}%` : ''
       const p = this.aCapa(ev.clientX, ev.clientY)
       this.cartel.textContent = conLetra && asa !== 'e' && asa !== 'w' ? `${ancho} % · letra ${letra} %` : `${ancho} % del ancho`
@@ -526,8 +549,10 @@ class AsasBordes {
       this.cartel.classList.remove('visible')
       el.style.width = estAncho
       el.style.fontSize = estLetra
+      if (elFila instanceof HTMLElement) elFila.style.removeProperty('--fila-centro')
       if (view.state.doc.nodeAt(pos) !== n) return
-      const nueva = ancho !== c0.ancho ? ponerCaja(view, pos, { ancho }) : pos
+      let nueva: number | null = pos
+      if (ancho !== c0.ancho) nueva = fila ? (anchoFila(view, pos, ancho), pos) : ponerCaja(view, pos, { ancho })
       if (conLetra && letra !== l0 && nueva != null) ponerEstilo(view, nueva, { letra })
     }
     window.addEventListener('pointermove', mover)
@@ -543,7 +568,9 @@ class AsasBordes {
     e.preventDefault()
     e.stopPropagation()
     const view = this.view
-    const pos = this.pos
+    // en una fila con texto a los dos lados se mueve la fila entera
+    const f = filaDe(view.state.doc, this.pos)
+    const pos = f ? f.fila : this.pos
     const n = view.state.doc.nodeAt(pos)
     const el = view.nodeDOM(pos)
     if (!n || !(el instanceof HTMLElement)) return

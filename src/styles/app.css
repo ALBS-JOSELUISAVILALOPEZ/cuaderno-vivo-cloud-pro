@@ -7741,3 +7741,49 @@ pre.cv-ej-sol {
   font: 600 10.5px/1 system-ui, sans-serif;
   white-space: nowrap;
 }
+
+/* ───────── Bloque al centro con texto a los dos lados: tres columnas ───────── */
+.cv-pm > .cv-fila-tres {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--fila-centro, 50%) minmax(0, 1fr);
+  column-gap: 14px;
+  align-items: start;
+  margin: 0.4em 0;
+  clear: both;
+}
+.cv-fila-lado {
+  min-width: 0;
+  min-height: 1.5em;
+  border-radius: 4px;
+  outline: 1px dashed transparent;
+  outline-offset: 2px;
+  transition: outline-color 0.12s;
+}
+/* al editar se ve dónde termina cada lado */
+.cv-pm[contenteditable='true'] .cv-fila-tres:hover > .cv-fila-lado,
+.cv-pm[contenteditable='true'] .cv-fila-lado:focus-within {
+  outline-color: color-mix(in srgb, var(--acento) 35%, transparent);
+}
+.cv-fila-centro {
+  min-width: 0;
+}
+.cv-fila-centro > * {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+  max-width: 100%;
+}
+.cv-fila-centro :is(img, video, iframe, svg) {
+  max-width: 100%;
+}
+/* escondidas no atajan clics (si no, tapaban el contenido del último bloque por el que pasó el mouse) */
+.cv-asas-bloque:not(.visible):not(.estirando):not(.moviendo) :is(.cv-asa-tam, .cv-asa-mano, .cv-asa-caja, .cv-asa-borde) {
+  pointer-events: none;
+}
+.cv-fila-centro table,
+.cv-fila-centro > :is(.tableWrapper, .cv-figura, figure) {
+  margin-left: auto;
+  margin-right: auto;
+}
+.cv-pagina:has(> .cv-area .ProseMirror[contenteditable='false']) > .cv-asas-bloque {
+  display: none;
+}

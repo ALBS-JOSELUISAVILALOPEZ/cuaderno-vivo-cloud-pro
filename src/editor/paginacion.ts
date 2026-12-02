@@ -184,6 +184,8 @@ type Corte = { tipo: 'nada' } | { tipo: 'imposible' } | { tipo: 'corte'; pos: nu
 
 /** El bloque flota al costado (con texto u otro bloque a su lado). */
 const alCostadoDOM = (el: HTMLElement) => el.hasAttribute('data-caja-costado') || el.getAttribute('data-ajuste') === 'costado'
+/** Bloque al centro con texto a los dos lados: no se parte (sus columnas irían a caras distintas). */
+const esFilaDOM = (el: HTMLElement) => el.classList.contains('cv-fila-tres')
 
 export function buscarCorte(view: EditorView, limite: number): Corte {
   const doc = view.state.doc
@@ -204,6 +206,7 @@ export function buscarCorte(view: EditorView, limite: number): Corte {
         // un bloque «al costado» no se parte: pasa entero a la cara siguiente (si allí cabe). Partido,
         // el espacio de su costado quedaba sin poder escribirse (lo de al lado iría entre sus mitades).
         if (i > 0 && alCostadoDOM(el) && c.alto <= limite) return { tipo: 'corte', pos }
+        if (esFilaDOM(el)) return i > 0 ? { tipo: 'corte', pos } : { tipo: 'imposible' }
         const d = corteDentro(view, nodo, pos, limite, m)
         if (d != null) return { tipo: 'corte', pos: d }
         return i > 0 ? { tipo: 'corte', pos } : { tipo: 'imposible' }
@@ -715,7 +718,7 @@ function aspirar(caraId: string, ed: Editor, limite: number) {
   const entero = altoP + margen <= libre - 1
   let mover = entero
   // un bloque al costado no se trae a pedazos (se partiría y su costado no se podría escribir)
-  if (!mover && !primero.isAtom && !alCostadoDOM(elP)) {
+  if (!mover && !primero.isAtom && !alCostadoDOM(elP) && !esFilaDOM(elP)) {
     // ¿cabe al menos la primera línea (o fila)? entonces se trae y el corte vuelve a partir el resto
     // (más el relleno y el borde inferior de los contenedores, que también ocupan sitio al unirse)
     mover = primeraUnidad(sig.view, primero, 0, mS) + pieContenedor(sig.view, primero, 0, mS) + margen + 2 <= libre
