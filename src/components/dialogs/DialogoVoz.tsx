@@ -6,7 +6,7 @@ import { editorDestino } from './util'
 import { carasDeCuaderno, getStore, numeracion, useStore } from '../../store/useStore'
 import { textoPlano } from '../../lib/indice'
 import { escribirClave } from '../../lib/storage'
-import { cambiarEnVivo, esMultilingue, estadoVoz, generoDeVoz, idiomaDeVoz, leerEnVoz, leerTexto, pararVoz, pausarVoz, prefVoz, reanudarVoz, suscribirVoz, vocesDisponibles, type PrefVoz } from '../../lib/voz'
+import { cambiarEnVivo, esMultilingue, estadoVoz, fragmentoEn, generoDeVoz, idiomaDeVoz, lecturaActual, lecturaGuardada, leerEnVoz, leerTexto, pararVoz, pausarVoz, prefVoz, reanudarVoz, suscribirVoz, vocesDisponibles, type PrefVoz } from '../../lib/voz'
 
 export const useEstadoVoz = () => useSyncExternalStore(suscribirVoz, estadoVoz, estadoVoz)
 
@@ -83,6 +83,17 @@ export function DialogoVoz() {
     getStore().cerrarDialogo()
   }
   const probar = () => leerEnVoz('Hola, así sueno leyendo tu cuaderno.', undefined, p)
+  // la lectura que quedó a medias (en esta sesión o la última vez que abriste la app)
+  const aMedias = useMemo(() => {
+    const l = lecturaActual()
+    if (l.texto && l.pos > 0 && l.pos < l.texto.trim().length) return { texto: l.texto, pos: l.pos, idioma: l.idioma }
+    return lecturaGuardada()
+  }, [])
+  const seguir = () => {
+    if (!aMedias) return
+    leerTexto(aMedias.texto, aMedias.pos, { idioma: aMedias.idioma, mostrar: true })
+    getStore().cerrarDialogo()
+  }
 
   return (
     <Modal
@@ -102,6 +113,11 @@ export function DialogoVoz() {
           {estado === 'leyendo' && (
             <button className="btn" onClick={pausarVoz}>
               <Pause size={14} /> Pausar
+            </button>
+          )}
+          {estado === 'parado' && aMedias && (
+            <button className="btn" onClick={seguir} title={`Sigue desde «${fragmentoEn(aMedias.texto, aMedias.pos, 50)}»`}>
+              <Play size={14} /> Seguir donde me quedé ({Math.round((aMedias.pos / aMedias.texto.length) * 100)} %)
             </button>
           )}
           {estado === 'pausado' ? (

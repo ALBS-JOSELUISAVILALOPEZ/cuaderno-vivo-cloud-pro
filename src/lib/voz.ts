@@ -65,6 +65,10 @@ export interface PrefVoz {
   tono: number
   /** Voz preferida para cada idioma («es», «en»…) cuando la voz es automática. */
   vozPorIdioma?: Record<string, string>
+  /** Acento de cada idioma («en» → «en-US»); se usa si no elegiste una voz exacta. */
+  acento?: Record<string, string>
+  /** Voz de mujer u hombre para cada idioma; se usa si no elegiste una voz exacta. */
+  generoPorIdioma?: Record<string, 'mujer' | 'hombre'>
 }
 export const PREF_VOZ: PrefVoz = { voz: '', velocidad: 1, volumen: 1, tono: 1 }
 
@@ -139,6 +143,46 @@ export function detectarIdioma(texto: string): string {
   return mejor
 }
 
+/** Nombre del país o región de un acento («en-US» → «Estados Unidos»). */
+export const REGIONES: Record<string, string> = {
+  'en-US': 'Estados Unidos',
+  'en-GB': 'Reino Unido',
+  'en-AU': 'Australia',
+  'en-CA': 'Canadá',
+  'en-IN': 'India',
+  'en-IE': 'Irlanda',
+  'en-NZ': 'Nueva Zelanda',
+  'en-ZA': 'Sudáfrica',
+  'en-SG': 'Singapur',
+  'en-PH': 'Filipinas',
+  'es-PE': 'Perú',
+  'es-MX': 'México',
+  'es-ES': 'España',
+  'es-US': 'Estados Unidos',
+  'es-419': 'Latinoamérica',
+  'es-AR': 'Argentina',
+  'es-CO': 'Colombia',
+  'es-CL': 'Chile',
+  'es-VE': 'Venezuela',
+  'es-EC': 'Ecuador',
+  'es-BO': 'Bolivia',
+  'es-UY': 'Uruguay',
+  'pt-BR': 'Brasil',
+  'pt-PT': 'Portugal',
+  'fr-FR': 'Francia',
+  'fr-CA': 'Canadá',
+}
+/** «en_US» o «en-us» → «en-US». */
+export const normalizarLang = (l: string) => {
+  const [a, b] = l.replace('_', '-').split('-')
+  return b ? `${a.toLowerCase()}-${b.length === 2 ? b.toUpperCase() : b}` : a.toLowerCase()
+}
+/** Acentos que tienen voz en este navegador para un idioma, con su nombre. */
+export function acentosDe(idioma: string, voces = vocesDisponibles()): { lang: string; nombre: string }[] {
+  const vistos = [...new Set(voces.filter((v) => idiomaDeVoz(v) === idioma && !esMultilingue(v)).map((v) => normalizarLang(v.lang)))]
+  return vistos.map((lang) => ({ lang, nombre: REGIONES[lang] ?? lang })).sort((a, z) => a.nombre.localeCompare(z.nombre, 'es'))
+}
+
 const LANG_DE: Record<string, string> = { es: 'es-PE', en: 'en-US', pt: 'pt-BR', fr: 'fr-FR', it: 'it-IT', de: 'de-DE', ru: 'ru-RU', ko: 'ko-KR', ja: 'ja-JP', zh: 'zh-CN', ar: 'ar-SA', hi: 'hi-IN', nl: 'nl-NL', pl: 'pl-PL', tr: 'tr-TR' }
 
 /** La mejor voz para un idioma: la que elegiste para ese idioma, o una «Natural» u «Online», o la primera. */
@@ -150,12 +194,27 @@ export function mejorVozPara(idioma: string): SpeechSynthesisVoice | undefined {
     if (v) return v
   }
   const del = voces.filter((v) => idiomaDeVoz(v) === idioma)
+  const acento = pref.acento?.[idioma]
+  const genero = pref.generoPorIdioma?.[idioma]
+  const lang = (v: SpeechSynthesisVoice) => normalizarLang(v.lang)
   const puntos = (v: SpeechSynthesisVoice) =>
-    (idioma === 'es' && v.lang === 'es-PE' ? 8 : 0) +
+    // lo que elegiste pesa más que todo lo demás
+    (acento && lang(v) === acento ? 40 : 0) +
+    (genero && generoDeVoz(v) === genero ? 20 : 0) +
+    (idioma === 'es' && lang(v) === 'es-PE' ? 8 : 0) +
     (idioma === 'es' && /es-(419|US|MX)/i.test(v.lang) ? 4 : 0) +
+    // el inglés, por defecto, con acento de Estados Unidos
+    (idioma === 'en' && lang(v) === 'en-US' ? 6 : 0) +
     (/natural|online|neural/i.test(v.name) ? 3 : 0) +
     (v.localService ? 0 : 1)
   return del.sort((a, z) => puntos(z) - puntos(a))[0]
+}
+
+/** ¿La voz automática cumple con el acento y el tipo de voz que pediste? (para avisar si no hay) */
+export function cumpleEleccion(idioma: string, v: SpeechSynthesisVoice | undefined): { acento: boolean; genero: boolean } {
+  const acento = pref.acento?.[idioma]
+  const genero = pref.generoPorIdioma?.[idioma]
+  return { acento: !acento || (!!v && normalizarLang(v.lang) === acento), genero: !genero || (!!v && generoDeVoz(v) === genero) }
 }
 
 function vozPara(idioma: string): SpeechSynthesisVoice | undefined {
@@ -194,6 +253,44 @@ function avisarLectura() {
 function poner(p: Partial<Lectura>) {
   lec = { ...lec, ...p }
   avisarLectura()
+  if ('pos' in p || 'texto' in p) recordar()
+}
+
+// ───────────────────────── Dónde se quedó la lectura (sobrevive a cerrar la app) ─────────────────────────
+
+const CLAVE_LECTURA = 'cv:lectura'
+/** Textos más largos no se guardan (el almacenamiento del navegador es chico). */
+const MAX_GUARDADO = 300_000
+let temporizador: ReturnType<typeof setTimeout> | null = null
+function recordar() {
+  if (temporizador) return
+  temporizador = setTimeout(() => {
+    temporizador = null
+    try {
+      if (!lec.texto || lec.texto.length > MAX_GUARDADO) return
+      localStorage.setItem(CLAVE_LECTURA, JSON.stringify({ texto: lec.texto, pos: lec.pos, idioma: lec.idioma, cuando: Date.now() }))
+    } catch {
+      /* sin almacenamiento: solo se recuerda mientras la app esté abierta */
+    }
+  }, 800)
+}
+/** La última lectura y dónde se quedó (null si terminó o no hay). */
+export function lecturaGuardada(): { texto: string; pos: number; idioma: string; cuando: number } | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(CLAVE_LECTURA) || 'null')
+    if (!v || typeof v.texto !== 'string' || !Number.isFinite(v.pos)) return null
+    return v.pos > 0 && v.pos < v.texto.trim().length ? v : null
+  } catch {
+    return null
+  }
+}
+/** Un pedacito del texto alrededor de una posición (para mostrar «te quedaste en…»). */
+export function fragmentoEn(texto: string, pos: number, largo = 60): string {
+  const ini = inicioPalabra(texto, pos)
+  let fin = Math.min(texto.length, ini + largo)
+  const corte = texto.lastIndexOf(' ', fin)
+  if (fin < texto.length && corte > ini + 20) fin = corte
+  return texto.slice(ini, fin).replace(/\s+/g, ' ').trim() + (fin < texto.length ? '…' : '')
 }
 export const lecturaActual = () => lec
 export const estadoVoz = () => lec.estado
@@ -321,6 +418,15 @@ export function leerTexto(texto: string, desde = 0, opciones: { idioma?: string;
   const p = inicioPalabra(texto, desde)
   poner({ texto, pos: p, finPalabra: finDePalabra(texto, p), idioma: opciones.idioma ?? detectarIdioma(texto), ...(opciones.mostrar !== undefined ? { visible: opciones.mostrar } : {}) })
   hablarDesde(p)
+  return true
+}
+
+/** Vuelve a cargar la última lectura en el control, en la palabra donde se quedó (sin leerla). */
+export function retomarGuardada(): boolean {
+  const g = lecturaGuardada()
+  if (!g) return false
+  const p = inicioPalabra(g.texto, g.pos)
+  poner({ texto: g.texto, pos: p, finPalabra: finDePalabra(g.texto, p), idioma: g.idioma || detectarIdioma(g.texto) })
   return true
 }
 

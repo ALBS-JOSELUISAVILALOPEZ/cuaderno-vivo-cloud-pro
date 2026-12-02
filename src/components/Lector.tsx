@@ -1,11 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { FileText, Languages, Mic, Pause, Play, Square, X } from 'lucide-react'
 import {
+  acentosDe,
   cambiarEnVivo,
   cargarTexto,
+  cumpleEleccion,
   detectarIdioma,
   dictar,
   esMultilingue,
+  fragmentoEn,
   generoDeVoz,
   hayDictado,
   idiomaDeVoz,
@@ -19,6 +22,8 @@ import {
   pausarVoz,
   prefVoz,
   reanudarVoz,
+  REGIONES,
+  retomarGuardada,
   suscribirVoz,
   vocesDisponibles,
   type PrefVoz,
@@ -140,6 +145,11 @@ export function Lector() {
     }
   })
   const p = prefVoz()
+
+  // al abrir la app, la última lectura queda lista en la palabra donde se quedó
+  useEffect(() => {
+    if (!lecturaActual().texto) retomarGuardada()
+  }, [])
 
   // abrir para pegar o escribir un texto propio
   useEffect(() => {
@@ -343,6 +353,25 @@ export function Lector() {
   }
 
   const avance = lec.texto.length ? Math.round((Math.min(lec.pos, lec.texto.length) / lec.texto.length) * 100) : 0
+  const aMedias = lec.estado !== 'leyendo' && lec.pos > 0 && lec.pos < lec.texto.trim().length
+  /** Idiomas con su propia elección de acento y voz: español, inglés y el de la traducción. */
+  const idiomasVoz = [...new Set(['es', 'en', destino.slice(0, 2)])]
+  const elegirAcento = (id: string, patch: { acento?: string; genero?: string }) => {
+    const acento = { ...(p.acento ?? {}) }
+    const generoPorIdioma = { ...(p.generoPorIdioma ?? {}) }
+    if (patch.acento !== undefined) {
+      if (patch.acento) acento[id] = patch.acento
+      else delete acento[id]
+    }
+    if (patch.genero !== undefined) {
+      if (patch.genero === 'mujer' || patch.genero === 'hombre') generoPorIdioma[id] = patch.genero
+      else delete generoPorIdioma[id]
+    }
+    // al elegir acento o tipo de voz, deja de mandar la voz exacta de ese idioma
+    const vozPorIdioma = { ...(p.vozPorIdioma ?? {}) }
+    delete vozPorIdioma[id]
+    cambiar({ acento, generoPorIdioma, vozPorIdioma })
+  }
   const idiomaTexto = NOMBRES_IDIOMA[lec.idioma] ?? lec.idioma
   const vozAuto = mejorVozPara(lec.idioma)
 
@@ -395,6 +424,19 @@ export function Lector() {
       <div className="cv-lector-avance" aria-hidden="true">
         <span style={{ width: `${avance}%` }} />
       </div>
+      {aMedias && (
+        <div className="cv-lector-quedo">
+          <span>
+            Te quedaste en <q>{fragmentoEn(lec.texto, lec.pos)}</q> ({avance} %)
+          </span>
+          <button type="button" className="btn btn-sm primario" onClick={reproducir} title="Seguir leyendo desde esa palabra">
+            <Play size={12} /> Seguir
+          </button>
+          <button type="button" className="btn btn-sm" onClick={() => setAbierto(true)} title="Ver el texto con la palabra marcada">
+            Ver dónde
+          </button>
+        </div>
+      )}
 
       {abierto && (
         <div className="cv-lector-panel">
@@ -485,26 +527,58 @@ export function Lector() {
                 </select>
               </label>
             </div>
-            {(['es', 'en'] as const).map((id) => (
-              <label key={id} className="cv-lector-ctl cv-lector-por-idioma">
-                <span>Voz para el {NOMBRES_IDIOMA[id].toLowerCase()}</span>
-                <select
-                  value={p.vozPorIdioma?.[id] ?? ''}
-                  onChange={(e) => cambiar({ vozPorIdioma: { ...(p.vozPorIdioma ?? {}), [id]: e.target.value } })}
-                >
-                  <option value="">La mejor que haya</option>
-                  {voces
-                    .filter((v) => (idiomaDeVoz(v) === id || esMultilingue(v)) && (genero === 'todas' || generoDeVoz(v) === genero))
-                    .map((v) => (
-                      <option key={v.voiceURI} value={v.voiceURI}>
-                        {etiquetaVoz(v)}
-                      </option>
-                    ))}
-                </select>
-              </label>
-            ))}
+            {idiomasVoz.map((id) => {
+              const nombre = (NOMBRES_IDIOMA[id] ?? id).toLowerCase()
+              const acentos = acentosDe(id, voces)
+              const usada = mejorVozPara(id)
+              const ok = cumpleEleccion(id, usada)
+              return (
+                <fieldset key={id} className="cv-lector-idioma">
+                  <legend>{NOMBRES_IDIOMA[id] ?? id}</legend>
+                  <div className="cv-lector-herr">
+                    <label className="cv-lector-ctl">
+                      <span>Acento</span>
+                      <select value={p.acento?.[id] ?? ''} onChange={(e) => elegirAcento(id, { acento: e.target.value })} aria-label={`Acento del ${nombre}`}>
+                        <option value="">{id === 'en' ? 'Automático (EE. UU.)' : 'Automático'}</option>
+                        {acentos.map((a) => (
+                          <option key={a.lang} value={a.lang}>
+                            {a.nombre} ({a.lang})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="cv-lector-ctl">
+                      <span>Voz de</span>
+                      <select value={p.generoPorIdioma?.[id] ?? ''} onChange={(e) => elegirAcento(id, { genero: e.target.value })} aria-label={`Voz de mujer u hombre para el ${nombre}`}>
+                        <option value="">Mujer u hombre</option>
+                        <option value="mujer">Mujer</option>
+                        <option value="hombre">Hombre</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label className="cv-lector-ctl cv-lector-por-idioma">
+                    <span>O una voz exacta</span>
+                    <select value={p.vozPorIdioma?.[id] ?? ''} onChange={(e) => cambiar({ vozPorIdioma: { ...(p.vozPorIdioma ?? {}), [id]: e.target.value } })} aria-label={`Voz exacta para el ${nombre}`}>
+                      <option value="">Según el acento y la voz de arriba</option>
+                      {voces
+                        .filter((v) => (idiomaDeVoz(v) === id || esMultilingue(v)) && (genero === 'todas' || generoDeVoz(v) === genero))
+                        .map((v) => (
+                          <option key={v.voiceURI} value={v.voiceURI}>
+                            {etiquetaVoz(v)}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  <small className={ok.acento && ok.genero ? 'cv-ayuda' : 'cv-ayuda cv-lector-falta'}>
+                    {usada ? `Se usa: ${etiquetaVoz(usada)}.` : `Este navegador no tiene voces en ${nombre}.`}
+                    {!ok.acento && ` No hay voz con acento de ${REGIONES[p.acento![id]] ?? p.acento![id]} aquí.`}
+                    {!ok.genero && ` No hay voz de ${p.generoPorIdioma![id]} con ese acento aquí.`}
+                  </small>
+                </fieldset>
+              )
+            })}
             <p className="cv-ayuda">
-              Con la voz «Automática», cada texto se lee con la voz de su idioma (el inglés con la voz para el inglés). Las voces vienen del navegador: Edge trae voces «Natural» de mujer en inglés (Ava, Emma, Jenny, Aria) y voces multilingües (Ava, Emma, Andrew y Brian
+              Con la voz «Automática», cada texto se lee con la voz de su idioma y el acento que elegiste (por ejemplo, el inglés traducido se lee con acento de Estados Unidos). Las voces vienen del navegador: Edge trae voces «Natural» de mujer en inglés (Ava, Emma, Jenny, Aria) y voces multilingües (Ava, Emma, Andrew y Brian
               Multilingual) que leen español, inglés y más con el mismo acento. En Chrome está «Google US English» (mujer).
             </p>
           </details>
