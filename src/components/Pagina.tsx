@@ -9,7 +9,8 @@ import { crearExtensiones, esquemaCV } from '../editor/extensiones'
 import { abrirSeguro } from '../lib/sanear'
 import { escribirClave, leerClave } from '../lib/storage'
 import type { JSONContent } from '@tiptap/core'
-import { registrarEditor, quitarEditor, setEditorActivo, tomarFoco, marcarPendiente, limpiarPendiente, marcarEdicionTexto } from '../editor/registro'
+import { registrarEditor, quitarEditor, setEditorActivo, tomarFoco, marcarPendiente, limpiarPendiente, marcarEdicionTexto, editorDe } from '../editor/registro'
+import { acomodarAncho } from '../editor/acomodarAncho'
 import { programarRevision, sigueEnLaSiguiente } from '../editor/paginacion'
 import { migrarCalculadoras } from '../editor/nodos/CalcPartes'
 import { dimensionesMm, MM, pilaFuente } from '../lib/paper'
@@ -75,7 +76,10 @@ export const Pagina = memo(function Pagina({ caraId, zoom }: Props) {
     <div className={`cv-cara-bloque ${activa ? 'activa' : ''}`} id={`cara-${caraId}`} data-cara-bloque={caraId}>
       <div className="cv-cara-tira no-imprimir" style={{ width: wPx * zoom }}>
         <span className="cv-tira-info" title="Ubicación de esta cara">
-          Hoja {num.hoja} · {cara.titulo} · {nombreTam} {p.orientacion === 'horizontal' ? '↔' : ''} ·{' '}
+          Hoja {num.hoja} · {cara.titulo} · {nombreTam} ·{' '}
+          <button className="cv-tira-modo cv-tira-ori" title={p.orientacion === 'horizontal' ? 'Horizontal. Clic para pasarla a vertical (los bloques grandes se acomodan al ancho).' : 'Vertical. Clic para pasarla a horizontal.'} onClick={() => girarCara(caraId)}>
+            {p.orientacion === 'horizontal' ? '▭ Horizontal' : '▯ Vertical'}
+          </button>{' '}
           <button
             className={`cv-tira-modo ${cara.modo}`}
             title={cara.modo === 'paginado' ? 'Paginado: lo que no cabe pasa a la cara siguiente. Clic para expandible.' : 'Expandible: la cara crece. Clic para paginado (conserva el alto alcanzado).'}
@@ -195,6 +199,24 @@ function AjusteAltura({ envoltura, pagina, zoom }: { envoltura: React.RefObject<
     return () => ro.disconnect()
   }, [envoltura, pagina, zoom])
   return null
+}
+
+/**
+ * Gira la cara entre vertical y horizontal desde la tira de la cara (José, 2 dic 2026: antes solo estaba
+ * en Propiedades). Al pasar a una cara más angosta, las imágenes y tablas que no caben se acomodan.
+ */
+export function girarCara(caraId: string) {
+  const st = getStore()
+  const cara = st.biblioteca.caras[caraId]
+  if (!cara) return
+  const orientacion = cara.props.orientacion === 'horizontal' ? 'vertical' : 'horizontal'
+  st.aplicarProps(caraId, { orientacion }, 'cara')
+  const d = dimensionesMm({ ...cara.props, orientacion })
+  const util = (d.w - cara.props.margenes.left - cara.props.margenes.right) * MM
+  const ed = editorDe(caraId)
+  const n = ed ? acomodarAncho(ed, util) : 0
+  st.avisar(`Cara en ${orientacion}.${n ? ` ${n === 1 ? 'Un bloque grande se acomodó' : `${n} bloques grandes se acomodaron`} al nuevo ancho (Ctrl+Z lo deshace).` : ''}`, 'info')
+  setTimeout(() => programarRevision(caraId), 80)
 }
 
 /** Cambia la cara entre paginado y expandible (al paginar conserva el alto alcanzado). */
