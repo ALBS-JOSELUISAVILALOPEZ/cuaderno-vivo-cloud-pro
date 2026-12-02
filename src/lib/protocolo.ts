@@ -110,10 +110,14 @@ export const VERSIONES_PROTOCOLO: DefProtocolo[] = [
   },
 ]
 
-export const VERSION_DEFECTO: VersionProtocolo = 'emoji-erp'
+/**
+ * Desde el 2 dic 2026 queda una sola versión: la original, con la implementación larga (José). Las otras dos
+ * siguen definidas solo para mostrar y editar bien los protocolos que ya se insertaron con ellas.
+ */
+export const VERSION_DEFECTO: VersionProtocolo = 'original'
 
 export function defVersion(v?: string | null): DefProtocolo {
-  return VERSIONES_PROTOCOLO.find((d) => d.id === v) ?? VERSIONES_PROTOCOLO[0]
+  return VERSIONES_PROTOCOLO.find((d) => d.id === v) ?? VERSIONES_PROTOCOLO.find((d) => d.id === VERSION_DEFECTO)!
 }
 
 /** Partes con las que se crearon los protocolos antes de las versiones (para mostrarlos igual que siempre). */
@@ -179,10 +183,16 @@ export function cabeceraParte(p: DefParte): JSONContent[] {
 }
 
 /**
- * Punto 3 (Anotaciones), tercera opción elegida por José: dos viñetas cortas (Nota / excepción y Matiz)
- * y debajo, siempre, la justificación de por qué se aplica o no se aplica.
+ * Rótulos que tuvo el punto 3 hasta el 2 dic 2026 (viñetas «Nota / excepción» y «Matiz», y «Justificación»).
+ * Se siguen reconociendo en los protocolos ya escritos.
  */
 export const ROTULOS_ANOTACION = ['Nota / excepción: ', 'Matiz: ', 'Justificación: '] as const
+/**
+ * Puntos 3 y 4: una línea vacía para el texto y debajo «Justificación:» (José, 2 dic 2026). Sin viñetas
+ * fijas: una nota o un matiz pueden ocupar un párrafo entero, no una línea.
+ */
+export const ROTULO_JUSTIFICACION = 'Justificación: '
+const PARTES_CON_JUSTIFICACION = ['3', '4']
 
 const celda = (tipo: 'tableCell' | 'tableHeader', texto: string, ancho: number): JSONContent => ({
   type: tipo,
@@ -225,13 +235,11 @@ function cuerpoPregunta(lineas: string[], n: number): JSONContent[] {
   return Array.from({ length: Math.max(1, n) }, (_, i) => parPregunta(i + 1)).flat()
 }
 
-/** Cuerpo vacío del punto 3: viñetas «Nota / excepción» y «Matiz», y la línea «Justificación». */
-function cuerpoAnotaciones(): JSONContent[] {
-  const [nota, matiz, just] = ROTULOS_ANOTACION
-  return [
-    { type: 'bulletList', content: [nota, matiz].map((r) => ({ type: 'listItem', content: [conRotulo(r)] })) },
-    conRotulo(just),
-  ]
+/** Cuerpo de los puntos 3 y 4: el texto (o una línea vacía) y debajo «Justificación:», si no la trae ya. */
+function cuerpoConJustificacion(lineas: string[]): JSONContent[] {
+  const yaLaTrae = lineas.some((l) => /^\s*\**\s*justificaci[oó]n\b/i.test(l))
+  const texto = lineas.length ? lineas.map((l) => parrafo(l)) : [parrafo()]
+  return yaLaTrae ? texto : [...texto, conRotulo(ROTULO_JUSTIFICACION)]
 }
 
 /** Nodo protocolo listo para insertar. Las partes vacías quedan con un párrafo vacío. */
@@ -250,8 +258,8 @@ export function nodoProtocolo(c: ContenidoProtocolo, anchoPx = 560): JSONContent
         if (p.num === '5') {
           cuerpo = [tablaMatriz(def.id, c.matriz, anchoPx - 40)]
           if (lineas.length) cuerpo.push(...lineas.map((l) => parrafo(l)))
-        } else if (p.num === '3' && !lineas.length) {
-          cuerpo = cuerpoAnotaciones()
+        } else if (PARTES_CON_JUSTIFICACION.includes(p.num) && def.id === 'original') {
+          cuerpo = cuerpoConJustificacion(lineas)
         } else {
           cuerpo = lineas.length ? lineas.map((l) => parrafo(l)) : [parrafo()]
         }

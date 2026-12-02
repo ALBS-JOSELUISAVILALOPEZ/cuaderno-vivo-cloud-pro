@@ -5,6 +5,7 @@ import { guardarAhora } from '../store/persistencia'
 import { crearSnapshot, escribirClave, guardarTodo, leerClave } from './storage'
 import { nube } from './supabase'
 import { BorradoMasivo, decidir, enSerie, leerNube, registrarBajada, subir, ultimoCambioLocal, yaSincronizo, type DecisionSync } from './sync'
+import { estaPausada } from './pausa'
 import { volcarPendientes } from '../editor/registro'
 import { AppAntigua } from './sanear'
 import { esVistaPrevia } from './entorno'
@@ -109,6 +110,8 @@ export function sincronizarAhora(manual = false): Promise<DecisionSync | 'sin-se
   primeraPendiente = 0
   return enSerie(async () => {
     const { automatica, estado } = useNube.getState()
+    // Pestaña en pausa: la activa es otra y es la que sincroniza.
+    if (estaPausada()) return 'nada' as const
     if (!(await haySesion().catch(() => false))) {
       poner(nube() ? 'sin-sesion' : 'apagada')
       return 'sin-sesion' as const

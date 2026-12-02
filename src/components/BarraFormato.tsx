@@ -344,6 +344,8 @@ export function BarraFormato() {
       </div>
       {estado?.protocolo && !lectura && editor && <BarraProtocolo editor={editor} />}
       {estado?.tabla && !lectura && editor && <BarraTabla editor={editor} />}
+      {/* aquí se muestran las opciones del bloque elegido (esquema): no ocupan lugar dentro de la cara */}
+      {!lectura && <div id="cv-slot-bloque" className="cv-slot-bloque" />}
     </div>
   )
 }

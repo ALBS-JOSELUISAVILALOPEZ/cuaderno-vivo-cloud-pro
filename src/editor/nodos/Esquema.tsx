@@ -1,6 +1,9 @@
 import { Node, mergeAttributes } from '@tiptap/core'
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
-import { createElement, useRef, useState } from 'react'
+import { createElement, useRef, useState, type ReactElement } from 'react'
+import { createPortal } from 'react-dom'
+import { useEditorActivo } from '../registro'
+import { agregarNota } from '../extensions/disposicion'
 import { AArrowDown, AArrowUp, ArrowRight, BringToFront, Circle, Copy, Diamond, Grid3x3, Minus, SendToBack, Square, Trash2, Type } from 'lucide-react'
 import { uid } from '../../lib/ids'
 import { GRUPOS_PLANTILLAS, PLANTILLAS_ESQUEMA, aplicarPlantilla } from './plantillasEsquema'
@@ -491,7 +494,7 @@ export const Esquema = Node.create({
 
 type ModoArrastre = 'mover' | 'tamano' | 'inicio' | 'fin'
 
-function VistaEsquema({ node, updateAttributes, selected, deleteNode, editor }: ReactNodeViewProps) {
+function VistaEsquema({ node, updateAttributes, selected, deleteNode, editor, getPos }: ReactNodeViewProps) {
   const guardadas = (node.attrs.formas as Forma[]) || []
   const formas = resolverConectores(guardadas)
   const ancho = node.attrs.ancho as number
@@ -502,6 +505,17 @@ function VistaEsquema({ node, updateAttributes, selected, deleteNode, editor }: 
   const [uniendo, setUniendo] = useState<{ x: number; y: number } | null>(null)
   const svg = useRef<SVGSVGElement>(null)
   const editable = editor.isEditable && selected
+  // las opciones van arriba, en la barra de formato (no empujan el esquema ni el texto); si esa barra
+  // está oculta, quedan sobre el esquema como antes
+  const activo = useEditorActivo()
+  const slot = editable && activo === editor && typeof document !== 'undefined' ? document.getElementById('cv-slot-bloque') : null
+  const enBarra = (el: ReactElement) => (slot ? createPortal(el, slot) : el)
+  const tieneNota = () => {
+    const p = getPos()
+    if (typeof p !== 'number') return false
+    const sig = editor.state.doc.resolve(Math.min(p + node.nodeSize, editor.state.doc.content.size)).nodeAfter
+    return !!sig && sig.type.name === 'paragraph' && !!sig.attrs.nota
+  }
   const guardar = (fs: Forma[]) => updateAttributes({ formas: resolverConectores(fs) })
   const iman = (n: number) => (cuadricula ? Math.round(n / IMAN) * IMAN : Math.round(n))
 
@@ -623,8 +637,9 @@ function VistaEsquema({ node, updateAttributes, selected, deleteNode, editor }: 
 
   return (
     <NodeViewWrapper className={`cv-esquema ${selected ? 'cv-sel' : ''}`}>
-      {editable && (
-        <div className="cv-fig-barra cv-esquema-barra" contentEditable={false}>
+      {editable && enBarra(
+        <div className={`cv-fig-barra cv-esquema-barra${slot ? ' arriba' : ''}`} contentEditable={false}>
+          {slot && <span className="cv-slot-rotulo">Esquema</span>}
           <button title="Rectángulo (proceso)" onClick={() => agregar('rect')}>
             <Square size={14} />
           </button>
@@ -732,10 +747,13 @@ function VistaEsquema({ node, updateAttributes, selected, deleteNode, editor }: 
             </>
           )}
           <span className="sep" />
-          <button className="cv-esquema-quitar" title="Eliminar el esquema" onClick={() => deleteNode()}>
-            Quitar esquema
+          <button className="cv-esquema-quitar" title="Eliminar el esquema (Ctrl+Z lo devuelve)" onClick={() => deleteNode()}>
+            Eliminar esquema
           </button>
-        </div>
+          <span className="cv-esquema-info" title="Arrastra una forma para moverla · doble clic para escribir (Mayús+Enter: otra línea) · punto azul para cambiar el tamaño · arrastra la punta de una flecha a un punto de otra forma para engancharla">
+            ?
+          </span>
+        </div>,
       )}
       <div className="cv-esquema-lienzo" contentEditable={false} style={{ width: ancho, maxWidth: '100%' }}>
         <svg ref={svg} viewBox={`0 0 ${ancho} ${alto}`} width={ancho} height={alto} style={{ maxWidth: '100%', height: 'auto' }} onMouseDown={() => editable && setActiva(null)}>
@@ -801,7 +819,20 @@ function VistaEsquema({ node, updateAttributes, selected, deleteNode, editor }: 
               .map((a) => <circle key={`${a.f.id}-${a.k}`} cx={a.x} cy={a.y} r={4} className={`cv-anclaje ${uniendo && Math.hypot(uniendo.x - a.x, uniendo.y - a.y) < 1 ? 'cerca' : ''}`} pointerEvents="none" />)}
         </svg>
         {editable && <span className="cv-esquema-asa" title="Cambiar el tamaño del lienzo" onMouseDown={redimensionarLienzo} />}
-        {editable && <small className="cv-esquema-ayuda">Arrastra para mover · doble clic para escribir (Mayús+Enter: otra línea) · punto azul para cambiar el tamaño · arrastra la punta de una flecha a un punto de otra forma para engancharla</small>}
+        {editable && !tieneNota() && (
+          <button
+            type="button"
+            className="cv-esquema-nota"
+            title="Nota como en los artículos: «Nota. Extraído de…»"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              const p = getPos()
+              if (typeof p === 'number') agregarNota(editor.view, p)
+            }}
+          >
+            ＋ Nota debajo
+          </button>
+        )}
       </div>
     </NodeViewWrapper>
   )

@@ -1,6 +1,7 @@
 import { useStore, getStore } from './useStore'
 import { crearSnapshot, escribirClave, guardar } from '../lib/storage'
 import { ahora } from '../lib/ids'
+import { estaPausada } from '../lib/pausa'
 
 /**
  * Autoguardado: cada cambio marca la cara (o la estructura) como pendiente.
@@ -14,11 +15,16 @@ let ultimaFotoAuto = ahora()
 let cambiosDesdeFoto = 0
 
 let reintento: ReturnType<typeof setTimeout> | null = null
+let ultimoGuardado = 0
+/** Cuándo terminó la última escritura en el almacén (0 = ninguna en esta pestaña). */
+export const ultimoGuardadoEn = () => ultimoGuardado
 let fallosSeguidos = 0
 
 export async function guardarAhora(): Promise<void> {
   // «while»: si dos llamadas esperaban la misma escritura, la segunda espera también a la primera
   while (guardando) await guardando
+  // Otra pestaña es la activa: guardar aquí pisaría lo suyo.
+  if (estaPausada()) return
   // Las caras que el editor tiene abiertas vuelcan su último estado antes de guardar.
   volcarEditores?.()
   const s = getStore()
@@ -31,6 +37,7 @@ export async function guardarAhora(): Promise<void> {
   guardando = (async () => {
     try {
       await guardar(s2.biblioteca, s2.contenidos, ids2, s2.estructuraSucia || estructura)
+      ultimoGuardado = Date.now()
       // Solo se marcan como guardadas las caras que no cambiaron durante la escritura.
       const s3 = getStore()
       const limpias = ids2.filter((id) => s3.contenidos[id] === s2.contenidos[id] && s3.biblioteca.caras[id] === s2.biblioteca.caras[id])
@@ -88,7 +95,7 @@ export function iniciarAutoguardado() {
   if (iniciado) return
   iniciado = true
   useStore.subscribe((s, prev) => {
-    if (!s.cargado) return
+    if (!s.cargado || estaPausada()) return
     if (s.sucios !== prev.sucios || s.estructuraSucia !== prev.estructuraSucia) {
       if (s.sucios.size || s.estructuraSucia) programar()
     }
@@ -109,7 +116,7 @@ export function iniciarAutoguardado() {
   })
   const alCerrar = (e: BeforeUnloadEvent) => {
     const s = getStore()
-    if (s.sucios.size || s.estructuraSucia) {
+    if (!estaPausada() && (s.sucios.size || s.estructuraSucia)) {
       void guardarAhora()
       e.preventDefault()
     }

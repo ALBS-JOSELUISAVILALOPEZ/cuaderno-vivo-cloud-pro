@@ -12,9 +12,10 @@ describe('copiar como texto plano', () => {
     const t = textoPlano(doc.content)
     expect(t).not.toMatch(/\n\n\n/)
     expect(t.split('\n')[0]).toBe('CTS')
-    expect(t).toContain('Nota / excepción:')
-    expect(t).toContain('Matiz:')
-    expect(t).toContain('Justificación:')
+    // José, 2 dic: en 3 y 4 solo una línea vacía y «Justificación:» (sin «Nota / excepción» ni «Matiz»)
+    expect(t).not.toContain('Nota / excepción:')
+    expect(t).not.toContain('Matiz:')
+    expect(t.match(/Justificación:/g)).toHaveLength(2)
   })
 
   it('tablas con tabuladores y listas con viñetas', () => {

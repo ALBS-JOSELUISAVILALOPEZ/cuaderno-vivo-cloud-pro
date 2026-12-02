@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
 import type { Node as PMNode } from '@tiptap/pm/model'
-import { contenidoDesdeCampos, defVersion, nodoProtocolo, nodoRepregunta, parsearProtocolo, VERSIONES_PROTOCOLO, infoParte, rotuloParte, ROTULOS_ANOTACION } from './protocolo'
+import { contenidoDesdeCampos, defVersion, nodoProtocolo, nodoRepregunta, parsearProtocolo, VERSIONES_PROTOCOLO, infoParte, rotuloParte, ROTULO_JUSTIFICACION } from './protocolo'
 import { esquemaCV } from '../editor/extensiones'
 import { trAgregarPregunta, trBorrarAtras, trQuitarParte, trRotulosEditables, trSuprimirAdelante } from '../editor/extensions/protocolo'
 import { deleteSelection, joinBackward, selectNodeBackward } from '@tiptap/pm/commands'
@@ -225,19 +225,26 @@ describe('subtítulos editables y punto 3', () => {
     expect(p11.content![0].content![0].text).toBe('1. Explicación clásica')
   })
 
-  it('el punto 3 vacío trae las viñetas Nota / excepción y Matiz, y la línea Justificación', () => {
-    const p3 = partesDe(nodoProtocolo({ titulo: '', partes: {} })).find((p) => p.attrs!.parte === '3')!
-    const [lista, just] = cuerpoDe(p3)
-    expect(lista.type).toBe('bulletList')
+  it('los puntos 3 y 4 traen una línea vacía y debajo «Justificación:» (sin Nota / excepción ni Matiz)', () => {
     const txt = (p: JSONContent) => (p.content ?? []).map((t) => t.text).join('')
-    expect(lista.content!.map((li) => txt(li.content![0]))).toEqual([ROTULOS_ANOTACION[0], ROTULOS_ANOTACION[1]])
-    expect(txt(just)).toBe(ROTULOS_ANOTACION[2])
-    // el rótulo va en negrita y el espacio de después no (lo que escribes sale normal)
-    expect(just.content![0].marks).toEqual([{ type: 'bold' }])
-    expect(just.content![1]?.marks).toBeUndefined()
-    // con texto pegado no se agregan
+    for (const num of ['3', '4']) {
+      const p = partesDe(nodoProtocolo({ titulo: '', partes: {} })).find((x) => x.attrs!.parte === num)!
+      const [vacia, just] = cuerpoDe(p)
+      expect(vacia.type, num).toBe('paragraph')
+      expect(txt(vacia), num).toBe('')
+      expect(txt(just), num).toBe(ROTULO_JUSTIFICACION)
+      // el rótulo va en negrita y el espacio de después no (lo que escribes sale normal)
+      expect(just.content![0].marks).toEqual([{ type: 'bold' }])
+      expect(just.content![1]?.marks).toBeUndefined()
+    }
+    // con texto pegado, la justificación va debajo; si ya la trae, no se repite
     const conTexto = partesDe(nodoProtocolo({ titulo: '', partes: { '3': ['Ojo con las faltas.'] } })).find((p) => p.attrs!.parte === '3')!
-    expect(cuerpoDe(conTexto).map((c) => c.type)).toEqual(['paragraph'])
+    expect(cuerpoDe(conTexto).map(txt)).toEqual(['Ojo con las faltas.', ROTULO_JUSTIFICACION])
+    const conJust = partesDe(nodoProtocolo({ titulo: '', partes: { '4': ['La frase clave.', 'Justificación: resume el tema.'] } })).find((p) => p.attrs!.parte === '4')!
+    expect(cuerpoDe(conJust)).toHaveLength(2)
+    // la versión por defecto es la original, con la implementación del 5.1 al 5.22
+    expect(defVersion().id).toBe('original')
+    expect(defVersion('no-existe').id).toBe('original')
   })
 
   it('un protocolo antiguo pasa a subtítulos editables con el mismo texto, una sola vez', () => {

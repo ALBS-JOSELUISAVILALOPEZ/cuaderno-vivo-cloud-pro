@@ -36,6 +36,7 @@ import { carasDeCuaderno, getStore, numeracion } from '../store/useStore'
 import { editorDestino, textoSeleccionado } from './dialogs/util'
 import { BotonDictar } from './BotonDictar'
 import { UsoIA } from './UsoIA'
+import { VERSION_DEFECTO } from '../lib/protocolo'
 
 const useConversacion = () => useSyncExternalStore(suscribirConversacion, versionConversacion, versionConversacion)
 
@@ -198,7 +199,7 @@ function Panel() {
     try {
       const ids = carasDelContexto(contexto)
       const material = ids.length ? materialDeCaras(getStore().biblioteca, getStore().contenidos, ids, { limite: 30_000 }).texto : ''
-      const prompt = instruccionConversacion({ modo, mensajes, material, versionProtocolo: getStore().biblioteca.meta.versionProtocolo, internet: internet && prov === 'claude' })
+      const prompt = instruccionConversacion({ modo, mensajes, material, versionProtocolo: VERSION_DEFECTO, internet: internet && prov === 'claude' })
       const r = await pedirIA(prompt, { proveedor: prov, esfuerzo: modo === 'protocolo' ? 'medium' : 'low', internet: internet && prov === 'claude' })
       const m: Mensaje = { id: uid('msg'), rol: 'ia', texto: r, hora: Date.now(), ia: nombreIA }
       cambiarConversacion(convId, (c) => ({ ...c, mensajes: [...c.mensajes, m] }))

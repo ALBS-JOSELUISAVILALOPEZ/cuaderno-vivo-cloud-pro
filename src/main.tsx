@@ -11,6 +11,7 @@ import { iniciarNube } from './lib/supabase'
 import { sembrarBiblioteca } from './lib/semilla'
 import { prepararDescargas } from './lib/archivos'
 import { iniciarSincronizacion } from './lib/autosync'
+import { iniciarPestanas } from './lib/pestanas'
 
 /**
  * Tras publicar una versión nueva, una pestaña abierta desde antes ya no encuentra las partes que se cargan
@@ -26,6 +27,7 @@ window.addEventListener('vite:preloadError', () => {
 async function arrancar() {
   void prepararDescargas() // dentro de la vista de Claude, las descargas pasan por su permiso
   const motor = await iniciarAlmacen()
+  const leido = Date.now()
   const [carga, ui] = await Promise.all([
     cargarTodo().then(
       (datos) => ({ datos, fallo: null }),
@@ -56,6 +58,7 @@ async function arrancar() {
   }
   registrarVolcado(volcarPendientes)
   iniciarAutoguardado()
+  iniciarPestanas(leido)
   if (!datos) void guardarAhora()
   void iniciarNube()
     .catch(() => null)

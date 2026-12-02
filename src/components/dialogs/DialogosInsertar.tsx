@@ -3,7 +3,7 @@ import { ClipboardList, ImagePlus, Link2, MessageCircleQuestion, MessageSquarePl
 import { Modal, Campo } from './Modal'
 import { anchoUtilPx, caraDestino, editorDestino, textoSeleccionado } from './util'
 import { getStore, useStore, carasDeCuaderno, numeracion } from '../../store/useStore'
-import { contenidoDesdeCampos, defVersion, parsearProtocolo, rotuloParte, VERSIONES_PROTOCOLO, type ContenidoProtocolo, type VersionProtocolo } from '../../lib/protocolo'
+import { contenidoDesdeCampos, defVersion, parsearProtocolo, rotuloParte, VERSION_DEFECTO, type ContenidoProtocolo, type VersionProtocolo } from '../../lib/protocolo'
 import { cargarImagen, comprimirImagen, leerComoDataURL, tamanoLegible } from '../../lib/archivos'
 import { analizarVideo } from '../../editor/nodos/Medios'
 import { ahora, uid } from '../../lib/ids'
@@ -250,26 +250,9 @@ export function DialogoAdjunto() {
 
 /* -------------------------------------------------------------- Protocolo */
 
-/** Las tres versiones del protocolo, como opciones. */
-function ElegirVersion({ valor, onCambio, nombre }: { valor: VersionProtocolo; onCambio: (v: VersionProtocolo) => void; nombre: string }) {
-  return (
-    <fieldset className="cv-opciones">
-      <legend>Versión del protocolo</legend>
-      {VERSIONES_PROTOCOLO.map((v) => (
-        <label key={v.id} className="cv-check">
-          <input type="radio" name={nombre} checked={valor === v.id} onChange={() => onCambio(v.id)} />
-          <span>
-            <strong>{v.nombre}</strong> — {v.detalle}
-          </span>
-        </label>
-      ))}
-    </fieldset>
-  )
-}
-
 export function DialogoProtocolo() {
-  const guardada = useStore((s) => s.biblioteca.meta.versionProtocolo)
-  const [version, setVersion] = useState<VersionProtocolo>(defVersion(guardada).id)
+  // una sola versión desde el 2 dic 2026: la original, con la implementación larga
+  const version: VersionProtocolo = VERSION_DEFECTO
   const def = defVersion(version)
   const [titulo, setTitulo] = useState('')
   // null = sin tocar: se incluye el punto 6 solo si el texto pegado lo trae
@@ -300,12 +283,10 @@ export function DialogoProtocolo() {
     if (!incluir6) delete partes['6']
     const c: ContenidoProtocolo = { ...base, partes, version, preguntas: incluir6 ? Math.max(1, Math.min(20, nPreg || 1)) : 0 }
     ed.chain().focus().insertarProtocolo(c, anchoUtilPx(caraDestino())).run()
-    if (guardada !== version) getStore().setMeta({ versionProtocolo: version })
     getStore().cerrarDialogo()
   }
   return (
     <Modal titulo="Protocolo de 6 partes" icono={<ClipboardList size={18} />} ancho={pegar && modoPegar === 'campos' ? 720 : 640} pie={<Pie onAceptar={insertar} />}>
-      <ElegirVersion valor={version} onCambio={setVersion} nombre="p-version" />
       <Campo etiqueta="Nombre del tema" id="p-titulo" ayuda="Es lo único obligatorio. Las partes quedan vacías para que tú las escribas.">
         <input id="p-titulo" value={titulo} placeholder="Ej. Compensación por Tiempo de Servicios" onChange={(e) => setTitulo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !pegar && insertar()} />
       </Campo>
@@ -382,10 +363,9 @@ export function DialogoProtocolo() {
 /* ------------------------------------------------------------- Repregunta */
 
 export function DialogoRepregunta() {
-  const guardada = useStore((s) => s.biblioteca.meta.versionProtocolo)
   const [titulo, setTitulo] = useState('')
   const [tipo, setTipo] = useState<'libre' | 'protocolo'>('libre')
-  const [version, setVersion] = useState<VersionProtocolo>(defVersion(guardada).id)
+  const version: VersionProtocolo = VERSION_DEFECTO
   const insertar = () => {
     const ed = editorDestino()
     if (!ed) return sinEditor()
@@ -412,7 +392,6 @@ export function DialogoRepregunta() {
           </span>
         </label>
       </fieldset>
-      {tipo === 'protocolo' && <ElegirVersion valor={version} onCambio={setVersion} nombre="r-version" />}
     </Modal>
   )
 }

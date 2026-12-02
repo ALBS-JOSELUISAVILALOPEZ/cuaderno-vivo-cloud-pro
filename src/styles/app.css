@@ -7461,3 +7461,94 @@ pre.cv-ej-sol {
 .cv-ej-msj p {
   margin: 3px 0 0;
 }
+
+/* ───────── Opciones del bloque elegido, arriba en la barra de formato (2 dic 2026) ───────── */
+.cv-slot-bloque:empty {
+  display: none;
+}
+.cv-slot-bloque {
+  display: flex;
+  flex-basis: 100%;
+  min-width: 0;
+}
+.cv-esquema-barra.arriba {
+  position: static;
+  margin: 0;
+  box-shadow: none;
+  border-radius: 6px;
+  flex-wrap: wrap;
+  white-space: normal;
+  max-width: 100%;
+}
+.cv-slot-rotulo {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  padding: 0 6px;
+  opacity: 0.85;
+}
+.cv-esquema-info {
+  display: inline-grid;
+  place-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: 4px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  font-size: 11px;
+  cursor: help;
+  opacity: 0.8;
+}
+.cv-esquema-nota {
+  display: block;
+  margin-top: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--texto-suave, #64748b);
+  font-size: 12px;
+  font-style: italic;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+.cv-esquema-nota:hover {
+  color: var(--acento, #dc2626);
+}
+
+/* ───────── Barra superior en pantallas que no son Full HD: la nube y el guardado siempre a la vista ───────── */
+.cv-topbar > .cv-estado-guardado {
+  flex-shrink: 0;
+}
+@media (max-width: 1600px) {
+  .cv-logo-texto {
+    display: none;
+  }
+  /* «Guardado 08:10 p. m.»: queda el ícono (el texto sigue al pasar el mouse) */
+  .cv-estado-guardado:not(.nube) > span {
+    display: none;
+  }
+}
+@media (max-width: 1200px) {
+  .cv-estado-guardado.nube > span {
+    display: none;
+  }
+}
+@media (max-width: 1150px) {
+  .cv-menus .cv-menu-boton {
+    padding-left: 7px;
+    padding-right: 7px;
+  }
+}
+/* entre 981 y 1080 px no cabe todo en una fila: los menús y el buscador bajan a una segunda fila */
+@media (max-width: 1080px) and (min-width: 981px) {
+  .cv-topbar {
+    flex-wrap: wrap;
+  }
+  .cv-menus {
+    order: 10;
+  }
+  .cv-buscador-op {
+    order: 11;
+    flex: 1 1 160px;
+    margin: 2px 0 4px 6px;
+  }
+}

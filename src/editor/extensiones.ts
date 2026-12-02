@@ -17,6 +17,7 @@ import { PegarLimpio, TextoPlanoCompacto } from './extensions/portapapeles'
 import { EntreCaras } from './extensions/entreCaras'
 import { SeleccionCaras } from './seleccionCaras'
 import { BordesBloque } from './extensions/bordesBloque'
+import { FlechasFuera } from './extensions/flechasFuera'
 import { Disposicion } from './extensions/disposicion'
 import { VerificadorCodigo } from './extensions/verificadorCodigo'
 import { Figura } from './nodos/Figura'
@@ -93,6 +94,7 @@ export function crearExtensiones(opciones: { placeholder?: string } = {}): AnyEx
     EntreCaras,
     SeleccionCaras,
     BordesBloque,
+    FlechasFuera,
     Disposicion,
     AvisoLineaVacia.configure({ texto: opciones.placeholder ?? 'Haz clic y escribe…' }),
     Placeholder.configure({
