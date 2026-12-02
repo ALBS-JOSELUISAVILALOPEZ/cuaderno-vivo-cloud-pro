@@ -17,6 +17,7 @@ import { PegarLimpio, TextoPlanoCompacto } from './extensions/portapapeles'
 import { EntreCaras } from './extensions/entreCaras'
 import { SeleccionCaras } from './seleccionCaras'
 import { BordesBloque } from './extensions/bordesBloque'
+import { Disposicion } from './extensions/disposicion'
 import { VerificadorCodigo } from './extensions/verificadorCodigo'
 import { Figura } from './nodos/Figura'
 import { Adjunto, BloqueCodigo, Video } from './nodos/Medios'
@@ -92,6 +93,7 @@ export function crearExtensiones(opciones: { placeholder?: string } = {}): AnyEx
     EntreCaras,
     SeleccionCaras,
     BordesBloque,
+    Disposicion,
     AvisoLineaVacia.configure({ texto: opciones.placeholder ?? 'Haz clic y escribe…' }),
     Placeholder.configure({
       includeChildren: true,

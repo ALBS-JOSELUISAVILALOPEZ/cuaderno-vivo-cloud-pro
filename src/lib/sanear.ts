@@ -14,8 +14,10 @@ import type { Schema } from '@tiptap/pm/model'
  *   5 = historial de cuestionarios con IA en su propia fila de la nube (historial-cuest)
  *   6 = Mis niveles en su propia fila de la nube (mis-niveles): una app anterior la daría por
  *       borrada al subir con «reemplazar»
+ *   7 = ancho y lugar de los bloques (atributo «caja»: 1/2, 1/3…, izquierda/centro/derecha, al
+ *       costado) y nota debajo de un bloque (atributo «nota» del párrafo)
  */
-export const ESQUEMA_APP = 6
+export const ESQUEMA_APP = 7
 
 export const MENSAJE_APP_ANTIGUA = 'La nube tiene datos de una versión más nueva de la app. Recarga la página (Ctrl + F5) para usarla; no se subió ni se bajó nada.'
 

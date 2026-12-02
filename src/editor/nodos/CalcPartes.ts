@@ -553,7 +553,8 @@ class VistaHoja implements NodeView {
     const ancho = anchoDe(a)
     const letra = letraDe(a)
     st.fontSize = letra === 100 ? '' : `${letra}%`
-    st.width = ancho < 100 ? `${ancho}%` : ''
+    // al costado se descuenta el margen, para que dos de 1/2 (o tres de 1/3) entren en una fila
+    st.width = ancho < 100 ? (a.ajuste === 'costado' && a.alinear !== 'centro' ? `calc(${ancho}% - 14px)` : `${ancho}%`) : ''
     this.dom.dataset.alinear = ancho < 100 ? String(a.alinear || 'izquierda') : ''
     this.dom.dataset.ajuste = ancho < 100 && a.ajuste === 'costado' ? 'costado' : ''
     this.dom.classList.toggle('angosta', ancho < 55)

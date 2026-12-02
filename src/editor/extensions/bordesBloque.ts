@@ -5,6 +5,8 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { todosLosEditores } from '../registro'
 import { getStore } from '../../store/useStore'
 import { pasarACara } from './entreCaras'
+import { abrirMenuCaja } from './menuCaja'
+import { tieneCaja } from './disposicion'
 
 /**
  * Bordes de los bloques (calculadora, bloque de código, esquema, imagen, tabla, protocolo…).
@@ -287,6 +289,8 @@ class AsasBordes {
   private capa: HTMLElement
   private arriba: HTMLElement
   private abajo: HTMLElement
+  /** pastilla «⇔ Ancho y lugar» (abajo a la izquierda del bloque) */
+  private lugar: HTMLButtonElement
   private pos: number | null = null
   private ocultar: ReturnType<typeof setTimeout> | null = null
   private cont: HTMLElement | null
@@ -297,7 +301,22 @@ class AsasBordes {
     this.capa.contentEditable = 'false'
     this.arriba = this.asa('antes', 'Borde de arriba: clic y Enter baja el bloque una línea; Supr lo borra')
     this.abajo = this.asa('despues', 'Borde de abajo: clic y Enter agrega una línea debajo; Supr borra el bloque')
-    this.capa.append(this.arriba, this.abajo)
+    this.lugar = document.createElement('button')
+    this.lugar.type = 'button'
+    this.lugar.className = 'cv-asa-caja'
+    this.lugar.textContent = '⇔'
+    this.lugar.title = 'Ancho y lugar: todo, 1/2, 1/3, 1/4…; a la izquierda, al centro o a la derecha; texto u otro bloque al costado; nota debajo'
+    this.lugar.setAttribute('aria-label', 'Ancho y lugar del bloque')
+    this.lugar.addEventListener('mousedown', (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+    })
+    this.lugar.addEventListener('click', (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      if (this.pos != null && this.view.editable) abrirMenuCaja(this.view, this.pos, this.lugar)
+    })
+    this.capa.append(this.arriba, this.abajo, this.lugar)
     this.cont = view.dom.parentElement
     this.cont?.appendChild(this.capa)
     view.dom.addEventListener('mousemove', this.mover)
@@ -367,6 +386,15 @@ class AsasBordes {
     }
     this.arriba.style.top = `${top - 9}px`
     this.abajo.style.top = `${top + alto + 1}px`
+    const n = this.pos != null ? this.view.state.doc.nodeAt(this.pos) : null
+    // (en un bloque partido, el cambio llega también a sus otras partes)
+    this.lugar.hidden = !tieneCaja(n)
+    // sobre el borde de arriba del bloque, a la izquierda; si el bloque es alto y su parte de arriba
+    // no se ve, baja con la vista (siempre a la mano, sin ir hasta el borde)
+    const visibleArriba = (Math.max(r.top, 8) - rc.top) / esc
+    const y = Math.min(Math.max(top - 11, visibleArriba), top + alto - 22)
+    this.lugar.style.left = `${left + 6}px`
+    this.lugar.style.top = `${Math.max(top - 11, y)}px`
     this.capa.classList.add('visible')
   }
 

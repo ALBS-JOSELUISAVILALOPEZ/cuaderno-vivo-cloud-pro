@@ -408,6 +408,8 @@ function clicEnLineaVacia(view: EditorView, event: MouseEvent, desdeLaHoja = fal
   return false
 }
 
+let avisoPartido = 0
+
 /**
  * Escribir en cualquier punto: un clic debajo del texto crea las líneas que faltan hasta ahí
  * (y, si fue lejos del margen, la última empieza a esa altura horizontal).
@@ -436,7 +438,18 @@ function escribirDondeClic(view: EditorView, event: MouseEvent, caraId: string):
   if (fondo + antes + (lineas - 1) * paso + lh > alto) return false
   const ultimoNodo = doc.lastChild
   // si el último bloque está partido (sigue en la cara siguiente), escribir debajo lo cortaría en dos
-  if (ultimoNodo?.attrs.splitId && ultimoNodo.type.name !== 'paragraph' && sigueEnLaSiguiente(caraId, ultimoNodo.attrs.splitId as string)) return false
+  if (ultimoNodo?.attrs.splitId && ultimoNodo.type.name !== 'paragraph' && sigueEnLaSiguiente(caraId, ultimoNodo.attrs.splitId as string)) {
+    // se explica una vez por minuto (antes el clic no hacía nada y no se sabía por qué)
+    const ahora = Date.now()
+    if (ahora - avisoPartido > 60_000) {
+      avisoPartido = ahora
+      getStore().avisar(
+        'Aquí no se puede escribir: el bloque de arriba sigue en la cara siguiente. Escribe después de su última parte, o achícalo (letra o ancho) para que entre entero en esta cara.',
+        'info',
+      )
+    }
+    return false
+  }
   event.preventDefault()
   const xMm = xDelClic(view, event)
   const tipo = view.state.schema.nodes.paragraph
