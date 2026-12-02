@@ -8,6 +8,7 @@ import { plantilla } from '../../lib/nivelesBanco'
 import { avanceFicha, ejercicio, ejerciciosDe, ESTADOS_EJERCICIO, FICHAS_EJERCICIOS, progresosValidos, type Comprobacion, type Ejercicio, type ProgresoEjercicio, type ResultadoComprobacion, type TablaDatos } from '../../lib/ejercicios'
 import { comprobarFormula, comprobarOpcion, comprobarOrden, comprobarSQL, correrSQL, instruccionCaso, instruccionSeguimiento, leerVeredicto, type TablaResultado } from '../../lib/ejercicios/comprobar'
 import { TABLAS_SQL } from '../../lib/ejercicios/datosSql'
+import { explicarRespuesta, modeloDe, teoriaDe } from '../../lib/ejercicios/explicar'
 import { ConCodigo, reloj } from './PruebaNivel'
 
 /* ───────────── Guardar el avance ───────────── */
@@ -370,10 +371,13 @@ function VentanaEjercicio({ e, progreso, volver, siguiente }: { e: Ejercicio; pr
     [e.id],
   )
 
-  const terminar = (estado: 'solo' | 'guiado') => {
+  /** Al terminar con guía, queda como tu respuesta lo que escribiste en el último paso (para explicarlo palabra por palabra). */
+  const terminar = (estado: 'solo' | 'guiado', textoFinal?: string) => {
     const seg = Math.round(segundos())
     base.current = seg
-    guardarProgreso(e.id, (p) => ({ ...p, estado, borrador: JSON.stringify(resp), paso: undefined, seg, ...(charla.length ? { charla } : {}) }))
+    const r = textoFinal && esEscrito(e.check) ? { ...resp, t: textoFinal } : resp
+    if (r !== resp) setResp(r)
+    guardarProgreso(e.id, (p) => ({ ...p, estado, borrador: JSON.stringify(r), paso: undefined, seg, ...(charla.length ? { charla } : {}) }))
     setFase('fin')
   }
 
@@ -517,6 +521,7 @@ function VentanaEjercicio({ e, progreso, volver, siguiente }: { e: Ejercicio; pr
             <p>
               <ConCodigo t={e.intro} />
             </p>
+            <Teoria e={e} />
           </details>
           <p className="cv-niv-enunciado">
             <ConCodigo t={e.enunciado} />
@@ -604,7 +609,7 @@ function VentanaEjercicio({ e, progreso, volver, siguiente }: { e: Ejercicio; pr
             </>
           )}
 
-          {fase === 'guia' && !esIA && <Guia e={e} paso={paso} setPaso={setPaso} alTerminar={() => terminar('guiado')} />}
+          {fase === 'guia' && !esIA && <Guia e={e} paso={paso} setPaso={setPaso} alTerminar={(t) => terminar('guiado', t)} />}
           {fase === 'guia' && esIA && <CharlaCaso e={e} charla={charla} setCharla={setCharla} alTerminar={() => terminar('guiado')} />}
 
           {fase === 'fin' && (
@@ -660,6 +665,7 @@ function VentanaEjercicio({ e, progreso, volver, siguiente }: { e: Ejercicio; pr
                 <p className="cv-pre">{e.explicacion}</p>
                 <h5>Una respuesta correcta</h5>
                 <Solucion c={e.check} />
+                <PalabraPorPalabra e={e} texto={resp.t} />
               </>
             ) : esIA ? (
               <p className="cv-ayuda">La IA corrige con la pauta del ejercicio y te pregunta hasta que lo domines. Puedes preguntarle lo que quieras y terminar cuando quieras.</p>
@@ -680,21 +686,116 @@ function VentanaEjercicio({ e, progreso, volver, siguiente }: { e: Ejercicio; pr
   )
 }
 
+/* ───────────── Teoría y explicación palabra por palabra ───────────── */
+
+/**
+ * Las funciones o cláusulas que hacen falta, presentadas antes de empezar (José, 2 dic 2026): para qué
+ * sirve cada una, cómo se escribe, qué va en cada lugar y un ejemplo con otros datos. No da la respuesta.
+ */
+function Teoria({ e }: { e: Ejercicio }) {
+  const lista = useMemo(() => teoriaDe(e), [e])
+  if (!lista.length) return null
+  return (
+    <div className="cv-ej-teoria">
+      <strong>{lista.length === 1 ? 'Lo que vas a usar' : `Lo que vas a usar (${lista.length})`}</strong>
+      {lista.map((x) => (
+        <details key={x.lenguaje + x.nombre} className="cv-ej-teoria-item">
+          <summary>
+            <code>{x.nombre}</code>
+            {x.ingles && x.ingles !== x.nombre ? <small> ({x.ingles})</small> : null} <span>{x.paraQue.charAt(0).toUpperCase() + x.paraQue.slice(1)}.</span>
+          </summary>
+          <div>
+            <span className="cv-ej-teoria-et">Cómo se escribe</span> <code>{x.sintaxis}</code>
+          </div>
+          {x.args && x.args.length > 0 && (
+            <ul>
+              {x.args.map((a) => (
+                <li key={a.nombre}>
+                  <code>{a.nombre}</code>
+                  {a.opcional ? <small> (opcional)</small> : null}: {a.que}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div>
+            <span className="cv-ej-teoria-et">Ejemplo con otros datos</span> <code>{x.ejemplo}</code>
+          </div>
+          {x.ojo && (
+            <div className="cv-ej-teoria-ojo">
+              <span className="cv-ej-teoria-et">Ojo</span> {x.ojo}
+            </div>
+          )}
+        </details>
+      ))}
+    </div>
+  )
+}
+
+/** Tu respuesta explicada trozo por trozo: «pusiste X porque…». Si no escribiste nada, la respuesta modelo. */
+function PalabraPorPalabra({ e, texto }: { e: Ejercicio; texto: string }) {
+  const propio = texto.trim()
+  const usado = esEscrito(e.check) ? propio || modeloDe(e.check) : ''
+  const lineas = useMemo(() => (usado ? explicarRespuesta(e.check, usado, e.datos) : []), [e, usado])
+  if (!lineas.length) return null
+  return (
+    <div className="cv-ej-palabras">
+      <h5>{propio ? 'Tu respuesta, palabra por palabra' : 'La respuesta, palabra por palabra'}</h5>
+      <pre className="cv-ej-sol">{usado}</pre>
+      <ul>
+        {lineas.map((l, i) => (
+          <li key={i} style={{ marginLeft: l.nivel * 14 }}>
+            Pusiste <code>{l.parte}</code> porque {l.porque}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 /* ───────────── Guía paso a paso ───────────── */
 
-function Guia({ e, paso, setPaso, alTerminar }: { e: Ejercicio; paso: number; setPaso: (n: number) => void; alTerminar: () => void }) {
-  const [resp, setResp] = useState<Respuesta>(() => vacia(e.pasos[paso]?.check ?? e.check, `${e.id}-${paso}`))
+/** Se escribe (fórmula o consulta), no se elige. */
+const esEscrito = (c: Comprobacion | undefined) => !!c && (c.tipo === 'formula' || c.tipo === 'sql')
+
+/**
+ * Lo que trae escrito un paso al empezar (José, 2 dic 2026: «cada paso trae lo del paso anterior»): lo
+ * que escribiste en el último paso escrito que resolviste o, si se retomó desde una pausa, su forma modelo.
+ * Así cada paso sigue desde el anterior y no se vuelve a escribir todo.
+ */
+function traeDelAnterior(e: Ejercicio, paso: number, tuyas: Map<number, string>): string {
+  if (!esEscrito(e.pasos[paso]?.check)) return ''
+  for (let k = paso - 1; k >= 0; k--) {
+    const c = e.pasos[k].check
+    if (!esEscrito(c)) continue
+    // del mismo lenguaje (una fórmula no sigue desde una consulta)
+    if (c.tipo !== e.pasos[paso].check.tipo) return ''
+    return tuyas.get(k) ?? modeloDe(c)
+  }
+  return ''
+}
+
+function Guia({ e, paso, setPaso, alTerminar }: { e: Ejercicio; paso: number; setPaso: (n: number) => void; alTerminar: (textoFinal?: string) => void }) {
+  const tuyas = useRef(new Map<number, string>())
+  const conTexto = (k: number): Respuesta => {
+    const base = vacia(e.pasos[k]?.check ?? e.check, `${e.id}-${k}`)
+    const t = traeDelAnterior(e, k, tuyas.current)
+    return t ? { ...base, t } : base
+  }
+  const [resp, setResp] = useState<Respuesta>(() => conTexto(paso))
+  const [traido, setTraido] = useState(() => !!traeDelAnterior(e, paso, tuyas.current))
   const [res, setRes] = useState<ResultadoComprobacion | null>(null)
   const [pista, setPista] = useState(false)
   const [visto, setVisto] = useState(false)
   const [ocupado, setOcupado] = useState(false)
 
   useEffect(() => {
-    const s = e.pasos[paso]
-    setResp(vacia(s?.check ?? e.check, `${e.id}-${paso}`))
+    setResp(conTexto(paso))
+    setTraido(!!traeDelAnterior(e, paso, tuyas.current))
     setRes(null)
     setPista(false)
     setVisto(false)
+    // conTexto lee una referencia: no hace falta en las dependencias
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paso, e])
 
   // Sin pasos (elegir u ordenar): se muestra la respuesta con el porqué de cada opción.
@@ -706,7 +807,7 @@ function Guia({ e, paso, setPaso, alTerminar }: { e: Ejercicio; paso: number; se
         </p>
         <Solucion c={e.check} />
         <div className="cv-fila-botones">
-          <button className="btn primario" onClick={alTerminar}>
+          <button className="btn primario" onClick={() => alTerminar()}>
             Entendido
           </button>
         </div>
@@ -718,7 +819,9 @@ function Guia({ e, paso, setPaso, alTerminar }: { e: Ejercicio; paso: number; se
   const probar = async () => {
     setOcupado(true)
     try {
-      setRes(await comprobar(s.check, resp))
+      const r = await comprobar(s.check, resp)
+      if (r.ok && esEscrito(s.check)) tuyas.current.set(paso, resp.t)
+      setRes(r)
     } finally {
       setOcupado(false)
     }
@@ -736,6 +839,7 @@ function Guia({ e, paso, setPaso, alTerminar }: { e: Ejercicio; paso: number; se
       <p className="cv-niv-enunciado">
         <strong>Paso {paso + 1} de {e.pasos.length}.</strong> <ConCodigo t={s.que} />
       </p>
+      {traido && <p className="cv-ayuda cv-ej-traido">Te dejé escrito lo del paso anterior: sigue desde ahí.</p>}
       <Responder c={s.check} r={resp} poner={setResp} semilla={`${e.id}-${paso}`} alEnter={() => void probar()} />
       <div className="cv-fila-botones">
         <button className="btn primario" onClick={() => void probar()} disabled={ocupado}>
@@ -767,7 +871,7 @@ function Guia({ e, paso, setPaso, alTerminar }: { e: Ejercicio; paso: number; se
         <div className="cv-ej-explica bien">
           <strong>Para qué sirve:</strong> {s.explica}
           <div className="cv-fila-botones">
-            <button className="btn primario" onClick={() => (ultimo ? alTerminar() : setPaso(paso + 1))}>
+            <button className="btn primario" onClick={() => (ultimo ? alTerminar(tuyas.current.get(paso)) : setPaso(paso + 1))}>
               {ultimo ? 'Terminar y ver la explicación completa' : 'Siguiente paso'} <ChevronRight size={14} />
             </button>
           </div>

@@ -7787,3 +7787,59 @@ pre.cv-ej-sol {
 .cv-pagina:has(> .cv-area .ProseMirror[contenteditable='false']) > .cv-asas-bloque {
   display: none;
 }
+
+/* Ejercicios: teoría por función y explicación palabra por palabra (2 dic 2026) */
+.cv-ej-teoria {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 2px;
+}
+.cv-ej-teoria-item {
+  background: var(--fondo);
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+.cv-ej-teoria-item summary {
+  cursor: pointer;
+  font-weight: 400;
+  display: block;
+}
+.cv-ej-teoria-item summary code {
+  font-weight: 700;
+}
+.cv-ej-teoria-item > div,
+.cv-ej-teoria-item ul {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.cv-ej-teoria-item ul {
+  padding-left: 18px;
+}
+.cv-ej-teoria-et {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--texto-3);
+  margin-right: 4px;
+}
+.cv-ej-teoria-ojo {
+  color: var(--acento);
+}
+.cv-ej-palabras ul {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cv-ej-palabras li {
+  overflow-wrap: anywhere;
+}
+.cv-ej-palabras code {
+  font-weight: 700;
+  color: var(--acento);
+}
