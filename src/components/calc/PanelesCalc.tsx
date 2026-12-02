@@ -9,6 +9,7 @@ import { ANCHO_MIN, anchoDe, calcHojaJSON, estadoCalc, ultimaParte, type EstiloC
 import { calculadora } from '../../lib/calc/laboral'
 import { getStore } from '../../store/useStore'
 import { ponerAtributos } from '../../editor/atributosNodo'
+import { escribirColor, leerColor, type FormatoColor } from '../../lib/colores'
 
 interface Pedido {
   cual: 'estilo' | 'historial'
@@ -208,6 +209,51 @@ export function PanelesCalc() {
   )
 }
 
+/** Formato en que se escriben los colores (se recuerda mientras la app está abierta). */
+let formatoGuardado: FormatoColor = 'hex'
+
+/** Casilla para escribir un color a mano en HEX, RGB o HSL. Se aplica con Enter o al salir. */
+function CasillaColor({ valor, formato, etiqueta, onCambio }: { valor: string; formato: FormatoColor; etiqueta: string; onCambio: (hex: string) => void }) {
+  const mostrado = escribirColor(valor, formato)
+  const [texto, setTexto] = useState(mostrado)
+  const [malo, setMalo] = useState(false)
+  useEffect(() => {
+    setTexto(mostrado)
+    setMalo(false)
+  }, [mostrado])
+  const aplicar = () => {
+    if (texto.trim() === mostrado) return
+    const hex = leerColor(texto)
+    if (!hex) return setMalo(true)
+    setMalo(false)
+    if (hex !== valor.toLowerCase()) onCambio(hex)
+    else setTexto(mostrado)
+  }
+  return (
+    <input
+      type="text"
+      className={`cv-pcalc-codigo${malo ? ' malo' : ''}`}
+      value={texto}
+      spellCheck={false}
+      aria-label={`${etiqueta} en ${formato.toUpperCase()}`}
+      aria-invalid={malo}
+      title={malo ? 'No se entiende ese color. Ejemplos: #dc2626 · rgb(220, 38, 38) · hsl(0, 72%, 51%)' : `${etiqueta}: escribe el color y pulsa Enter`}
+      onChange={(e) => setTexto(e.target.value)}
+      onBlur={aplicar}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          aplicar()
+        } else if (e.key === 'Escape') {
+          e.stopPropagation()
+          setTexto(mostrado)
+          setMalo(false)
+        }
+      }}
+    />
+  )
+}
+
 function PanelEstilo({ node, cambiar }: { node: PMNode; cambiar: (patch: Record<string, unknown>) => void }) {
   const a = node.attrs
   const ancho = anchoDe(a)
@@ -222,6 +268,11 @@ function PanelEstilo({ node, cambiar }: { node: PMNode; cambiar: (patch: Record<
     const v = estilo[k]
     if (typeof v === 'string' && v) return v
     return c.hereda ? colorDe(c.hereda) : c.defecto
+  }
+  const [formato, setFormato] = useState<FormatoColor>(formatoGuardado)
+  const cambiarFormato = (f: FormatoColor) => {
+    formatoGuardado = f
+    setFormato(f)
   }
   const letraDe = (k: ParteCalc): LetraParte => estilo.letra?.[k] ?? {}
   const ponerLetra = (k: ParteCalc, l: LetraParte) => ponerEstilo((e) => ({ ...e, letra: { ...e.letra, [k]: { ...e.letra?.[k], ...l } } }))
@@ -312,6 +363,15 @@ function PanelEstilo({ node, cambiar }: { node: PMNode; cambiar: (patch: Record<
             </button>
           ))}
         </div>
+        <div className="cv-pcalc-formato" role="radiogroup" aria-label="Escribir los colores en">
+          <span>Escribir en</span>
+          {(['hex', 'rgb', 'hsl'] as const).map((f) => (
+            <button key={f} type="button" role="radio" aria-checked={formato === f} className={`btn btn-sm${formato === f ? ' on' : ''}`} onClick={() => cambiarFormato(f)}>
+              {f.toUpperCase()}
+            </button>
+          ))}
+          <small>Escribe el color (por ejemplo #dc2626, rgb(220, 38, 38) o hsl(0, 72%, 51%)) y pulsa Enter, o elígelo en el cuadrito.</small>
+        </div>
         <div className="cv-pcalc-colores">
           {COLORES.map((c) => {
             const propio = typeof estilo[c.k] === 'string' && !!estilo[c.k]
@@ -319,6 +379,7 @@ function PanelEstilo({ node, cambiar }: { node: PMNode; cambiar: (patch: Record<
               <label key={c.k} className="cv-pcalc-color">
                 <input type="color" value={colorDe(c.k)} onChange={(e) => ponerEstilo((x) => ({ ...x, [c.k]: e.target.value }))} />
                 <span>{c.et}</span>
+                <CasillaColor valor={colorDe(c.k)} formato={formato} etiqueta={c.et} onCambio={(hex) => ponerEstilo((x) => ({ ...x, [c.k]: hex }))} />
                 {propio && (
                   <button
                     type="button"

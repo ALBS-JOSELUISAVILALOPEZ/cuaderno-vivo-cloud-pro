@@ -3302,6 +3302,40 @@ input[type='color'] {
 .cv-vista-previa small {
   color: var(--texto-3);
 }
+/* Protocolo: pegar con una casilla por parte */
+.cv-segmentos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 8px;
+}
+.cv-campos-partes {
+  display: grid;
+  gap: 8px;
+}
+.cv-campo-parte {
+  display: grid;
+  gap: 3px;
+  font-size: 13px;
+}
+.cv-campo-parte > span {
+  font-weight: 600;
+}
+.cv-campo-parte small {
+  font-weight: 400;
+  color: var(--texto-3);
+}
+.cv-campo-parte textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font: 13px/1.45 var(--sans);
+  padding: 6px 8px;
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+  background: var(--fondo-2);
+  color: var(--texto);
+}
 .cv-lista-partes {
   margin: 0;
   padding: 8px 12px;
@@ -5276,18 +5310,46 @@ button.cv-color.on {
 }
 .cv-pcalc-colores {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 4px 10px;
+  grid-template-columns: 1fr;
+  gap: 3px;
 }
 .cv-pcalc-color {
-  display: flex;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 150px 24px;
   align-items: center;
   gap: 6px;
   font-size: 12.5px;
   min-height: 30px;
 }
 .cv-pcalc-color span {
-  flex: 1;
+  min-width: 0;
+}
+.cv-pcalc-codigo {
+  width: 100%;
+  box-sizing: border-box;
+  font: 12px/1.3 var(--mono);
+  padding: 3px 6px;
+  border: 1px solid var(--borde);
+  border-radius: 5px;
+  background: var(--fondo-2);
+  color: var(--texto);
+}
+.cv-pcalc-codigo.malo {
+  border-color: var(--peligro);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--peligro) 25%, transparent);
+}
+.cv-pcalc-formato {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin: 8px 0 6px;
+  font-size: 12.5px;
+}
+.cv-pcalc-formato small {
+  flex-basis: 100%;
+  color: var(--texto-3);
+  font-size: 11.5px;
 }
 .cv-pcalc-color .btn-icono {
   width: 24px;

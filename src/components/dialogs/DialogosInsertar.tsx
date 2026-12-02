@@ -3,7 +3,7 @@ import { ClipboardList, ImagePlus, Link2, MessageCircleQuestion, MessageSquarePl
 import { Modal, Campo } from './Modal'
 import { anchoUtilPx, caraDestino, editorDestino, textoSeleccionado } from './util'
 import { getStore, useStore, carasDeCuaderno, numeracion } from '../../store/useStore'
-import { defVersion, parsearProtocolo, rotuloParte, VERSIONES_PROTOCOLO, type ContenidoProtocolo, type VersionProtocolo } from '../../lib/protocolo'
+import { contenidoDesdeCampos, defVersion, parsearProtocolo, rotuloParte, VERSIONES_PROTOCOLO, type ContenidoProtocolo, type VersionProtocolo } from '../../lib/protocolo'
 import { cargarImagen, comprimirImagen, leerComoDataURL, tamanoLegible } from '../../lib/archivos'
 import { analizarVideo } from '../../editor/nodos/Medios'
 import { ahora, uid } from '../../lib/ids'
@@ -276,8 +276,16 @@ export function DialogoProtocolo() {
   const [con6, setCon6] = useState<boolean | null>(null)
   const [nPreg, setNPreg] = useState(1)
   const [pegar, setPegar] = useState(false)
+  // «campos»: una casilla por parte (lo más seguro); «junto»: todo en un texto que se reparte solo
+  const [modoPegar, setModoPegar] = useState<'campos' | 'junto'>('campos')
   const [texto, setTexto] = useState('')
-  const analizado = useMemo<ContenidoProtocolo | null>(() => (pegar && texto.trim() ? parsearProtocolo(texto, version) : null), [pegar, texto, version])
+  const [campos, setCampos] = useState<Record<string, string>>({})
+  const hayCampos = Object.values(campos).some((v) => v.trim())
+  const analizado = useMemo<ContenidoProtocolo | null>(() => {
+    if (!pegar) return null
+    if (modoPegar === 'junto') return texto.trim() ? parsearProtocolo(texto, version) : null
+    return hayCampos ? contenidoDesdeCampos(titulo, campos, version) : null
+  }, [pegar, modoPegar, texto, campos, hayCampos, titulo, version])
   const trae6 = (analizado?.partes['6']?.length ?? 0) > 0
   const incluir6 = con6 ?? trae6
   const lista = incluir6 ? [...def.partes, def.pregunta] : def.partes
@@ -296,7 +304,7 @@ export function DialogoProtocolo() {
     getStore().cerrarDialogo()
   }
   return (
-    <Modal titulo="Protocolo de 6 partes" icono={<ClipboardList size={18} />} ancho={640} pie={<Pie onAceptar={insertar} />}>
+    <Modal titulo="Protocolo de 6 partes" icono={<ClipboardList size={18} />} ancho={pegar && modoPegar === 'campos' ? 720 : 640} pie={<Pie onAceptar={insertar} />}>
       <ElegirVersion valor={version} onCambio={setVersion} nombre="p-version" />
       <Campo etiqueta="Nombre del tema" id="p-titulo" ayuda="Es lo único obligatorio. Las partes quedan vacías para que tú las escribas.">
         <input id="p-titulo" value={titulo} placeholder="Ej. Compensación por Tiempo de Servicios" onChange={(e) => setTitulo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !pegar && insertar()} />
@@ -326,12 +334,44 @@ export function DialogoProtocolo() {
       </label>
       {pegar && (
         <>
-          <textarea className="cv-area-texto" rows={9} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={'1.1 Explicación sencilla…\n1.2 La cereza del pastel…\n2 Explicación técnica…\n…\n5 Matriz de Implementación\nExcel: …\nSQL: …'} aria-label="Contenido a repartir" />
-          {analizado && (
-            <p className="cv-ayuda">
-              Partes reconocidas: {detectadas.length ? detectadas.map((d) => d.num).join(', ') : 'ninguna todavía (usa los números 1.1, 1.2, 2… o los nombres de cada parte)'}.
-              {trae6 && !incluir6 ? ' El texto trae el punto 6; marca la casilla si quieres incluirlo.' : ''}
-            </p>
+          <div className="cv-segmentos" role="radiogroup" aria-label="Cómo pegar">
+            <button type="button" role="radio" aria-checked={modoPegar === 'campos'} className={`btn btn-sm${modoPegar === 'campos' ? ' on' : ''}`} onClick={() => setModoPegar('campos')}>
+              Una casilla por parte
+            </button>
+            <button type="button" role="radio" aria-checked={modoPegar === 'junto'} className={`btn btn-sm${modoPegar === 'junto' ? ' on' : ''}`} onClick={() => setModoPegar('junto')}>
+              Todo junto (se reparte solo)
+            </button>
+          </div>
+          {modoPegar === 'campos' ? (
+            <div className="cv-campos-partes">
+              {[...def.partes, def.pregunta].map((p) => (
+                <label key={p.num} className="cv-campo-parte">
+                  <span>
+                    {p.grupo && <small className="cv-lista-grupo">{p.grupo} · </small>}
+                    {rotuloParte(p)}
+                    {p.num === '6' && !incluir6 && <small> (se agrega si pegas algo aquí o marcas la casilla de arriba)</small>}
+                  </span>
+                  <textarea
+                    rows={p.num === '5' ? 5 : 3}
+                    value={campos[p.num] ?? ''}
+                    onChange={(e) => setCampos((c) => ({ ...c, [p.num]: e.target.value }))}
+                    placeholder={p.num === '5' ? 'Excel: …\nSQL: …\nPower BI: … (cada fila en su línea, con su nombre y dos puntos)' : 'Pega aquí solo esta parte (si viene con su rótulo, se quita).'}
+                    aria-label={`Contenido de la parte ${p.num}`}
+                  />
+                </label>
+              ))}
+              <p className="cv-ayuda">Lo que dejes vacío queda en blanco para que lo escribas en la hoja. El texto va tal cual, sin cambiar palabras.</p>
+            </div>
+          ) : (
+            <>
+              <textarea className="cv-area-texto" rows={9} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={'1.1 Explicación sencilla…\n1.2 La cereza del pastel…\n2 Explicación técnica…\n…\n5 Matriz de Implementación\nExcel: …\nSQL: …'} aria-label="Contenido a repartir" />
+              {analizado && (
+                <p className="cv-ayuda">
+                  Partes reconocidas: {detectadas.length ? detectadas.map((d) => d.num).join(', ') : 'ninguna todavía (usa los números 1.1, 1.2, 2… solos en su línea o con el nombre de cada parte)'}.
+                  {trae6 && !incluir6 ? ' El texto trae el punto 6; marca la casilla si quieres incluirlo.' : ''} Si algo cae en la parte equivocada, usa «Una casilla por parte».
+                </p>
+              )}
+            </>
           )}
         </>
       )}

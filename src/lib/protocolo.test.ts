@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
 import type { Node as PMNode } from '@tiptap/pm/model'
-import { defVersion, nodoProtocolo, nodoRepregunta, parsearProtocolo, VERSIONES_PROTOCOLO, infoParte, rotuloParte, ROTULOS_ANOTACION } from './protocolo'
+import { contenidoDesdeCampos, defVersion, nodoProtocolo, nodoRepregunta, parsearProtocolo, VERSIONES_PROTOCOLO, infoParte, rotuloParte, ROTULOS_ANOTACION } from './protocolo'
 import { esquemaCV } from '../editor/extensiones'
 import { trAgregarPregunta, trBorrarAtras, trQuitarParte, trRotulosEditables, trSuprimirAdelante } from '../editor/extensions/protocolo'
 import { deleteSelection, joinBackward, selectNodeBackward } from '@tiptap/pm/commands'
@@ -344,5 +344,34 @@ describe('borrar hacia atrás con Retroceso', () => {
       const nuevo = st.apply(st.tr.deleteSelection())
       expect(() => nuevo.doc.check()).not.toThrow()
     }
+  })
+})
+
+describe('pegar con el número de la parte sin su nombre', () => {
+  it('reconoce «1.1 texto» y números solos en su línea', () => {
+    const c = parsearProtocolo('CTS\n1.1 Es un ahorro para cuando quedes sin trabajo.\n1.2\nSe deposita dos veces al año.\n2.\nD. S. 001-97-TR.\n3\nOjo con las faltas.\n4)\nAhorro forzoso.', 'original')
+    expect(c.titulo).toBe('CTS')
+    expect(c.partes['1.1']).toEqual(['Es un ahorro para cuando quedes sin trabajo.'])
+    expect(c.partes['1.2']).toEqual(['Se deposita dos veces al año.'])
+    expect(c.partes['2']).toEqual(['D. S. 001-97-TR.'])
+    expect(c.partes['3']).toEqual(['Ojo con las faltas.'])
+    expect(c.partes['4']).toEqual(['Ahorro forzoso.'])
+  })
+
+  it('un número suelto que no va después de la parte actual es contenido', () => {
+    const c = parsearProtocolo('Tema\n3 Anotaciones:\nprimero\n2\nsegundo', 'original')
+    expect(c.partes['3']).toEqual(['primero', '2', 'segundo'])
+  })
+})
+
+describe('un campo por parte', () => {
+  it('cada casilla va a su parte y se quita el rótulo si vino pegado', () => {
+    const c = contenidoDesdeCampos('CTS', { '1.1': '1.1 Explicación sencilla + ejemplo cotidiano: Es un ahorro.\nSegunda línea', '2': 'Norma: D. S. 001-97-TR', '5': 'Excel: =SUMA(B2:B7)/12\nSQL: SELECT …\nUna línea suelta' }, 'emoji-erp')
+    expect(c.titulo).toBe('CTS')
+    expect(c.partes['1.1']).toEqual(['Es un ahorro.', 'Segunda línea'])
+    expect(c.partes['2']).toEqual(['Norma: D. S. 001-97-TR'])
+    expect(c.matriz).toMatchObject({ Excel: '=SUMA(B2:B7)/12', SQL: 'SELECT …' })
+    expect(c.partes['5']).toEqual(['Una línea suelta'])
+    expect(c.partes['3']).toBeUndefined()
   })
 })

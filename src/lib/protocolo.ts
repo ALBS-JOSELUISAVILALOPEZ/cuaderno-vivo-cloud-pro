@@ -312,11 +312,20 @@ const esDescriptor = (t: string) => {
   return !!n && DESCRIPTORES.some((d) => n === d || n.startsWith(d))
 }
 
+const ORDEN = ['1.1', '1.2', '2', '3', '4', '5', '6']
+
+/** Solo el número de la parte en su línea («2», «2.», «3)», «💡 1.1»…), sin el nombre. */
+const SOLO_NUMERO = /^(?:[^\p{L}\p{N}]*\s*)?(1\.1|1\.2|2|3|4|5|6)(?!\.?\d)\s*[.):*\-–]*\s*$/u
+/** «1.1 texto…» o «1.2: texto…»: los números con decimal no se confunden con una lista numerada. */
+const DECIMAL_Y_TEXTO = /^(?:[^\p{L}\p{N}]*\s*)?(1\.1|1\.2)(?!\.?\d)\s*[.):*\-–]*\s+(.+)$/u
+
 /** Reconoce el inicio de una parte por su número, su ícono o su nombre. */
-function detectarParte(linea: string): { num: string; resto: string } | 'grupo' | null {
+function detectarParte(linea: string): { num: string; resto: string; solo?: boolean } | 'grupo' | null {
   const l = linea.trim().replace(/^[#>*\-\s]+/, '').replace(/\*\*/g, '')
   const n = normalizar(l)
   if (GRUPO_CLASICA.test(n)) return 'grupo'
+  const solo = l.match(SOLO_NUMERO)
+  if (solo) return { num: solo[1], resto: '', solo: true }
   for (const [nro, re] of REGLAS) {
     const m = n.match(re)
     if (m) {
@@ -327,6 +336,9 @@ function detectarParte(linea: string): { num: string; resto: string } | 'grupo' 
       return { num: nro, resto: esDescriptor(resto) ? '' : resto }
     }
   }
+  // «1.1 Una empresa paga…»: el número sin el nombre de la parte
+  const dec = l.match(DECIMAL_Y_TEXTO)
+  if (dec) return { num: dec[1], resto: dec[2].trim() }
   return null
 }
 
@@ -373,7 +385,10 @@ export function parsearProtocolo(texto: string, version: VersionProtocolo = VERS
     if (!linea.trim()) continue
     if (/^\s*\|?\s*:?-{3,}/.test(linea)) continue // separador de tabla markdown
     // dentro del punto 6, «Pregunta 2: …» es contenido, no una parte nueva
-    const p: ReturnType<typeof detectarParte> = actual === '6' && /^\s*\**\s*preguntas?\s*\d/i.test(linea) ? null : detectarParte(linea)
+    let p: ReturnType<typeof detectarParte> = actual === '6' && /^\s*\**\s*preguntas?\s*\d/i.test(linea) ? null : detectarParte(linea)
+    // un número solo en su línea abre una parte solo si va después de la actual (un «2» suelto dentro
+    // de la parte 3 es contenido, no la parte 2)
+    if (p && p !== 'grupo' && p.solo && actual && ORDEN.indexOf(p.num) <= ORDEN.indexOf(actual)) p = null
     if (p === 'grupo') continue
     if (p) {
       actual = p.num
@@ -397,6 +412,45 @@ export function parsearProtocolo(texto: string, version: VersionProtocolo = VERS
       if (/^\s*\|?\s*dimension/i.test(normalizar(linea))) continue
     }
     out.partes[actual]!.push(linea.replace(/^\s*[-*•]\s+/, '• ').replace(/\*\*/g, ''))
+  }
+  return out
+}
+
+/**
+ * Contenido desde un campo por parte (lo que José pega en cada casilla del formulario). Si una
+ * casilla trae también el rótulo de la parte («1.1 Explicación sencilla:…»), el rótulo se quita.
+ * En la parte 5, las líneas que empiezan con el nombre de una fila de la matriz («Excel: …») van a
+ * su fila; las demás quedan como texto debajo de la matriz.
+ */
+export function contenidoDesdeCampos(titulo: string, campos: Partial<Record<string, string>>, version: VersionProtocolo = VERSION_DEFECTO): ContenidoProtocolo {
+  const def = defVersion(version)
+  const out: ContenidoProtocolo = { titulo: titulo.trim(), partes: {}, matriz: {}, version: def.id }
+  for (const p of [...def.partes, def.pregunta]) {
+    const texto = campos[p.num] ?? ''
+    const lineas = texto.replace(/\r/g, '').split('\n').map((l) => l.trimEnd())
+    while (lineas.length && !lineas[0].trim()) lineas.shift()
+    while (lineas.length && !lineas[lineas.length - 1].trim()) lineas.pop()
+    if (!lineas.length) continue
+    // rótulo pegado junto con el contenido
+    const r = detectarParte(lineas[0])
+    if (r && r !== 'grupo' && r.num === p.num) {
+      lineas.shift()
+      if (r.resto) lineas.unshift(r.resto)
+    }
+    const propias: string[] = []
+    for (const linea of lineas) {
+      if (!linea.trim()) continue
+      if (p.num === '5') {
+        const d = detectarFila(linea, def)
+        if (d) {
+          out.matriz![d.etiqueta] = d.valor
+          continue
+        }
+        if (/^\s*\|?\s*:?-{3,}/.test(linea) || /^\s*\|?\s*dimension/i.test(normalizar(linea))) continue
+      }
+      propias.push(linea.replace(/^\s*[-*•]\s+/, '• ').replace(/\*\*/g, ''))
+    }
+    if (propias.length) out.partes[p.num] = propias
   }
   return out
 }
