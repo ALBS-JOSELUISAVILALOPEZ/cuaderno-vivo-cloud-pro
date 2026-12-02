@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
-import type { EditorView } from '@tiptap/pm/view'
+import type { EditorProps, EditorView } from '@tiptap/pm/view'
 import type { EditorState } from '@tiptap/pm/state'
 import { ArrowLeftRight, ChevronsUpDown, Copy, Lock, MoreHorizontal, Plus, Trash2, X, FileStack, Settings2 } from 'lucide-react'
 import { useStore, getStore, numeracion, DOC_VACIO } from '../store/useStore'
@@ -170,7 +170,7 @@ export const Pagina = memo(function Pagina({ caraId, zoom }: Props) {
               ...fondoTrama(p.trama, p.tramaMm, p.tramaColor),
             }}
           >
-            <EditorCara caraId={caraId} area={area} lectura={lectura} />
+            <EditorCara caraId={caraId} area={area} lectura={lectura} nombre={`Hoja ${num.hoja} · ${cara.titulo}`} />
           </div>
           <div className="cv-pie" style={{ bottom: Math.max(3, p.margenes.bottom / 2 - 2.5) * MM }}>
             {cara.titulo} · Hoja {num.hoja} · Cara {num.cara}
@@ -500,7 +500,7 @@ function contenidoSeguro(caraId: string): JSONContent {
   return r.doc
 }
 
-function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.RefObject<HTMLDivElement | null>; lectura: boolean }) {
+function EditorCara({ caraId, area, lectura, nombre }: { caraId: string; area: React.RefObject<HTMLDivElement | null>; lectura: boolean; nombre: string }) {
   const extensiones = useMemo(() => crearExtensiones(), [])
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null)
   const volcar = useRef<() => void>(() => {})
@@ -508,14 +508,16 @@ function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.Ref
   // el documento queda igual y no se marca como cambio (evita subidas a la nube sin cambios reales).
   const base = useRef<EditorState['doc'] | null>(null)
 
-  const editor = useEditor({
-    extensions: extensiones,
-    content: contenidoSeguro(caraId),
-    editable: !lectura,
-    immediatelyRender: true,
-    shouldRerenderOnTransaction: false,
-    editorProps: {
-      attributes: { class: 'cv-pm', spellcheck: 'true', lang: 'es', 'data-cara': caraId },
+  // El contenido solo se usa al crear el editor: se lee una vez (antes se revisaba el documento entero en
+  // cada redibujo, y si la cara traía algo desconocido el aviso salía otra vez).
+  const [contenidoInicial] = useState(() => contenidoSeguro(caraId))
+  // Las opciones del editor no cambian entre redibujos. Si fueran un objeto nuevo cada vez, TipTap las
+  // volvía a aplicar enteras en cada clic que cambiaba la cara activa (más lento en caras largas).
+  const editorProps = useMemo<EditorProps>(
+    () => ({
+      // El editor es un campo de texto (role="textbox"): con nombre, el lector de pantalla dice qué cara es
+      // (aviso de accesibilidad de Vercel, 2 dic 2026: «ARIA input fields must have an accessible name»).
+      attributes: { class: 'cv-pm', spellcheck: 'true', lang: 'es', 'data-cara': caraId, 'aria-label': `Texto de la ${nombre}`, 'aria-multiline': 'true' },
       // al escribir cerca del borde de la pantalla, el cursor queda con aire (no pegado abajo)
       scrollThreshold: 48,
       scrollMargin: 96,
@@ -550,7 +552,17 @@ function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.Ref
           return false
         },
       },
-    },
+    }),
+    [caraId, nombre],
+  )
+
+  const editor = useEditor({
+    extensions: extensiones,
+    content: contenidoInicial,
+    editable: !lectura,
+    immediatelyRender: true,
+    shouldRerenderOnTransaction: false,
+    editorProps,
     onCreate({ editor: ed }) {
       base.current = ed.state.doc
       if (area.current) registrarEditor(caraId, ed, area.current)

@@ -21,7 +21,7 @@ export default function App() {
   const barraMovil = useStore((s) => s.ui.barraMovil)
   const barrasOcultas = useStore((s) => s.ui.barrasOcultas)
   const [asomadas, setAsomadas] = useState(false)
-  const barras = useRef<HTMLDivElement>(null)
+  const barras = useRef<HTMLElement>(null)
   useAtajosGlobales()
 
   // Barras ocultas: se asoman al llevar el mouse (o tocar) el borde de arriba y se esconden al salir,
@@ -120,10 +120,13 @@ export default function App() {
   return (
     <div className={`cv-app ${presentacion ? 'presentacion' : ''} ${lectura ? 'lectura' : ''} ${barraMovil ? 'barra-movil' : ''}`}>
       {!presentacion && (
-        <div ref={barras} className={`cv-barras ${barrasOcultas ? 'ocultas' : ''} ${asomadas ? 'asomadas' : ''}`}>
+        // Las dos barras van en el encabezado de la página (landmark «banner»), con un título h1 que solo
+        // leen los lectores de pantalla (revisión de accesibilidad de Vercel, 2 dic 2026).
+        <header ref={barras} className={`cv-barras ${barrasOcultas ? 'ocultas' : ''} ${asomadas ? 'asomadas' : ''}`}>
+          <h1 className="cv-solo-lector">Cuaderno Vivo</h1>
           <Topbar />
           {!lectura && <BarraFormato />}
-        </div>
+        </header>
       )}
       <div className="cv-cuerpo">
         {!presentacion && <Lateral />}

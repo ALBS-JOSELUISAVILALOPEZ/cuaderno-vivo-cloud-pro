@@ -1185,7 +1185,7 @@ export function Topbar() {
 
   return (
     <>
-      <header className="cv-topbar no-imprimir">
+      <div className="cv-topbar no-imprimir">
         <button
           className="btn-icono"
           title="Mostrar u ocultar el panel lateral"
@@ -1332,7 +1332,7 @@ export function Topbar() {
         </button>
         <EstadoGuardado />
         <EstadoNube />
-      </header>
+      </div>
       {ui.tinta && <BarraTinta />}
     </>
   );

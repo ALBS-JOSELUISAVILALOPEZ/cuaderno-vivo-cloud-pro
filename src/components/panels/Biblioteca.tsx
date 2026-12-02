@@ -28,7 +28,7 @@ export function PanelBiblioteca() {
   return (
     <div className="cv-panel cv-biblioteca">
       <div className="cv-panel-cab">
-        <h3>Biblioteca</h3>
+        <h2>Biblioteca</h2>
         <span className="flex" />
         <button className="btn-icono" title={puedeDeshacer ? `Deshacer: ${ultimo}` : 'Nada que deshacer'} disabled={!puedeDeshacer} onClick={() => getStore().deshacerEstructura()}>
           <Undo2 size={15} />

@@ -28,9 +28,9 @@ export function PanelNotas() {
   return (
     <div className="cv-panel">
       <div className="cv-panel-cab">
-        <h3>
+        <h2>
           <StickyNote size={16} /> Notas al margen
-        </h3>
+        </h2>
       </div>
       <div className="cv-panel-filtros">
         <label className="cv-check">
@@ -84,9 +84,9 @@ export function PanelComentarios() {
   return (
     <div className="cv-panel">
       <div className="cv-panel-cab">
-        <h3>
+        <h2>
           <MessageSquare size={16} /> Comentarios
-        </h3>
+        </h2>
       </div>
       <div className="cv-panel-filtros">
         <label className="cv-check">
@@ -181,9 +181,9 @@ export function PanelTags() {
   return (
     <div className="cv-panel">
       <div className="cv-panel-cab">
-        <h3>
+        <h2>
           <Tags size={16} /> Tags
-        </h3>
+        </h2>
       </div>
       {caraActiva && (
         <div className="cv-panel-filtros">

@@ -97,9 +97,9 @@ export function PanelIndice() {
   return (
     <div className="cv-panel">
       <div className="cv-panel-cab">
-        <h3>
+        <h2>
           <ListTree size={16} /> Índice temático
-        </h3>
+        </h2>
       </div>
       <div className="cv-panel-filtros">
         <label className="cv-campo-mini">
