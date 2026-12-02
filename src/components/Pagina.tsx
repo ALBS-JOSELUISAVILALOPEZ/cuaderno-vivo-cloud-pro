@@ -494,6 +494,9 @@ function EditorCara({ caraId, area, lectura }: { caraId: string; area: React.Ref
     shouldRerenderOnTransaction: false,
     editorProps: {
       attributes: { class: 'cv-pm', spellcheck: 'true', lang: 'es', 'data-cara': caraId },
+      // al escribir cerca del borde de la pantalla, el cursor queda con aire (no pegado abajo)
+      scrollThreshold: 48,
+      scrollMargin: 96,
       handleClick(view, _pos, event) {
         const a = (event.target as HTMLElement).closest('a[href]') as HTMLAnchorElement | null
         if (!a || a.closest('.cv-indice-nodo') || a.hasAttribute('data-adjunto')) return false
