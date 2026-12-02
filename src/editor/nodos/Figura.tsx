@@ -7,6 +7,7 @@ import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state'
 import { comprimirImagen } from '../../lib/archivos'
 import { getStore } from '../../store/useStore'
 import { esReferencia } from '../../lib/imagenesNube'
+import { esMarcadorImagen } from '../../lib/imagenVacia'
 
 export interface Recorte {
   x: number
@@ -179,6 +180,10 @@ function VistaFigura({ node, updateAttributes, selected, deleteNode, editor }: R
   const [anotando, setAnotando] = useState(false)
   const [editAnot, setEditAnot] = useState<string | null>(null)
   const editable = editor.isEditable
+  // La imagen no cargó o era un marcador vacío de otra página: en vez de un recuadro en blanco del tamaño
+  // de la foto (que se veía como un espacio que no se podía seleccionar), un aviso corto con «Quitar».
+  const [fallaDe, setFallaDe] = useState<{ src: string; tipo: 'error' | 'vacia' } | null>(null)
+  const falla = esReferencia(a.src) ? null : esMarcadorImagen(a.src) ? 'vacia' : fallaDe?.src === a.src ? fallaDe.tipo : null
 
   const natW = a.natW || 800
   const natH = a.natH || 600
@@ -322,7 +327,20 @@ function VistaFigura({ node, updateAttributes, selected, deleteNode, editor }: R
           </button>
         </div>
       )}
-      {recortando ? (
+      {falla ? (
+        <div className="cv-fig-falla" contentEditable={false}>
+          <span>
+            {falla === 'error'
+              ? 'Aquí iba una imagen que no se pudo cargar (la página de donde se copió ya no la deja ver).'
+              : 'Aquí hay un espacio vacío: la página de donde se copió puso un marcador en lugar de la foto.'}
+          </span>
+          {editable && (
+            <button className="btn btn-sm" onClick={() => deleteNode()}>
+              <Trash2 size={13} /> Quitar
+            </button>
+          )}
+        </div>
+      ) : recortando ? (
         <div className="cv-fig-recortar" contentEditable={false}>
           <div className="cv-fig-recortar-lienzo" style={{ width: ancho, height: (ancho * natH) / natW }} onMouseDown={iniciarSeleccionRecorte}>
             <img src={a.src} alt="" draggable={false} />
@@ -351,7 +369,17 @@ function VistaFigura({ node, updateAttributes, selected, deleteNode, editor }: R
               // la imagen está en la nube y aún no se pudo bajar (sin internet): se conserva y se verá al sincronizar
               <div className="cv-fig-falta">Imagen guardada en la nube. Se verá al sincronizar con internet.</div>
             ) : (
-              <img src={a.src} alt={a.alt} style={imgEstilo} draggable={false} />
+              <img
+                src={a.src}
+                alt={a.alt}
+                style={imgEstilo}
+                draggable={false}
+                onError={() => setFallaDe({ src: a.src, tipo: 'error' })}
+                onLoad={(e) => {
+                  const i = e.currentTarget
+                  if (i.naturalWidth <= 2 && i.naturalHeight <= 2) setFallaDe({ src: a.src, tipo: 'vacia' })
+                }}
+              />
             )}
           </div>
           {(a.anotaciones || []).map((an, i) => (

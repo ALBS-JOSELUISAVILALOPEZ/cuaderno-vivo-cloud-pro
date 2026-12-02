@@ -1,6 +1,7 @@
 import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model'
+import { esMarcadorImagen, srcReal } from '../../lib/imagenVacia'
 
 const LISTAS = new Set(['bulletList', 'orderedList', 'taskList'])
 const FILAS = new Set(['tableRow'])
@@ -161,6 +162,13 @@ export function limpiarHtmlPegado(html: string): string {
   if (!cuerpo) return html
   // lo que no es texto: estilos, scripts, íconos, botones de la página («Copiar código»…), cosas ocultas
   cuerpo.querySelectorAll('script, style, meta, link, title, noscript, template, iframe, object, svg, button, input, select, textarea, [aria-hidden="true"], [hidden]').forEach((e) => e.remove())
+  // imágenes de carga diferida: se toma la foto real; si solo hay un marcador vacío, no se pega (dejaba un espacio en blanco)
+  for (const img of Array.from(cuerpo.querySelectorAll('img'))) {
+    if (!esMarcadorImagen(img.getAttribute('src'))) continue
+    const real = srcReal(img)
+    if (real) img.setAttribute('src', real)
+    else img.remove()
+  }
   for (const el of Array.from(cuerpo.querySelectorAll<HTMLElement>('*'))) {
     const st = el.style
     if (st && (st.display === 'none' || st.visibility === 'hidden' || st.fontSize === '0px' || st.fontSize === '0')) {
