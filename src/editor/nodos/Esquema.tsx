@@ -1,8 +1,9 @@
 import { Node, mergeAttributes } from '@tiptap/core'
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react'
 import { createElement, useRef, useState } from 'react'
-import { ArrowRight, Circle, Copy, Diamond, Grid3x3, Minus, Square, Trash2, Type } from 'lucide-react'
+import { AArrowDown, AArrowUp, ArrowRight, BringToFront, Circle, Copy, Diamond, Grid3x3, Minus, SendToBack, Square, Trash2, Type } from 'lucide-react'
 import { uid } from '../../lib/ids'
+import { GRUPOS_PLANTILLAS, PLANTILLAS_ESQUEMA, aplicarPlantilla } from './plantillasEsquema'
 
 export type TipoForma =
   | 'rect'
@@ -19,6 +20,21 @@ export type TipoForma =
   | 'hexagono'
   | 'manual'
   | 'nota'
+  // 2 dic 2026: procesos (BPMN), proyectos y ágil
+  | 'carril'
+  | 'columna'
+  | 'tarjeta'
+  | 'chevron'
+  | 'pentagono'
+  | 'triangulo'
+  | 'nube'
+  | 'actor'
+  | 'llamada'
+  | 'retraso'
+  | 'eventoInicio'
+  | 'eventoFin'
+  | 'compuertaX'
+  | 'compuertaMas'
 
 /** Punto de una forma donde se engancha un conector: arriba, abajo, derecha, izquierda. */
 export type PuntoAnclaje = 'n' | 's' | 'e' | 'o'
@@ -40,6 +56,8 @@ export interface Forma {
   relleno: string
   /** Color del texto; si no hay, se elige solo para que se lea sobre el relleno. */
   colorTexto?: string
+  /** Tamaño de la letra (14 si no hay). */
+  tam?: number
   /** Conectores (línea o flecha) enganchados a otra forma: siguen a la forma al moverla. */
   desde?: Anclaje | null
   hasta?: Anclaje | null
@@ -58,20 +76,67 @@ const RELLENOS = ['#dbeafe', '#ccfbf1', '#fee2e2', '#ffedd5', '#ede9fe', '#fffff
 const PASO_CUADRICULA = 20
 const IMAN = 10
 
-/** Formas de diagramas de flujo y procesos (además de las de la barra). */
-export const FORMAS_PROCESO: { tipo: TipoForma; nombre: string }[] = [
-  { tipo: 'terminal', nombre: 'Inicio / fin' },
-  { tipo: 'rect', nombre: 'Proceso' },
-  { tipo: 'rombo', nombre: 'Decisión' },
-  { tipo: 'datos', nombre: 'Entrada / salida de datos' },
-  { tipo: 'documento', nombre: 'Documento' },
-  { tipo: 'subproceso', nombre: 'Subproceso' },
-  { tipo: 'cilindro', nombre: 'Base de datos' },
-  { tipo: 'hexagono', nombre: 'Preparación' },
-  { tipo: 'manual', nombre: 'Operación manual' },
-  { tipo: 'nota', nombre: 'Nota / comentario' },
-  { tipo: 'elipse', nombre: 'Conector / evento' },
+/** Formas de la lista «Más formas…» (además de las de la barra), por grupo. */
+export const FORMAS_PROCESO: { tipo: TipoForma; nombre: string; grupo: string }[] = [
+  { tipo: 'terminal', nombre: 'Inicio / fin', grupo: 'Diagrama de flujo' },
+  { tipo: 'rect', nombre: 'Proceso', grupo: 'Diagrama de flujo' },
+  { tipo: 'rombo', nombre: 'Decisión', grupo: 'Diagrama de flujo' },
+  { tipo: 'datos', nombre: 'Entrada / salida de datos', grupo: 'Diagrama de flujo' },
+  { tipo: 'documento', nombre: 'Documento', grupo: 'Diagrama de flujo' },
+  { tipo: 'subproceso', nombre: 'Subproceso', grupo: 'Diagrama de flujo' },
+  { tipo: 'cilindro', nombre: 'Base de datos', grupo: 'Diagrama de flujo' },
+  { tipo: 'hexagono', nombre: 'Preparación', grupo: 'Diagrama de flujo' },
+  { tipo: 'manual', nombre: 'Operación manual (trapecio)', grupo: 'Diagrama de flujo' },
+  { tipo: 'retraso', nombre: 'Espera / demora', grupo: 'Diagrama de flujo' },
+  { tipo: 'elipse', nombre: 'Conector / evento', grupo: 'Diagrama de flujo' },
+  { tipo: 'carril', nombre: 'Carril (responsable)', grupo: 'Procesos (BPMN)' },
+  { tipo: 'eventoInicio', nombre: 'Evento de inicio', grupo: 'Procesos (BPMN)' },
+  { tipo: 'eventoFin', nombre: 'Evento de fin', grupo: 'Procesos (BPMN)' },
+  { tipo: 'compuertaX', nombre: 'Compuerta: uno u otro (X)', grupo: 'Procesos (BPMN)' },
+  { tipo: 'compuertaMas', nombre: 'Compuerta: en paralelo (+)', grupo: 'Procesos (BPMN)' },
+  { tipo: 'columna', nombre: 'Columna con título (Kanban, FODA)', grupo: 'Proyectos y ágil' },
+  { tipo: 'tarjeta', nombre: 'Tarjeta (tarea)', grupo: 'Proyectos y ágil' },
+  { tipo: 'chevron', nombre: 'Paso en flecha (chevron)', grupo: 'Proyectos y ágil' },
+  { tipo: 'pentagono', nombre: 'Primer paso (pentágono)', grupo: 'Proyectos y ágil' },
+  { tipo: 'actor', nombre: 'Persona / actor', grupo: 'Otras' },
+  { tipo: 'nube', nombre: 'Nube (idea)', grupo: 'Otras' },
+  { tipo: 'llamada', nombre: 'Globo de diálogo', grupo: 'Otras' },
+  { tipo: 'triangulo', nombre: 'Triángulo / pirámide', grupo: 'Otras' },
+  { tipo: 'nota', nombre: 'Nota / comentario', grupo: 'Otras' },
 ]
+
+/** Formas grandes que van detrás de las demás (al agregarlas quedan al fondo). */
+const DE_FONDO = new Set<TipoForma>(['carril', 'columna'])
+const TAM_LETRA = 14
+
+/** Cómo nace cada forma (tamaño, colores y texto de ejemplo). */
+const NUEVA: Partial<Record<TipoForma, Partial<Forma>>> = {
+  texto: { w: 160, h: 28, texto: 'Texto', relleno: 'none', color: '#0f172a' },
+  elipse: { w: 120, h: 70 },
+  rombo: { w: 140, h: 90, relleno: '#ffedd5', color: '#c2410c', texto: 'Decisión' },
+  terminal: { w: 140, h: 50, relleno: '#dcfce7', color: '#15803d', texto: 'Inicio' },
+  documento: { relleno: '#fef9c3', color: '#a16207', h: 70, texto: 'Documento' },
+  nota: { relleno: '#fef9c3', color: '#a16207', h: 70, texto: 'Nota' },
+  cilindro: { w: 110, h: 80, relleno: '#e0e7ff', color: '#4338ca', texto: 'Base de datos' },
+  datos: { texto: 'Datos' },
+  subproceso: { texto: 'Subproceso' },
+  hexagono: { texto: 'Preparación' },
+  manual: { texto: 'Operación manual' },
+  retraso: { w: 120, texto: 'Espera' },
+  carril: { w: 560, h: 120, relleno: '#f8fafc', color: '#334155', texto: 'Responsable' },
+  columna: { w: 170, h: 240, relleno: '#f8fafc', color: '#334155', texto: 'Columna' },
+  tarjeta: { w: 150, h: 56, relleno: '#fffbeb', color: '#d97706', texto: 'Tarea', tam: 13 },
+  chevron: { w: 150, h: 60, relleno: '#ffedd5', color: '#c2410c', texto: 'Paso' },
+  pentagono: { w: 150, h: 60, relleno: '#ffedd5', color: '#c2410c', texto: 'Paso 1' },
+  triangulo: { w: 110, h: 90, relleno: '#ede9fe', color: '#7c3aed' },
+  nube: { w: 170, h: 100, relleno: '#ffffff', color: '#0f766e', texto: 'Idea' },
+  actor: { w: 60, h: 100, relleno: '#ffffff', color: '#334155', texto: 'Persona' },
+  llamada: { w: 170, h: 90, relleno: '#fef9c3', color: '#a16207', texto: 'Comentario' },
+  eventoInicio: { w: 40, h: 40, relleno: '#dcfce7', color: '#15803d', texto: 'Inicio', tam: 12 },
+  eventoFin: { w: 40, h: 40, relleno: '#fee2e2', color: '#b91c1c', texto: 'Fin', tam: 12 },
+  compuertaX: { w: 56, h: 56, relleno: '#fffbeb', color: '#c2410c', texto: '¿Pregunta?', tam: 12 },
+  compuertaMas: { w: 56, h: 56, relleno: '#fffbeb', color: '#c2410c', texto: '', tam: 12 },
+}
 
 const esLinea = (f: Forma) => f.tipo === 'linea' || f.tipo === 'flecha'
 
@@ -110,7 +175,10 @@ export function resolverConectores(formas: Forma[]): Forma[] {
   })
 }
 
-type Geometria = { el: 'rect' | 'ellipse' | 'polygon' | 'path'; attrs: Record<string, string | number> }
+type Geometria = { el: 'rect' | 'ellipse' | 'polygon' | 'path'; attrs: Record<string, string | number>; grosor?: number }
+
+/** Alto o ancho de la franja de título de un carril o una columna. */
+const franja = (f: Forma) => (f.tipo === 'carril' ? Math.min(32, Math.abs(f.w) * 0.25) : Math.min(32, Math.abs(f.h) * 0.3))
 
 /** Figura SVG de una forma (la misma para la hoja y para exportar). */
 function geometria(f: Forma): Geometria | null {
@@ -118,6 +186,10 @@ function geometria(f: Forma): Geometria | null {
   const r = (n: number) => Math.round(n * 10) / 10
   const poligono = (pts: [number, number][]): Geometria => ({ el: 'polygon', attrs: { points: pts.map(([a, b]) => `${r(a)},${r(b)}`).join(' ') } })
   const s = Math.min(20, w * 0.2)
+  const cx = x + w / 2
+  const cy = y + h / 2
+  const rombo = `M${r(cx)},${y} L${x + w},${r(cy)} L${r(cx)},${y + h} L${x},${r(cy)} Z`
+  const punta = Math.min(h / 2, w * 0.3)
   switch (f.tipo) {
     case 'rect':
       return { el: 'rect', attrs: { x, y, width: w, height: h, rx: 8 } }
@@ -153,6 +225,60 @@ function geometria(f: Forma): Geometria | null {
       const c = Math.min(16, w * 0.2, h * 0.3)
       return { el: 'path', attrs: { d: `M${x},${y} H${r(x + w - c)} L${x + w},${r(y + c)} V${y + h} H${x} Z M${r(x + w - c)},${y} V${r(y + c)} H${x + w}` } }
     }
+    case 'carril': {
+      const b = r(x + franja(f))
+      return { el: 'path', attrs: { d: `M${x},${y} H${x + w} V${y + h} H${x} Z M${b},${y} V${y + h}` } }
+    }
+    case 'columna': {
+      const b = r(y + franja(f))
+      return { el: 'path', attrs: { d: `M${x},${y} H${x + w} V${y + h} H${x} Z M${x},${b} H${x + w}` } }
+    }
+    case 'tarjeta':
+      return { el: 'path', attrs: { d: `M${x},${y} H${x + w} V${y + h} H${x} Z M${x + 5},${y} V${y + h}` } }
+    case 'chevron':
+      return poligono([[x, y], [x + w - punta, y], [x + w, cy], [x + w - punta, y + h], [x, y + h], [x + punta, cy]])
+    case 'pentagono':
+      return poligono([[x, y], [x + w - punta, y], [x + w, cy], [x + w - punta, y + h], [x, y + h]])
+    case 'triangulo':
+      return poligono([[cx, y], [x + w, y + h], [x, y + h]])
+    case 'nube': {
+      const p = (a: number, b: number) => `${r(x + a * w)},${r(y + b * h)}`
+      const arco = (rx: number, ry: number, a: number, b: number) => `A${r(rx * w)},${r(ry * h)} 0 0 1 ${p(a, b)}`
+      return { el: 'path', attrs: { d: `M${p(0.26, 0.9)} ${arco(0.17, 0.22, 0.1, 0.52)} ${arco(0.18, 0.22, 0.3, 0.2)} ${arco(0.22, 0.24, 0.68, 0.16)} ${arco(0.18, 0.22, 0.92, 0.5)} ${arco(0.17, 0.22, 0.74, 0.9)} Z` } }
+    }
+    case 'actor': {
+      const rc = r(Math.min(w, h) * 0.11)
+      const cab = y + h * 0.13
+      const cad = r(y + h * 0.58)
+      return {
+        el: 'path',
+        attrs: {
+          d: `M${r(cx - rc)},${r(cab)} A${rc},${rc} 0 1 0 ${r(cx + rc)},${r(cab)} A${rc},${rc} 0 1 0 ${r(cx - rc)},${r(cab)} Z M${r(cx)},${r(cab + rc)} V${cad} M${r(x + w * 0.22)},${r(y + h * 0.36)} H${r(x + w * 0.78)} M${r(cx)},${cad} L${r(x + w * 0.25)},${r(y + h * 0.82)} M${r(cx)},${cad} L${r(x + w * 0.75)},${r(y + h * 0.82)}`,
+        },
+      }
+    }
+    case 'llamada': {
+      const b = r(y + h * 0.75)
+      const q = Math.min(8, w * 0.1, h * 0.1)
+      return {
+        el: 'path',
+        attrs: {
+          d: `M${x + q},${y} H${x + w - q} Q${x + w},${y} ${x + w},${y + q} V${r(b - q)} Q${x + w},${b} ${r(x + w - q)},${b} H${r(x + w * 0.42)} L${r(x + w * 0.22)},${y + h} L${r(x + w * 0.28)},${b} H${x + q} Q${x},${b} ${x},${r(b - q)} V${y + q} Q${x},${y} ${x + q},${y} Z`,
+        },
+      }
+    }
+    case 'retraso': {
+      const rr = r(Math.min(h / 2, w / 2))
+      return { el: 'path', attrs: { d: `M${x},${y} H${r(x + w - rr)} A${rr},${rr} 0 0 1 ${r(x + w - rr)},${y + h} H${x} Z` } }
+    }
+    case 'eventoInicio':
+      return { el: 'ellipse', attrs: { cx: r(cx), cy: r(cy), rx: r(Math.abs(w / 2)), ry: r(Math.abs(h / 2)) } }
+    case 'eventoFin':
+      return { el: 'ellipse', attrs: { cx: r(cx), cy: r(cy), rx: r(Math.abs(w / 2)), ry: r(Math.abs(h / 2)) }, grosor: 4 }
+    case 'compuertaX':
+      return { el: 'path', attrs: { d: `${rombo} M${r(x + w * 0.36)},${r(y + h * 0.36)} L${r(x + w * 0.64)},${r(y + h * 0.64)} M${r(x + w * 0.64)},${r(y + h * 0.36)} L${r(x + w * 0.36)},${r(y + h * 0.64)}` }, grosor: 2.5 }
+    case 'compuertaMas':
+      return { el: 'path', attrs: { d: `${rombo} M${r(cx)},${r(y + h * 0.3)} V${r(y + h * 0.7)} M${r(x + w * 0.3)},${r(cy)} H${r(x + w * 0.7)}` }, grosor: 2.5 }
     default:
       return null
   }
@@ -164,7 +290,120 @@ const relleno = (f: Forma) => (f.relleno === 'none' ? 'transparent' : f.relleno)
 function svgForma(f: Forma) {
   const g = geometria(f)
   if (!g) return null
-  return createElement(g.el, { ...g.attrs, stroke: f.color, strokeWidth: 2, fill: relleno(f) })
+  return createElement(g.el, { ...g.attrs, stroke: f.color, strokeWidth: g.grosor ?? 2, strokeLinejoin: 'round', fill: relleno(f) })
+}
+
+/** Parte el texto en líneas que entren en el ancho (Enter en el texto también corta la línea). */
+export function partirTexto(texto: string, anchoPx: number, tam = TAM_LETRA): string[] {
+  const max = Math.max(4, Math.floor(anchoPx / (tam * 0.56)))
+  const lineas: string[] = []
+  for (const parrafo of texto.split('\n')) {
+    let actual = ''
+    for (const palabra of parrafo.split(/\s+/).filter(Boolean)) {
+      if (!actual) actual = palabra
+      else if ((actual + ' ' + palabra).length <= max) actual += ' ' + palabra
+      else {
+        lineas.push(actual)
+        actual = palabra
+      }
+    }
+    lineas.push(actual)
+  }
+  return lineas
+}
+
+export interface TextoForma {
+  x: number
+  y: number
+  anchor: 'start' | 'middle'
+  /** Giro en grados (el título de un carril va de costado). */
+  giro: number
+  lineas: string[]
+  tam: number
+  alto: number
+}
+
+/** Dónde y cómo va el texto de una forma (el mismo cálculo para la hoja y para exportar). */
+export function textoDeForma(f: Forma): TextoForma {
+  const tam = f.tam ?? TAM_LETRA
+  const w = Math.abs(f.w)
+  const h = Math.abs(f.h)
+  let x = f.x + f.w / 2
+  let y = f.y + f.h / 2
+  let ancho = w - 14
+  let anchor: TextoForma['anchor'] = 'middle'
+  let giro = 0
+  switch (f.tipo) {
+    case 'texto':
+      x = f.x
+      anchor = 'start'
+      ancho = Math.max(w, 40)
+      break
+    case 'flecha':
+    case 'linea':
+      // la etiqueta («Sí», «No») va al lado de la mitad de la línea, sin taparla
+      x = f.x + f.w / 2 + 6
+      y = f.y + f.h / 2 - tam * 0.7
+      anchor = 'start'
+      ancho = 160
+      break
+    case 'rombo':
+    case 'triangulo':
+      ancho = w * 0.58
+      if (f.tipo === 'triangulo') y = f.y + h * 0.66
+      break
+    case 'elipse':
+    case 'nube':
+      ancho = w * 0.72
+      break
+    case 'chevron':
+    case 'pentagono':
+      ancho = w - Math.min(h / 2, w * 0.3) * (f.tipo === 'chevron' ? 2 : 1) - 6
+      if (f.tipo === 'chevron') x = f.x + w / 2 + Math.min(h / 2, w * 0.3) / 4
+      break
+    case 'carril':
+      x = f.x + franja(f) / 2
+      giro = -90
+      ancho = h - 10
+      break
+    case 'columna':
+      y = f.y + franja(f) / 2
+      ancho = w - 10
+      break
+    case 'actor':
+      y = f.y + h * 0.93
+      ancho = Math.max(w + 40, 90)
+      break
+    case 'llamada':
+      y = f.y + h * 0.375
+      break
+    case 'eventoInicio':
+    case 'eventoFin':
+    case 'compuertaX':
+    case 'compuertaMas':
+      // en BPMN el nombre va afuera, debajo de la figura
+      y = f.y + h + 6 + tam * 0.6
+      ancho = Math.max(w * 2.4, 120)
+      break
+  }
+  const lineas = f.texto ? partirTexto(f.texto, ancho, tam) : []
+  const alto = lineas.length * tam * 1.2
+  // las formas de BPMN escriben hacia abajo; las demás centran el bloque de líneas
+  const primera = f.tipo.startsWith('evento') || f.tipo.startsWith('compuerta') ? y : y - ((lineas.length - 1) * tam * 1.2) / 2
+  return { x, y: primera, anchor, giro, lineas, tam, alto }
+}
+
+/** Texto de una forma como elemento SVG de React. */
+function svgTexto(f: Forma, t: TextoForma) {
+  return (
+    <text x={t.x} y={t.y} textAnchor={t.anchor} dominantBaseline="middle" fontSize={t.tam} fill={colorDelTexto(f)} transform={t.giro ? `rotate(${t.giro} ${t.x} ${f.y + f.h / 2})` : undefined}>
+      {t.lineas.map((l, i) => (
+        <tspan key={i} x={t.x} dy={i === 0 ? 0 : t.tam * 1.2}>
+          {l}
+        </tspan>
+      ))}
+    </text>
+  )
 }
 
 /** SVG estático (para exportar, imprimir y Google Sites). */
@@ -184,11 +423,13 @@ export function svgEsquemaTexto(formasGuardadas: Forma[], ancho: number, alto: n
         const attrs = Object.entries(geo.attrs)
           .map(([k, v]) => `${k}="${esc(String(v))}"`)
           .join(' ')
-        g = `<${geo.el} ${attrs} stroke="${esc(f.color)}" stroke-width="2" fill="${esc(relleno(f))}"/>`
+        g = `<${geo.el} ${attrs} stroke="${esc(f.color)}" stroke-width="${geo.grosor ?? 2}" stroke-linejoin="round" fill="${esc(relleno(f))}"/>`
       }
     }
-    const t = f.texto
-      ? `<text x="${f.x + (f.tipo === 'texto' ? 0 : f.w / 2)}" y="${f.y + f.h / 2}" text-anchor="${f.tipo === 'texto' ? 'start' : 'middle'}" dominant-baseline="middle" font-family="Inter, Arial, sans-serif" font-size="14" fill="${esc(colorDelTexto(f))}">${esc(f.texto)}</text>`
+    const tx = textoDeForma(f)
+    const giro = tx.giro ? ` transform="rotate(${tx.giro} ${tx.x} ${f.y + f.h / 2})"` : ''
+    const t = tx.lineas.length
+      ? `<text x="${tx.x}" y="${tx.y}" text-anchor="${tx.anchor}" dominant-baseline="middle" font-family="Inter, Arial, sans-serif" font-size="${tx.tam}" fill="${esc(colorDelTexto(f))}"${giro}>${tx.lineas.map((l, i) => `<tspan x="${tx.x}" dy="${i === 0 ? 0 : tx.tam * 1.2}">${esc(l)}</tspan>`).join('')}</text>`
       : ''
     return g + t
   })
@@ -322,21 +563,30 @@ function VistaEsquema({ node, updateAttributes, selected, deleteNode, editor }: 
   }
 
   const agregar = (tipo: TipoForma) => {
-    const base: Forma = { id: uid('f'), tipo, x: iman(30 + Math.random() * 60), y: iman(30 + Math.random() * 40), w: 140, h: 60, texto: '', color: '#1d4ed8', relleno: '#dbeafe' }
-    if (tipo === 'texto') Object.assign(base, { w: 160, h: 28, texto: 'Texto', relleno: 'none', color: '#0f172a' })
+    const base: Forma = { id: uid('f'), tipo, x: iman(30 + Math.random() * 60), y: iman(30 + Math.random() * 40), w: 140, h: 60, texto: '', color: '#1d4ed8', relleno: '#dbeafe', ...NUEVA[tipo] }
     if (esLinea(base)) Object.assign(base, { w: 120, h: 0, relleno: 'none', color: '#334155' })
-    if (tipo === 'elipse') Object.assign(base, { w: 120, h: 70 })
-    if (tipo === 'rombo') Object.assign(base, { w: 140, h: 90, relleno: '#ffedd5', color: '#c2410c' })
-    if (tipo === 'terminal') Object.assign(base, { w: 140, h: 50, relleno: '#dcfce7', color: '#15803d', texto: 'Inicio' })
-    if (tipo === 'documento' || tipo === 'nota') Object.assign(base, { relleno: '#fef9c3', color: '#a16207', h: 70 })
-    if (tipo === 'cilindro') Object.assign(base, { w: 110, h: 80, relleno: '#e0e7ff', color: '#4338ca' })
-    const nombre = FORMAS_PROCESO.find((x) => x.tipo === tipo)?.nombre
-    if (!base.texto && nombre && tipo !== 'rect' && tipo !== 'elipse') base.texto = nombre.split(' / ')[0]
-    guardar([...guardadas, base])
+    if (DE_FONDO.has(tipo)) Object.assign(base, { x: iman(10), y: iman(10) })
+    // las formas grandes (carril, columna) quedan detrás para no tapar a las demás
+    guardar(DE_FONDO.has(tipo) ? [base, ...guardadas] : [...guardadas, base])
     setActiva(base.id)
+  }
+  /** Agrega una plantilla: si el lienzo solo tiene el ejemplo inicial, lo reemplaza; si no, va debajo. */
+  const usarPlantilla = (id: string) => {
+    const p = PLANTILLAS_ESQUEMA.find((x) => x.id === id)
+    if (!p) return
+    const r = aplicarPlantilla(guardadas, ancho, alto, p)
+    updateAttributes({ formas: resolverConectores(r.formas), ancho: r.ancho, alto: r.alto })
+    setActiva(null)
   }
   const fa = formas.find((f) => f.id === activa)
   const actualizar = (patch: Partial<Forma>) => fa && guardar(guardadas.map((f) => (f.id === fa.id ? { ...f, ...patch } : f)))
+  /** Mueve la forma elegida al fondo o al frente (lo que está al frente tapa a lo de atrás). */
+  const capa = (alFrente: boolean) => {
+    if (!fa) return
+    const resto = guardadas.filter((f) => f.id !== fa.id)
+    const ella = guardadas.find((f) => f.id === fa.id)!
+    guardar(alFrente ? [...resto, ella] : [ella, ...resto])
+  }
   const borrar = (id: string) => {
     // los conectores enganchados a la forma quedan sueltos donde estaban
     guardar(guardadas.filter((f) => f.id !== id).map((f) => ({ ...f, desde: f.desde?.id === id ? null : f.desde, hasta: f.hasta?.id === id ? null : f.hasta })))
@@ -401,10 +651,26 @@ function VistaEsquema({ node, updateAttributes, selected, deleteNode, editor }: 
             onChange={(e) => e.target.value && agregar(e.target.value as TipoForma)}
           >
             <option value="">Más formas…</option>
-            {FORMAS_PROCESO.map((f) => (
-              <option key={f.tipo} value={f.tipo}>
-                {f.nombre}
-              </option>
+            {[...new Set(FORMAS_PROCESO.map((f) => f.grupo))].map((g) => (
+              <optgroup key={g} label={g}>
+                {FORMAS_PROCESO.filter((f) => f.grupo === g).map((f) => (
+                  <option key={f.tipo} value={f.tipo}>
+                    {f.nombre}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <select className="cv-esquema-mas" value="" aria-label="Plantillas de esquema" title="Plantillas: procesos, mejora continua, proyectos, ágil y RR. HH." onChange={(e) => e.target.value && usarPlantilla(e.target.value)}>
+            <option value="">Plantillas…</option>
+            {GRUPOS_PLANTILLAS.map((g) => (
+              <optgroup key={g} label={g}>
+                {PLANTILLAS_ESQUEMA.filter((p) => p.grupo === g).map((p) => (
+                  <option key={p.id} value={p.id} title={p.desc}>
+                    {p.nombre}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
           <button title={cuadricula ? 'Quitar la cuadrícula' : 'Mostrar cuadrícula (las formas se alinean solas)'} className={cuadricula ? 'on' : ''} onClick={() => updateAttributes({ cuadricula: !cuadricula })}>
@@ -440,7 +706,23 @@ function VistaEsquema({ node, updateAttributes, selected, deleteNode, editor }: 
                   )}
                 </>
               )}
+              {!esLinea(fa) && (
+                <>
+                  <button title="Letra más chica" aria-label="Letra más chica" onClick={() => actualizar({ tam: Math.max(9, (fa.tam ?? 14) - 1) })}>
+                    <AArrowDown size={14} />
+                  </button>
+                  <button title="Letra más grande" aria-label="Letra más grande" onClick={() => actualizar({ tam: Math.min(32, (fa.tam ?? 14) + 1) })}>
+                    <AArrowUp size={14} />
+                  </button>
+                </>
+              )}
               <span className="sep" />
+              <button title="Enviar al fondo (detrás de las demás)" aria-label="Enviar al fondo" onClick={() => capa(false)}>
+                <SendToBack size={14} />
+              </button>
+              <button title="Traer al frente" aria-label="Traer al frente" onClick={() => capa(true)}>
+                <BringToFront size={14} />
+              </button>
               <button title="Duplicar forma" onClick={() => { const n = { ...fa, id: uid('f'), x: fa.x + 20, y: fa.y + 20, desde: null, hasta: null }; guardar([...guardadas, n]); setActiva(n.id) }}>
                 <Copy size={14} />
               </button>
@@ -479,20 +761,20 @@ function VistaEsquema({ node, updateAttributes, selected, deleteNode, editor }: 
                 )}
                 {linea && <line x1={f.x} y1={f.y} x2={f.x + f.w} y2={f.y + f.h} stroke="transparent" strokeWidth={12} />}
                 {f.tipo === 'texto' && <rect x={f.x} y={f.y} width={f.w} height={f.h} fill="transparent" />}
-                {f.texto && editando !== f.id && (
-                  <text x={f.x + (f.tipo === 'texto' ? 0 : f.w / 2)} y={f.y + f.h / 2} textAnchor={f.tipo === 'texto' ? 'start' : 'middle'} dominantBaseline="middle" fontSize={14} fill={colorDelTexto(f)}>
-                    {f.texto}
-                  </text>
-                )}
+                {f.texto && editando !== f.id && svgTexto(f, textoDeForma(f))}
                 {editando === f.id && (
-                  <foreignObject x={f.x} y={f.y + f.h / 2 - 14} width={Math.max(120, Math.abs(f.w))} height={28}>
-                    <input
+                  <foreignObject x={f.x} y={f.y + f.h / 2 - Math.min(Math.max(32, Math.abs(f.h)), 96) / 2} width={Math.max(140, Math.abs(f.w))} height={Math.min(Math.max(32, Math.abs(f.h)), 96)}>
+                    <textarea
                       className="cv-esquema-input"
                       autoFocus
                       defaultValue={f.texto}
+                      aria-label="Texto de la forma (Mayús+Enter: otra línea)"
                       onKeyDown={(e) => {
                         e.stopPropagation()
-                        if (e.key === 'Enter' || e.key === 'Escape') (e.target as HTMLInputElement).blur()
+                        if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Escape') {
+                          e.preventDefault()
+                          ;(e.target as HTMLTextAreaElement).blur()
+                        }
                       }}
                       onBlur={(e) => {
                         guardar(guardadas.map((x) => (x.id === f.id ? { ...x, texto: e.target.value } : x)))
@@ -519,7 +801,7 @@ function VistaEsquema({ node, updateAttributes, selected, deleteNode, editor }: 
               .map((a) => <circle key={`${a.f.id}-${a.k}`} cx={a.x} cy={a.y} r={4} className={`cv-anclaje ${uniendo && Math.hypot(uniendo.x - a.x, uniendo.y - a.y) < 1 ? 'cerca' : ''}`} pointerEvents="none" />)}
         </svg>
         {editable && <span className="cv-esquema-asa" title="Cambiar el tamaño del lienzo" onMouseDown={redimensionarLienzo} />}
-        {editable && <small className="cv-esquema-ayuda">Arrastra para mover · doble clic para escribir · punto azul para cambiar el tamaño · arrastra la punta de una flecha a un punto de otra forma para engancharla</small>}
+        {editable && <small className="cv-esquema-ayuda">Arrastra para mover · doble clic para escribir (Mayús+Enter: otra línea) · punto azul para cambiar el tamaño · arrastra la punta de una flecha a un punto de otra forma para engancharla</small>}
       </div>
     </NodeViewWrapper>
   )
