@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { esVistaPrevia } from "../lib/entorno";
 import {
+  Award,
   BookOpen,
   Calculator,
   LibraryBig,
@@ -521,6 +522,7 @@ const CLAVES: Record<string, string> = {
   "Conversar con la IA": "chat preguntar tutor conversación explicar entrevista feynman claude chatgpt gemini internet",
   "Plantilla de apuntes (Cornell, SQ3R…)": "cornell sq3r feynman kanban eisenhower ishikawa 5w1h zettelkasten bullet journal gtd mapa conceptual tabla esquema resumen tarjetas plantillas metodo apuntes notas",
   "Cuestionario con IA": "examen prueba test simulacro quiz evaluación preguntas nota entrevista práctica dominio historial",
+  "Mis niveles": "nivel niveles basico intermedio avanzado experto dominio prueba diagnostico constancia certificado evidencias ficha competencias habilidades entrevista excel power bi sql",
   Negrita: "bold grueso resaltar",
   Cursiva: "italic italica inclinada",
   Subrayado: "underline subrayar",
@@ -849,6 +851,12 @@ export function Topbar() {
       icono: <ClipboardCheck size={15} />,
       titulo: "Examen o simulacro de una cara, hoja, cuaderno, libro, tomo o toda la biblioteca, con nota",
       accion: () => abrir("cuestionario"),
+    },
+    {
+      etiqueta: "Mis niveles",
+      icono: <Award size={15} />,
+      titulo: "Fichas por herramienta y bloque, prueba de nivel y constancia de autoevaluación con evidencias",
+      accion: () => abrir("misNiveles"),
     },
     {
       etiqueta: "Asistente IA (experimental)",

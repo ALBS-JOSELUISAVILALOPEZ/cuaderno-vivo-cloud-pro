@@ -176,6 +176,85 @@ export interface ResultadoCuestionario {
   detalle?: { e: string; t: string; p: number | null; r?: string; ok?: string; c?: string; cara?: string }[];
 }
 
+/* ───────────── Mis niveles (protocolo de niveles por bloque) ───────────── */
+
+/** herramienta = se mide por niveles (Excel, Power BI…); teoria = conocimientos concretos (legislación…). */
+export type TipoFicha = "herramienta" | "teoria";
+/** prueba = Prueba de nivel de la app; el resto se registra a mano. */
+export type TipoEvidencia = "prueba" | "cuestionario" | "caso" | "explicacion" | "proyecto" | "certificado" | "curso";
+export type Confianza = "sabia" | "descarte" | "adivine";
+
+/** Una respuesta de la Prueba de nivel: opción elegida (-1 = «No lo sé»), confianza, segundos y cambios. */
+export interface RespuestaPrueba {
+  /** Índice de la pregunta en el banco. */ i: number;
+  /** Opción elegida en el orden del banco (0 es la correcta); -1 = «No lo sé». */ o: number;
+  c?: Confianza;
+  seg: number;
+  /** Cambios de respuesta: de qué opción a cuál y por qué. */ cambios?: { de: number; a: number; motivo: string }[];
+}
+
+export interface DetallePrueba {
+  /** Herramienta del banco (excel, pbi, sql…). */ banco: string;
+  segundos: number;
+  /** Nivel que leyó la prueba en toda la herramienta. */ nivelGeneral: number;
+  /** Nivel que respalda la prueba en cada bloque (clave del bloque → nivel). Un bloque sin preguntas no aparece. */ porBloque: Record<string, number>;
+  /** Puntos y preguntas por nivel (1, 2, 3). */ porNivel: Record<string, [number, number]>;
+  /** Cómo llegaba a la prueba (no cambia la nota; sirve para leer el resultado). */ disposicion?: { energia?: number; motivo?: string };
+  respuestas: RespuestaPrueba[];
+}
+
+export interface EvidenciaNivel {
+  id: string;
+  tipo: TipoEvidencia;
+  /** Cuándo ocurrió (milisegundos). */ fecha: number;
+  /** Nivel al que apunta (1 Básico … 5 Dominio). */ nivel: number;
+  /** Bloque al que respalda; sin bloque = toda la herramienta. */ bloqueId?: string;
+  aprobada: boolean;
+  porcentaje?: number;
+  detalle: string;
+  enlace?: string;
+  /** Cara del cuaderno donde está el trabajo. */ caraId?: string;
+  prueba?: DetallePrueba;
+}
+
+/** Un conocimiento concreto (fichas de teoría) y hasta dónde llegas con él. */
+export interface FilaConocimiento {
+  id: string;
+  texto: string;
+  /** 0 sin empezar, 1 reconozco, 2 explico, 3 aplico, 4 resuelvo, 5 sustento, 6 enseño. */ estado: number;
+  caraId?: string;
+}
+
+export interface BloqueNivel {
+  id: string;
+  /** Clave de la plantilla (une las preguntas del banco con el bloque aunque le cambies el nombre). */ clave?: string;
+  nombre: string;
+  /** Qué entra en el bloque. */ temas?: string;
+  /** Nivel al que quieres llegar. */ meta?: number;
+  /** Solo en teoría: conocimientos concretos. */ filas?: FilaConocimiento[];
+  /** Solo en teoría: norma o fuente revisada. */ fuente?: string;
+  /** Solo en teoría: cuándo revisaste la fuente (milisegundos). */ revisadoEl?: number;
+}
+
+export interface FichaNivel {
+  id: string;
+  nombre: string;
+  tipo: TipoFicha;
+  /** Plantilla de la que salió (excel, pbi…). */ plantilla?: string;
+  bloques: BloqueNivel[];
+  evidencias: EvidenciaNivel[];
+  creado: number;
+  actualizado: number;
+}
+
+/** Reglas del protocolo, editables en Mis niveles › Reglas. */
+export interface ReglasNiveles {
+  /** Porcentaje mínimo para aprobar una prueba. */ umbral: number;
+  /** Días entre la primera prueba aprobada y la repetición. */ diasRepeticion: number;
+  /** Días tras los que un nivel pasa a «por revisar». */ diasVigencia: number;
+  /** Lo que vale un acierto por descarte (un acierto sabido vale 1; uno adivinado, 0). */ pesoDescarte: number;
+}
+
 export interface Biblioteca {
   version: number;
   meta: {
@@ -187,6 +266,8 @@ export interface Biblioteca {
     /** Norma para el aspecto de los títulos (APA 7, IEEE…); ver lib/normasTitulos. */ normaTitulos?: string;
     /** Cálculos guardados con nombre, fecha y hora (los más nuevos primero). En la nube va en su propia fila. */ historialCalc?: CalculoGuardado[];
     /** Cuestionarios con IA ya entregados (los más nuevos primero). En la nube va en su propia fila. */ historialCuestionarios?: ResultadoCuestionario[];
+    /** Fichas de Mis niveles. En la nube va en su propia fila. */ misNiveles?: FichaNivel[];
+    /** Reglas del protocolo de niveles (si faltan, las de fábrica). */ reglasNiveles?: ReglasNiveles;
   };
   tomoIds: string[];
   tomos: Record<string, Tomo>;

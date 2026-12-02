@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aFilas, deFilas, firma, ID_HIST_CALC, ID_HIST_CUEST } from './sync'
+import { aFilas, deFilas, firma, ID_HIST_CALC, ID_HIST_CUEST, ID_MIS_NIVELES } from './sync'
 import { ESQUEMA_APP } from './sanear'
 import { bibliotecaVacia, getStore } from '../store/useStore'
 import { sembrarBiblioteca } from './semilla'
@@ -80,6 +80,25 @@ describe('sincronización: filas y huellas', () => {
     // sin la fila «meta», tampoco se toma una fila de historial como meta
     const r2 = deFilas(filas.filter((f) => f.id !== 'meta'))
     expect((r2.biblioteca.meta as Record<string, unknown>).lista).toBeUndefined()
+  })
+
+  it('Mis niveles va en su propia fila y vuelve igual; sus reglas quedan en la meta', () => {
+    const { b } = biblioteca()
+    const fichas = [{ id: 'fn1', nombre: 'Excel', tipo: 'herramienta' as const, plantilla: 'excel', bloques: [{ id: 'bl1', clave: 'formulas', nombre: 'Fórmulas' }], evidencias: [{ id: 'ev1', tipo: 'caso' as const, fecha: 1764600000000, nivel: 2, aprobada: true, detalle: 'BUSCARX sin guía' }], creado: 1, actualizado: 2 }]
+    getStore().setMeta({ misNiveles: fichas, reglasNiveles: { umbral: 80, diasRepeticion: 7, diasVigencia: 180, pesoDescarte: 0.5 } })
+    const s = getStore()
+    const filas = aFilas(s.biblioteca, s.contenidos)
+    const meta = filas.find((f) => f.id === 'meta')!
+    expect('misNiveles' in meta.data).toBe(false)
+    expect((meta.data as Record<string, unknown>).reglasNiveles).toBeTruthy()
+    const fn = filas.find((f) => f.id === ID_MIS_NIVELES)!
+    expect(fn.kind).toBe('meta')
+    expect(fn.data.esquema).toBe(ESQUEMA_APP)
+    expect(ESQUEMA_APP).toBeGreaterThanOrEqual(6)
+    const r = deFilas([fn, ...filas.filter((f) => f.id !== ID_MIS_NIVELES)])
+    expect(r.biblioteca.meta.misNiveles).toEqual(fichas)
+    expect(r.biblioteca.meta.reglasNiveles?.umbral).toBe(80)
+    expect(r.biblioteca.meta.autor).toBe(b.meta.autor)
   })
 
   it('mover una cara de hoja cambia su huella', () => {
