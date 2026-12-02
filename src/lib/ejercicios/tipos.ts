@@ -18,8 +18,12 @@ export type Comprobacion =
   | { tipo: 'formula'; lenguaje: 'excel' | 'dax' | 'powerfx'; aceptadas: string[]; /** Los «$» cuentan. */ dolar?: boolean }
   /** Una o varias opciones correctas. */
   | { tipo: 'opcion'; opciones: string[]; correctas: number[]; /** Por qué cada opción está bien o mal. */ porque?: string[] }
-  /** Ordenar pasos (se dan en el orden correcto; en pantalla salen mezclados). */
-  | { tipo: 'orden'; pasos: string[] }
+  /**
+   * Ordenar pasos (se dan en el orden correcto; en pantalla salen mezclados). Con `distractores` hay
+   * una variante difícil (José, 2 dic 2026): los pasos se mezclan con otros parecidos que no van, hasta
+   * sumar 15 opciones; hay que elegir los correctos y ponerlos en orden.
+   */
+  | { tipo: 'orden'; pasos: string[]; distractores?: { t: string; porque: string }[] }
   /** Respuesta libre que corrige la IA con una pauta (casos de legislación, historias de usuario…). */
   | { tipo: 'ia'; pauta: string; modelo: string }
 

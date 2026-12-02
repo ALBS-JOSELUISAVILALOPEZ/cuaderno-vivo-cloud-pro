@@ -2,11 +2,12 @@ import type { Ejercicio, EstadoEjercicio, ProgresoEjercicio } from './tipos'
 import { EJ_SQL } from './ejSql'
 import { EJ_EXCEL } from './ejExcel'
 import { EJ_LEG, EJ_M365, EJ_PBI, EJ_PP, EJ_PROC } from './ejOtros'
+import { conDistractores } from './distractores'
 
 export * from './tipos'
 
 /** Todos los ejercicios, por ficha y de menor a mayor nivel. */
-export const EJERCICIOS: Ejercicio[] = [...EJ_EXCEL, ...EJ_PBI, ...EJ_SQL, ...EJ_PP, ...EJ_M365, ...EJ_PROC, ...EJ_LEG]
+export const EJERCICIOS: Ejercicio[] = [...EJ_EXCEL, ...EJ_PBI, ...EJ_SQL, ...EJ_PP, ...EJ_M365, ...EJ_PROC, ...EJ_LEG].map(conDistractores)
 
 export const FICHAS_EJERCICIOS: { id: string; nombre: string }[] = [
   { id: 'excel', nombre: 'Excel' },

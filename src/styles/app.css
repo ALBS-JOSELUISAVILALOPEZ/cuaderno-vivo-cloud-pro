@@ -7382,12 +7382,6 @@ textarea.cv-ej-codigo {
   border-radius: 6px;
   background: var(--fondo-2);
 }
-.cv-ej-orden li > span {
-  display: inline-block;
-  width: calc(100% - 64px);
-  vertical-align: middle;
-  font-size: 13px;
-}
 .cv-ej-sol {
   font-size: 12.5px;
   margin: 4px 0;
@@ -7842,4 +7836,89 @@ pre.cv-ej-sol {
 .cv-ej-palabras code {
   font-weight: 700;
   color: var(--acento);
+}
+
+/* Ordenar arrastrando y variante difícil de 15 opciones (2 dic 2026) */
+.cv-ej-ordenar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cv-ej-modo {
+  display: inline-flex;
+  align-self: flex-start;
+  border: 1px solid var(--borde);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.cv-ej-modo button {
+  border: 0;
+  background: transparent;
+  padding: 4px 12px;
+  font-size: 12.5px;
+  cursor: pointer;
+  color: inherit;
+}
+.cv-ej-modo button.on {
+  background: var(--acento);
+  color: #fff;
+  font-weight: 600;
+}
+.cv-ej-orden li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: grab;
+  user-select: none;
+}
+.cv-ej-orden li > .cv-ej-orden-texto {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+.cv-ej-orden li.arrastrando {
+  cursor: grabbing;
+  border-color: var(--acento);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
+  background: var(--acento-suave);
+}
+.cv-ej-agarre {
+  display: inline-flex;
+  color: var(--texto-3);
+  touch-action: none;
+  padding: 2px;
+}
+.cv-ej-banco {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.cv-ej-banco button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  text-align: left;
+  border: 1px dashed var(--borde);
+  background: var(--fondo);
+  color: inherit;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.cv-ej-banco button:hover {
+  border-color: var(--acento);
+  border-style: solid;
+}
+details.cv-ej-sol summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details.cv-ej-sol ul {
+  list-style: none;
+  padding: 0;
+  margin: 4px 0 0;
 }

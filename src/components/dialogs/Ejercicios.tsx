@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, Check, ChevronRight, Database, Lightbulb, Pause, Play, RotateCcw, Save, Send, Sparkles, Timer, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, Check, ChevronRight, Database, GripVertical, Lightbulb, Pause, Play, Plus, RotateCcw, Save, Send, Sparkles, Timer, X } from 'lucide-react'
 import { getStore, useStore } from '../../store/useStore'
 import { uid } from '../../lib/ids'
 import { pedirIA } from '../../lib/ia'
 import { fichaDesdePlantilla, fichasValidas, NIVELES, ordenMezclado } from '../../lib/niveles'
 import { plantilla } from '../../lib/nivelesBanco'
 import { avanceFicha, ejercicio, ejerciciosDe, ESTADOS_EJERCICIO, FICHAS_EJERCICIOS, progresosValidos, type Comprobacion, type Ejercicio, type ProgresoEjercicio, type ResultadoComprobacion, type TablaDatos } from '../../lib/ejercicios'
-import { comprobarFormula, comprobarOpcion, comprobarOrden, comprobarSQL, correrSQL, instruccionCaso, instruccionSeguimiento, leerVeredicto, type TablaResultado } from '../../lib/ejercicios/comprobar'
+import { comprobarArmado, comprobarFormula, comprobarOpcion, comprobarOrden, comprobarSQL, correrSQL, instruccionCaso, instruccionSeguimiento, leerVeredicto, type TablaResultado } from '../../lib/ejercicios/comprobar'
 import { TABLAS_SQL } from '../../lib/ejercicios/datosSql'
 import { explicarRespuesta, modeloDe, teoriaDe } from '../../lib/ejercicios/explicar'
 import { ConCodigo, reloj } from './PruebaNivel'
@@ -28,7 +28,10 @@ function guardarProgreso(id: string, fn: (p: ProgresoEjercicio) => ProgresoEjerc
 interface Respuesta {
   t: string
   o: number[]
+  /** Ordenar en la variante difícil: `o` son las opciones elegidas (pasos y distractores) en su orden. */
+  d?: boolean
 }
+const totalOpciones = (c: Extract<Comprobacion, { tipo: 'orden' }>) => c.pasos.length + (c.distractores?.length ?? 0)
 const vacia = (c: Comprobacion, semilla: string): Respuesta => {
   if (c.tipo === 'orden') {
     let o = ordenMezclado(semilla, c.pasos.length)
@@ -42,6 +45,7 @@ const leerBorrador = (b: string | undefined, c: Comprobacion, semilla: string): 
     const x = JSON.parse(b ?? '') as Partial<Respuesta>
     const base = vacia(c, semilla)
     const o = Array.isArray(x.o) ? x.o.filter((n) => Number.isInteger(n)) : base.o
+    if (c.tipo === 'orden' && x.d === true && c.distractores?.length) return { t: '', o: [...new Set(o)].filter((n) => n >= 0 && n < totalOpciones(c)), d: true }
     return { t: typeof x.t === 'string' ? x.t : '', o: c.tipo === 'orden' && o.length !== c.pasos.length ? base.o : o }
   } catch {
     return vacia(c, semilla)
@@ -52,7 +56,7 @@ async function comprobar(c: Comprobacion, r: Respuesta): Promise<ResultadoCompro
   if (c.tipo === 'sql') return comprobarSQL(r.t, c)
   if (c.tipo === 'formula') return comprobarFormula(r.t, c)
   if (c.tipo === 'opcion') return comprobarOpcion(r.o, c)
-  if (c.tipo === 'orden') return comprobarOrden(r.o, c)
+  if (c.tipo === 'orden') return r.d ? comprobarArmado(r.o, c) : comprobarOrden(r.o, c)
   return { ok: false, mensaje: 'Esta respuesta la corrige la IA.' }
 }
 
@@ -269,25 +273,114 @@ function Responder({ c, r, poner, semilla, alEnter }: { c: Comprobacion; r: Resp
       </div>
     )
   }
-  // orden
-  const mover = (pos: number, d: number) => {
-    const o = [...r.o]
-    const j = pos + d
-    if (j < 0 || j >= o.length) return
-    ;[o[pos], o[j]] = [o[j], o[pos]]
+  // ordenar (con la variante difícil si hay distractores)
+  const total = totalOpciones(c)
+  const texto = (i: number) => (i < c.pasos.length ? c.pasos[i] : (c.distractores?.[i - c.pasos.length]?.t ?? ''))
+  const mover = (de: number, a: number) => {
+    const o = r.o.filter((_, k) => k !== de)
+    o.splice(a, 0, r.o[de])
     poner({ ...r, o })
   }
+  const elegidas = new Set(r.o)
   return (
-    <ol className="cv-ej-orden" aria-label="Pasos para ordenar">
-      {r.o.map((i, pos) => (
-        <li key={i}>
-          <span>{c.pasos[i]}</span>
-          <button className="btn-icono" onClick={() => mover(pos, -1)} disabled={pos === 0} aria-label="Subir" title="Subir">
+    <div className="cv-ej-ordenar">
+      {total > c.pasos.length && (
+        <div className="cv-ej-modo" role="group" aria-label="Variante">
+          <button className={r.d ? '' : 'on'} aria-pressed={!r.d} onClick={() => r.d && poner(vacia(c, semilla))}>
+            Ordenar los {c.pasos.length} pasos
+          </button>
+          <button className={r.d ? 'on' : ''} aria-pressed={!!r.d} onClick={() => !r.d && poner({ t: '', o: [], d: true })} title={`Entre ${total} opciones, elige las que van y ponlas en orden`}>
+            Difícil: {total} opciones
+          </button>
+        </div>
+      )}
+      {r.d ? (
+        <>
+          <small className="cv-ayuda">
+            Hay {total} opciones y solo {c.pasos.length} van. Elige las que van (clic) y ordénalas arrastrando. Llevas {r.o.length}.
+          </small>
+          <ul className="cv-ej-banco" aria-label="Opciones para elegir">
+            {ordenMezclado(`${semilla}-armar`, total)
+              .filter((i) => !elegidas.has(i))
+              .map((i) => (
+                <li key={i}>
+                  <button onClick={() => poner({ ...r, o: [...r.o, i] })} title="Agregar a tus pasos">
+                    <Plus size={13} /> {texto(i)}
+                  </button>
+                </li>
+              ))}
+          </ul>
+          {r.o.length > 0 ? <ListaArrastrable items={r.o} texto={texto} mover={mover} quitar={(pos) => poner({ ...r, o: r.o.filter((_, k) => k !== pos) })} /> : <p className="cv-ayuda">Tus pasos aparecerán aquí, en orden.</p>}
+        </>
+      ) : (
+        <ListaArrastrable items={r.o} texto={texto} mover={mover} />
+      )}
+    </div>
+  )
+}
+
+/**
+ * Lista que se ordena arrastrando (José, 2 dic 2026), con el ratón desde cualquier parte de la fila o con
+ * el dedo o el lápiz desde la agarradera. Las flechas siguen para el teclado.
+ */
+function ListaArrastrable({ items, texto, mover, quitar }: { items: number[]; texto: (i: number) => string; mover: (de: number, a: number) => void; quitar?: (pos: number) => void }) {
+  const ref = useRef<HTMLOListElement>(null)
+  const [arrastre, setArrastre] = useState<{ de: number; a: number } | null>(null)
+  const empezar = (e: React.PointerEvent, pos: number) => {
+    const t = e.target as HTMLElement
+    if (e.button !== 0 || t.closest('button')) return
+    if (e.pointerType !== 'mouse' && !t.closest('.cv-ej-agarre')) return
+    const filas = [...(ref.current?.children ?? [])] as HTMLElement[]
+    const centros = filas.map((f) => {
+      const b = f.getBoundingClientRect()
+      return b.top + b.height / 2
+    })
+    const y0 = e.clientY
+    let a = pos
+    let movido = false
+    e.preventDefault()
+    const mov = (ev: PointerEvent) => {
+      if (!movido && Math.abs(ev.clientY - y0) < 4) return
+      movido = true
+      a = centros.filter((c, k) => k !== pos && c < ev.clientY).length
+      setArrastre({ de: pos, a })
+    }
+    const fin = () => {
+      window.removeEventListener('pointermove', mov)
+      window.removeEventListener('pointerup', fin)
+      window.removeEventListener('pointercancel', fin)
+      setArrastre(null)
+      if (movido && a !== pos) mover(pos, a)
+    }
+    window.addEventListener('pointermove', mov)
+    window.addEventListener('pointerup', fin)
+    window.addEventListener('pointercancel', fin)
+  }
+  // mientras se arrastra, la fila ya se ve en su nuevo lugar
+  const vista = items.map((i, pos) => ({ i, pos }))
+  if (arrastre) {
+    const [x] = vista.splice(arrastre.de, 1)
+    vista.splice(arrastre.a, 0, x)
+  }
+  return (
+    <ol ref={ref} className="cv-ej-orden" aria-label="Pasos en orden">
+      {vista.map(({ i, pos }, k) => (
+        <li key={i} className={arrastre?.de === pos ? 'arrastrando' : ''} onPointerDown={(e) => empezar(e, pos)}>
+          <span className="cv-ej-agarre" title="Arrastra para mover" aria-hidden>
+            <GripVertical size={14} />
+          </span>
+          <span className="cv-ej-orden-texto">{texto(i)}</span>
+          <button className="btn-icono" onClick={() => mover(pos, pos - 1)} disabled={k === 0 || !!arrastre} aria-label="Subir" title="Subir">
             <ArrowUp size={14} />
           </button>
-          <button className="btn-icono" onClick={() => mover(pos, 1)} disabled={pos === r.o.length - 1} aria-label="Bajar" title="Bajar">
+          <button className="btn-icono" onClick={() => mover(pos, pos + 1)} disabled={k === items.length - 1 || !!arrastre} aria-label="Bajar" title="Bajar">
             <ArrowDown size={14} />
           </button>
+          {quitar && (
+            <button className="btn-icono" onClick={() => quitar(pos)} aria-label="Quitar" title="Quitar de tus pasos">
+              <X size={14} />
+            </button>
+          )}
         </li>
       ))}
     </ol>
@@ -301,11 +394,26 @@ function Solucion({ c }: { c: Comprobacion }) {
   if (c.tipo === 'ia') return <p className="cv-ej-sol texto">{c.modelo}</p>
   if (c.tipo === 'orden')
     return (
-      <ol className="cv-ej-sol">
-        {c.pasos.map((p) => (
-          <li key={p}>{p}</li>
-        ))}
-      </ol>
+      <>
+        <ol className="cv-ej-sol">
+          {c.pasos.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ol>
+        {!!c.distractores?.length && (
+          <details className="cv-ej-sol porque">
+            <summary>Los que no van (variante difícil) y por qué</summary>
+            <ul>
+              {c.distractores.map((x) => (
+                <li key={x.t}>
+                  <X size={13} /> {x.t}
+                  <small> {x.porque.charAt(0).toUpperCase() + x.porque.slice(1)}</small>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </>
     )
   return (
     <ul className="cv-ej-sol porque">

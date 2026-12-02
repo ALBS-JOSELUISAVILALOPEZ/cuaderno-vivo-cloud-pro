@@ -137,6 +137,23 @@ export function comprobarOpcion(elegidas: number[], c: Extract<Comprobacion, { t
   return { ok, mensaje: `Todavía no.${c.porque?.[i] ? ' ' + c.porque[i] : ''}` }
 }
 
+/**
+ * Variante difícil: `elegidas` son posiciones en [...pasos, ...distractores], en el orden que las pusiste.
+ * Dice cuántas están en su lugar, cuáles no van (y por qué) y cuántas faltan.
+ */
+export function comprobarArmado(elegidas: number[], c: Extract<Comprobacion, { tipo: 'orden' }>): ResultadoComprobacion {
+  const n = c.pasos.length
+  const ok = elegidas.length === n && elegidas.every((x, i) => x === i)
+  if (ok) return { ok, mensaje: '¡Bien! Elegiste los pasos que van y en su orden.' }
+  const sobran = elegidas.filter((x) => x >= n).map((x) => c.distractores?.[x - n]).filter((d): d is { t: string; porque: string } => !!d)
+  const faltan = n - elegidas.filter((x) => x < n).length
+  const enSuLugar = elegidas.filter((x, i) => x === i).length
+  const partes = [`${enSuLugar} de ${n} pasos están en su lugar.`]
+  if (faltan) partes.push(faltan === 1 ? 'Falta 1 paso que sí va.' : `Faltan ${faltan} pasos que sí van.`)
+  for (const d of sobran) partes.push(`«${d.t}» no va: ${d.porque}`)
+  return { ok, mensaje: `Todavía no. ${partes.join(' ')}` }
+}
+
 export function comprobarOrden(orden: number[], c: Extract<Comprobacion, { tipo: 'orden' }>): ResultadoComprobacion {
   const enSuLugar = orden.filter((p, i) => p === i).length
   const ok = enSuLugar === c.pasos.length && orden.length === c.pasos.length
