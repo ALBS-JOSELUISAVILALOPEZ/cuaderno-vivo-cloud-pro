@@ -112,6 +112,25 @@ function caraAnterior(hojaId?: string, despuesDeCaraId?: string, cuadernoId?: st
   return getStore().ui.caraActivaId
 }
 
+/** Cuántas crear de una vez, con − y + (empieza en 1). */
+function Cantidad({ id, valor, onCambiar, unidad }: { id: string; valor: number; onCambiar: (n: number) => void; unidad: [string, string] }) {
+  const fijar = (n: number) => onCambiar(Math.max(1, Math.min(50, Math.round(n) || 1)))
+  return (
+    <Campo etiqueta="¿Cuántas?" id={id}>
+      <div className="cv-cantidad">
+        <button type="button" className="btn btn-sm" aria-label="Una menos" disabled={valor <= 1} onClick={() => fijar(valor - 1)}>
+          −
+        </button>
+        <input id={id} type="number" inputMode="numeric" min={1} max={50} value={valor} onChange={(e) => fijar(Number(e.target.value))} />
+        <button type="button" className="btn btn-sm" aria-label="Una más" disabled={valor >= 50} onClick={() => fijar(valor + 1)}>
+          +
+        </button>
+        <span>{valor === 1 ? unidad[0] : unidad[1]} después de esta</span>
+      </div>
+    </Campo>
+  )
+}
+
 export function DialogoNuevaHoja({ cuadernoId: cid, despuesDeCaraId }: { cuadernoId?: string; despuesDeCaraId?: string }) {
   const b = useStore((s) => s.biblioteca)
   const uiCuaderno = useStore((s) => s.ui.cuadernoId)
@@ -123,13 +142,19 @@ export function DialogoNuevaHoja({ cuadernoId: cid, despuesDeCaraId }: { cuadern
   const [modoB, setModoB] = useState<ModoCara>('paginado')
   const [orientacion, setOrientacion] = useState<Orientacion>(caraBase?.props.orientacion ?? 'vertical')
   const [ambas, setAmbas] = useState(true)
+  const [cuantas, setCuantas] = useState(1)
   const crear = () => {
     const st = getStore()
-    const despuesDeHojaId = despuesDeCaraId ? st.biblioteca.caras[despuesDeCaraId]?.hojaId : null
-    const { caraIds } = st.crearHoja({ cuadernoId, despuesDeHojaId, modoA, modoB, ambasCaras: ambas, orientacion, heredarDeCaraId: base, titulo: titulo.trim() })
+    let despuesDeHojaId = despuesDeCaraId ? st.biblioteca.caras[despuesDeCaraId]?.hojaId : null
+    let primera: string | undefined
+    for (let i = 0; i < cuantas; i++) {
+      const { hojaId, caraIds } = st.crearHoja({ cuadernoId, despuesDeHojaId, modoA, modoB, ambasCaras: ambas, orientacion, heredarDeCaraId: base, titulo: titulo.trim() })
+      primera ??= caraIds[0]
+      despuesDeHojaId = hojaId
+    }
     st.cerrarDialogo()
-    if (caraIds[0]) st.irA(caraIds[0], { pos: 0 })
-    st.avisar('Hoja creada')
+    if (primera) st.irA(primera, { pos: 0 })
+    st.avisar(cuantas === 1 ? 'Hoja creada' : `${cuantas} hojas creadas`)
   }
   return (
     <Modal
@@ -146,6 +171,7 @@ export function DialogoNuevaHoja({ cuadernoId: cid, despuesDeCaraId }: { cuadern
         </>
       }
     >
+      {despuesDeCaraId && <Cantidad id="nh-cuantas" valor={cuantas} onCambiar={setCuantas} unidad={['hoja', 'hojas']} />}
       <Campo etiqueta="Título de la hoja (opcional)" id="nh-titulo">
         <input id="nh-titulo" value={titulo} onChange={(e) => setTitulo(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && crear()} />
       </Campo>
@@ -184,12 +210,20 @@ export function DialogoNuevaCara({ hojaId, despuesDeCaraId }: { hojaId: string; 
   const caraBase = base ? b.caras[base] : undefined
   const [modo, setModo] = useState<ModoCara>('paginado')
   const [orientacion, setOrientacion] = useState<Orientacion>(caraBase?.props.orientacion ?? 'vertical')
+  const [cuantas, setCuantas] = useState(1)
   const crear = () => {
     const st = getStore()
-    const id = st.crearCara({ hojaId, despuesDeCaraId: despuesDeCaraId ?? null, modo, orientacion, heredarDeCaraId: base })
+    let despues = despuesDeCaraId ?? null
+    let primera: string | undefined
+    for (let i = 0; i < cuantas; i++) {
+      const id = st.crearCara({ hojaId, despuesDeCaraId: despues, modo, orientacion, heredarDeCaraId: base })
+      if (!id) break
+      primera ??= id
+      despues = id
+    }
     st.cerrarDialogo()
-    if (id) st.irA(id, { pos: 0 })
-    st.avisar('Cara creada')
+    if (primera) st.irA(primera, { pos: 0 })
+    st.avisar(cuantas === 1 ? 'Cara creada' : `${cuantas} caras creadas`)
   }
   return (
     <Modal
@@ -206,6 +240,7 @@ export function DialogoNuevaCara({ hojaId, despuesDeCaraId }: { hojaId: string; 
         </>
       }
     >
+      <Cantidad id="nc-cuantas" valor={cuantas} onCambiar={setCuantas} unidad={['cara', 'caras']} />
       <p className="cv-ayuda-panel">Se agrega a la hoja {b.hojas[hojaId]?.titulo || ''} y hereda tamaño, márgenes, trama, color y letra de la cara anterior.</p>
       <Campo etiqueta="Modo" id="nc-modo">
         <select id="nc-modo" value={modo} onChange={(e) => setModo(e.target.value as ModoCara)}>

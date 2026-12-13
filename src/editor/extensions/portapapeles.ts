@@ -206,6 +206,61 @@ export function limpiarHtmlPegado(html: string): string {
   return cuerpo.innerHTML
 }
 
+// ───────────────────────── Trozos de un protocolo ─────────────────────────
+
+/** Recuadros que solo tienen sentido enteros: un trozo suyo se pega como texto suelto. */
+const RECUADROS = new Set(['protocolo', 'protocoloParte', 'repregunta'])
+/** Subtítulos de esos recuadros: sueltos pasan a ser párrafos con el mismo texto. */
+const SUBTITULOS = new Set(['protocoloTitulo', 'protocoloGrupo', 'protocoloRotulo', 'repreguntaTitulo'])
+
+function comoParrafo(n: PMNode): PMNode {
+  const par = n.type.schema.nodes.paragraph
+  return SUBTITULOS.has(n.type.name) && par ? par.create(null, n.content) : n
+}
+
+/** Pone el contenido de un recuadro en su lugar (los subtítulos como párrafos). */
+function abrir(n: PMNode): PMNode[] {
+  const hijos: PMNode[] = []
+  n.forEach((h) => hijos.push(comoParrafo(h)))
+  return hijos
+}
+
+/**
+ * Al cortar o copiar un trozo de un protocolo (unas líneas de una parte, o de una parte a otra), lo copiado lleva
+ * «abierto» el recuadro del protocolo y la parte. Al pegarlo, el editor rehacía ese recuadro y salía un protocolo
+ * dentro de otro (José, 13 dic 2026). Aquí se quitan los recuadros de los bordes abiertos y las partes sueltas:
+ * queda el texto. Un protocolo copiado entero (cerrado) se pega entero.
+ */
+export function aplanarRecuadros(slice: Slice): Slice {
+  let frag = slice.content
+  let { openStart, openEnd } = slice
+  for (let vueltas = 0; vueltas < 8; vueltas++) {
+    const hijos: PMNode[] = []
+    frag.forEach((n) => hijos.push(n))
+    if (!hijos.length) break
+    const ultimo = hijos.length - 1
+    let cambio = false
+    const nuevos: PMNode[] = []
+    hijos.forEach((n, i) => {
+      const t = n.type.name
+      const bordeIni = i === 0 && openStart > 0
+      const bordeFin = i === ultimo && openEnd > 0
+      if (RECUADROS.has(t) && (t === 'protocoloParte' || bordeIni || bordeFin)) {
+        nuevos.push(...abrir(n))
+        cambio = true
+        if (i === 0 && openStart > 0) openStart--
+        if (i === ultimo && openEnd > 0) openEnd--
+      } else if (SUBTITULOS.has(t)) {
+        nuevos.push(comoParrafo(n))
+        cambio = true
+      } else nuevos.push(n)
+    })
+    if (!cambio) break
+    frag = Fragment.fromArray(nuevos)
+  }
+  return frag === slice.content ? slice : new Slice(frag, openStart, openEnd)
+}
+
 /** Pegar: limpia lo de afuera y quita las marcas del paginado. */
 export const PegarLimpio = Extension.create({
   name: 'pegarLimpio',
@@ -217,7 +272,7 @@ export const PegarLimpio = Extension.create({
           transformPastedHTML: (html) => limpiarHtmlPegado(html),
           transformPasted: (slice) => {
             const c = sinMarcasDePagina(slice.content)
-            return c === slice.content ? slice : new Slice(c, slice.openStart, slice.openEnd)
+            return aplanarRecuadros(c === slice.content ? slice : new Slice(c, slice.openStart, slice.openEnd))
           },
         },
       }),

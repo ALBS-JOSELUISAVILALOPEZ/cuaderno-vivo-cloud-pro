@@ -72,6 +72,36 @@ export default function App() {
     st.setUI({ sidebarAbierto: false, ...(st.ui.zoom === 1 ? { zoom: z } : {}) })
   }, [cargado])
 
+  // Tablet y celular (13 dic 2026): al girar la pantalla o abrir y cerrar el panel, la hoja se ajusta al ancho que
+  // queda (en el iPad acostado, con el panel abierto, la cara se cortaba por la derecha). Solo mientras el zoom sea
+  // el que puso la app: si lo cambias tú, se respeta.
+  const sidebarAbierto = useStore((s) => s.ui.sidebarAbierto)
+  const zoomAuto = useRef<number | null>(null)
+  useEffect(() => {
+    if (!cargado) return
+    const tactil = window.matchMedia?.('(pointer: coarse)').matches === true
+    if (!tactil && !pantallaAngosta()) return
+    const ajustar = () => {
+      const st = getStore()
+      const ultimoAuto = zoomAuto.current
+      if (ultimoAuto != null && Math.abs(st.ui.zoom - ultimoAuto) > 0.001) return
+      if (ultimoAuto == null && st.ui.zoom !== 1 && !pantallaAngosta()) return
+      const area = document.querySelector<HTMLElement>('.cv-espacio')
+      const ancho = (area?.clientWidth ?? window.innerWidth) - 24
+      const z = Math.max(0.3, Math.min(1, Math.floor((ancho / 800) * 20) / 20))
+      zoomAuto.current = z
+      if (Math.abs(st.ui.zoom - z) > 0.001) st.setUI({ zoom: z })
+    }
+    const t = setTimeout(ajustar, 60)
+    window.addEventListener('resize', ajustar)
+    window.addEventListener('orientationchange', ajustar)
+    return () => {
+      clearTimeout(t)
+      window.removeEventListener('resize', ajustar)
+      window.removeEventListener('orientationchange', ajustar)
+    }
+  }, [cargado, sidebarAbierto])
+
   // seleccionar arrastrando de una cara a otra (y Shift+clic, Ctrl+A dos veces)
   useEffect(() => instalarSeleccionCaras(), [])
 

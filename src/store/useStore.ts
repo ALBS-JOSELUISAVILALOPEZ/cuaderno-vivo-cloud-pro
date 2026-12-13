@@ -21,7 +21,7 @@ import type {
   TrazoTinta,
 } from '../types'
 import { ahora, letraCara, uid } from '../lib/ids'
-import { PROPS_DEFECTO } from '../lib/paper'
+import { PROPS_DEFECTO, TAM_BASE_ANTERIOR_PX } from '../lib/paper'
 import { cuadernoDe, normalizarNombre, type PlantillaTomo, type ResumenPlantilla } from '../lib/plantillaBiblioteca'
 
 /** Celular o ventana angosta: el panel lateral se superpone a la hoja. */
@@ -271,6 +271,7 @@ export interface Acciones {
   setTipoCuaderno: (id: string, tipo: TipoCuaderno) => void
   /** Tipos de una hoja (estructurado, exploratorio o ambos). Vacío: vuelve al tipo del cuaderno. */
   setTiposHoja: (hojaId: string, tipos: TipoCuaderno[]) => void
+  setDesbordeHoja: (hojaId: string, desborde: 'caras' | 'hoja' | null) => void
   /** Prólogo de un tomo, libro o cuaderno; vacío lo quita. */
   setDescripcion: (nivel: 'tomo' | 'libro' | 'cuaderno', id: string, texto: string) => void
   mover: (nivel: NivelNodo, id: string, delta: -1 | 1) => void
@@ -535,6 +536,8 @@ export const useStore = create<Store>()(
         if (!o.autoCreada && !o.silencioso) apilar(s, 'Crear hoja')
         const base = o.heredarDeCaraId ? s.biblioteca.caras[o.heredarDeCaraId] : undefined
         const props: PropsCara = clonar(base?.props ?? PROPS_DEFECTO)
+        // hoja nueva hecha a mano: la letra base vieja (15 px) pasa a 11 pt; las del paginado siguen igual que su cara
+        if (!o.autoCreada && props.tamanoBasePx === TAM_BASE_ANTERIOR_PX) props.tamanoBasePx = PROPS_DEFECTO.tamanoBasePx
         // La orientación se hereda de la cara anterior salvo que se indique otra.
         if (o.orientacion) props.orientacion = o.orientacion
         const hoja: Hoja = {
@@ -575,6 +578,7 @@ export const useStore = create<Store>()(
           ? s.biblioteca.caras[o.heredarDeCaraId]
           : s.biblioteca.caras[hoja.caraIds[hoja.caraIds.length - 1]]
         const props: PropsCara = clonar(base?.props ?? PROPS_DEFECTO)
+        if (!o.enlazada && props.tamanoBasePx === TAM_BASE_ANTERIOR_PX) props.tamanoBasePx = PROPS_DEFECTO.tamanoBasePx
         if (o.orientacion) props.orientacion = o.orientacion
         const idx = o.despuesDeCaraId ? hoja.caraIds.indexOf(o.despuesDeCaraId) : -1
         const pos = idx >= 0 ? idx + 1 : hoja.caraIds.length
@@ -700,6 +704,15 @@ export const useStore = create<Store>()(
         const c = s.biblioteca.cuadernos[id]
         if (!c) return
         c.tipo = tipo
+        tocar(s)
+      }),
+
+    setDesbordeHoja: (hojaId, desborde) =>
+      set((s) => {
+        const h = s.biblioteca.hojas[hojaId]
+        if (!h) return
+        if (desborde) h.desborde = desborde
+        else delete h.desborde
         tocar(s)
       }),
 

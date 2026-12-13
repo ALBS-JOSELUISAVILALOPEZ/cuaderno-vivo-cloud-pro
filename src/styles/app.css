@@ -3388,6 +3388,41 @@ input[type='color'] {
   background: var(--fondo-2);
   color: var(--texto);
 }
+.cv-cantidad {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cv-cantidad input {
+  width: 64px;
+  text-align: center;
+}
+.cv-filas-impl-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+.cv-filas-impl {
+  border: 1px solid var(--borde, #e5d5cc);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 0 0 8px;
+}
+.cv-filas-impl-acciones {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.cv-filas-impl-lista {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 2px 12px;
+  max-height: 240px;
+  overflow: auto;
+  margin-bottom: 6px;
+}
 .cv-lista-partes {
   margin: 0;
   padding: 8px 12px;

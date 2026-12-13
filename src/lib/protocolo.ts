@@ -200,9 +200,22 @@ const celda = (tipo: 'tableCell' | 'tableHeader', texto: string, ancho: number):
   content: [parrafo(texto)],
 })
 
-/** Tabla vertical de la parte 5: una fila por dimensión de la versión elegida. */
-export function tablaMatriz(version: VersionProtocolo = VERSION_DEFECTO, valores: Partial<Record<string, string>> = {}, anchoPx = 560): JSONContent {
-  const filas = defVersion(version).filas
+/**
+ * Filas de la parte 5 que van en este protocolo: las elegidas (José, 13 dic 2026: cada protocolo usa solo las que
+ * aplican), más cualquier fila que traiga un valor pegado, para no perder texto. Sin elección, todas las de la versión.
+ */
+export function filasElegidas(version: VersionProtocolo, elegidas?: string[], valores: Partial<Record<string, string>> = {}): string[] {
+  const todas = defVersion(version).filas.map((f) => f.etiqueta)
+  if (!elegidas) return todas
+  const conValor = Object.keys(valores).filter((k) => (valores[k] ?? '').trim())
+  const quedan = [...elegidas, ...conValor.filter((k) => !elegidas.includes(k))]
+  // en el orden de la versión; las filas propias van al final, en el orden en que se agregaron
+  return [...todas.filter((t) => quedan.includes(t)), ...quedan.filter((t) => !todas.includes(t))]
+}
+
+/** Tabla vertical de la parte 5: una fila por dimensión elegida (o todas las de la versión). */
+export function tablaMatriz(version: VersionProtocolo = VERSION_DEFECTO, valores: Partial<Record<string, string>> = {}, anchoPx = 560, elegidas?: string[]): JSONContent {
+  const filas = filasElegidas(version, elegidas, valores).map((etiqueta) => ({ etiqueta }))
   const a1 = Math.round(anchoPx * (version === 'original' ? 0.42 : 0.3))
   const a2 = Math.max(120, anchoPx - a1)
   return {
@@ -227,6 +240,8 @@ export interface ContenidoProtocolo {
   version?: VersionProtocolo
   /** Pares pregunta/respuesta vacíos del punto 6. 0 o nada = sin punto 6 (salvo que el texto pegado lo traiga). */
   preguntas?: number
+  /** Filas de la parte 5 (etiquetas). Nada = todas las de la versión. */
+  filas?: string[]
 }
 
 /** Cuerpo del punto 6: lo pegado, o tantos pares pregunta/respuesta como se pidan. */
@@ -256,7 +271,7 @@ export function nodoProtocolo(c: ContenidoProtocolo, anchoPx = 560): JSONContent
         const lineas = c.partes[p.num] ?? []
         let cuerpo: JSONContent[]
         if (p.num === '5') {
-          cuerpo = [tablaMatriz(def.id, c.matriz, anchoPx - 40)]
+          cuerpo = [tablaMatriz(def.id, c.matriz, anchoPx - 40, c.filas)]
           if (lineas.length) cuerpo.push(...lineas.map((l) => parrafo(l)))
         } else if (PARTES_CON_JUSTIFICACION.includes(p.num) && def.id === 'original') {
           cuerpo = cuerpoConJustificacion(lineas)
@@ -461,4 +476,27 @@ export function contenidoDesdeCampos(titulo: string, campos: Partial<Record<stri
     if (propias.length) out.partes[p.num] = propias
   }
   return out
+}
+
+// ───────────────────────── Filas de implementación recordadas ─────────────────────────
+
+const CLAVE_FILAS = 'cv-filas-implementacion'
+
+/** Las filas de la parte 5 que se eligieron la última vez (en este equipo). Null = todas. */
+export function filasRecordadas(): string[] | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(CLAVE_FILAS) ?? 'null')
+    return Array.isArray(v) && v.every((x) => typeof x === 'string') ? v : null
+  } catch {
+    return null
+  }
+}
+
+export function recordarFilas(filas: string[] | null) {
+  try {
+    if (filas) localStorage.setItem(CLAVE_FILAS, JSON.stringify(filas))
+    else localStorage.removeItem(CLAVE_FILAS)
+  } catch {
+    /* sin almacenamiento: no se recuerda */
+  }
 }

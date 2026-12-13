@@ -148,7 +148,7 @@ export function aFilas(b: Biblioteca, c: Contenidos): Fila[] {
         filas.push({ id: cid, kind: 'cuaderno', parent_id: lid, position: k, title: cu.titulo, data: { tipo: cu.tipo, creado: cu.creado, ...(cu.descripcion ? { descripcion: cu.descripcion } : {}) }, content: null, deleted: false })
         cu.hojaIds.forEach((hid, m) => {
           const h = b.hojas[hid]
-          filas.push({ id: hid, kind: 'hoja', parent_id: cid, position: m, title: h.titulo, data: { autoCreada: !!h.autoCreada, creado: h.creado, ...(h.tipos?.length ? { tipos: h.tipos } : {}) }, content: null, deleted: false })
+          filas.push({ id: hid, kind: 'hoja', parent_id: cid, position: m, title: h.titulo, data: { autoCreada: !!h.autoCreada, creado: h.creado, ...(h.tipos?.length ? { tipos: h.tipos } : {}), ...(h.desborde ? { desborde: h.desborde } : {}) }, content: null, deleted: false })
           h.caraIds.forEach((caraId, n) => {
             const { id: _i, hojaId: _h, titulo, ...resto } = b.caras[caraId]
             void _i
@@ -194,7 +194,7 @@ export function deFilas(filas: Fila[]): { biblioteca: Biblioteca; contenidos: Co
         b.cuadernos[cu.id] = { id: cu.id, libroId: l.id, titulo: cu.title, tipo: cu.data.tipo === 'estructurado' ? 'estructurado' : 'sesion', hojaIds: [], creado: Number(cu.data.creado) || Date.now(), ...desc(cu) }
         b.libros[l.id].cuadernoIds.push(cu.id)
         for (const h of hijos('hoja', cu.id)) {
-          b.hojas[h.id] = { id: h.id, cuadernoId: cu.id, titulo: h.title, caraIds: [], autoCreada: h.data.autoCreada ? true : undefined, creado: Number(h.data.creado) || Date.now(), ...tiposDe(h) }
+          b.hojas[h.id] = { id: h.id, cuadernoId: cu.id, titulo: h.title, caraIds: [], autoCreada: h.data.autoCreada ? true : undefined, creado: Number(h.data.creado) || Date.now(), ...tiposDe(h), ...(h.data.desborde === 'caras' || h.data.desborde === 'hoja' ? { desborde: h.data.desborde } : {}) }
           b.cuadernos[cu.id].hojaIds.push(h.id)
           for (const ca of hijos('cara', h.id)) {
             b.caras[ca.id] = { ...(ca.data as unknown as Cara), id: ca.id, hojaId: h.id, titulo: ca.title }

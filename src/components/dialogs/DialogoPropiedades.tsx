@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Settings2, Check } from 'lucide-react'
 import { Modal, Campo } from './Modal'
 import { getStore, useStore, numeracion } from '../../store/useStore'
-import { COLORES_HOJA, dimensionesMm, FUENTES, MARGENES_PRESET, PROPS_DEFECTO, TAMANOS } from '../../lib/paper'
+import { COLORES_HOJA, dimensionesMm, FUENTES, MARGENES_PRESET, PROPS_DEFECTO, ptAPx, pxAPt, TAMANOS } from '../../lib/paper'
 import type { Alcance, Margenes, PropsCara, TamanoHoja, Trama } from '../../types'
 import { cambiarModo } from '../Pagina'
 
@@ -216,8 +216,8 @@ export function DialogoPropiedades({ caraId: idProp }: { caraId?: string }) {
               ))}
             </select>
           </Campo>
-          <Campo etiqueta="Tamaño (px)" id="pr-fs">
-            <input id="pr-fs" type="number" min={8} max={72} value={p.tamanoBasePx} onChange={(e) => set({ tamanoBasePx: Math.max(8, Math.min(72, Number(e.target.value) || 15)) })} />
+          <Campo etiqueta="Tamaño (pt, como Word)" id="pr-fs">
+            <input id="pr-fs" type="number" min={6} max={54} step={0.5} value={Math.round(pxAPt(p.tamanoBasePx) * 10) / 10} onChange={(e) => set({ tamanoBasePx: ptAPx(Math.max(6, Math.min(54, Number(e.target.value) || 11))) })} />
           </Campo>
           <Campo etiqueta="Interlineado" id="pr-il">
             <select id="pr-il" value={String(p.interlineado)} onChange={(e) => set({ interlineado: Number(e.target.value) })}>

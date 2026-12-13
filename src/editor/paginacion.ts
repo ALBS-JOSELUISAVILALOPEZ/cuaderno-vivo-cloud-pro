@@ -1,4 +1,4 @@
-import type { Editor } from '@tiptap/core'
+import type { Editor, JSONContent } from '@tiptap/core'
 import { Fragment, type Node as PMNode } from '@tiptap/pm/model'
 import { TextSelection, type Transaction } from '@tiptap/pm/state'
 import { canJoin } from '@tiptap/pm/transform'
@@ -346,6 +346,52 @@ export function unirEn(tr: Transaction, posicion: number) {
 
 // ───────────────────────── Cara siguiente ─────────────────────────
 
+/** Respuesta de esta sesión cuando se cerró la pregunta sin elegir (no se guarda en la hoja). */
+const desbordeSesion = new Map<string, 'caras' | 'hoja'>()
+
+function desbordeDe(hojaId: string): 'caras' | 'hoja' | undefined {
+  return getStore().biblioteca.hojas[hojaId]?.desborde ?? desbordeSesion.get(hojaId)
+}
+
+/** Se cerró la pregunta sin elegir: por esta vez sigue como antes (a la hoja siguiente). */
+export function desbordeSinElegir(hojaId: string, caraId: string) {
+  desbordeSesion.set(hojaId, 'hoja')
+  programarRevision(caraId)
+}
+
+/**
+ * La última cara de una hoja se llenó y la hoja no dice qué hacer: se pregunta (más caras aquí o la hoja siguiente)
+ * y el paginado espera la respuesta. Las hojas que creó el paginado siguen a su hoja de origen sin preguntar.
+ */
+function hayQuePreguntar(caraId: string): boolean {
+  const st = getStore()
+  const cara = st.biblioteca.caras[caraId]
+  const hoja = cara && st.biblioteca.hojas[cara.hojaId]
+  if (!hoja || hoja.autoCreada || desbordeDe(hoja.id)) return false
+  if (hoja.caraIds[hoja.caraIds.length - 1] !== caraId) return false
+  const dlg = st.ui.dialogo
+  if (!dlg) st.abrirDialogo('desborde', { hojaId: hoja.id, caraId })
+  else if (dlg.tipo !== 'desborde') setTimeout(() => programarRevision(caraId), 1200)
+  return true
+}
+
+/** Agrega al final de la hoja una cara enlazada para el sobrante (cuando la hoja crece con caras propias). */
+function caraNuevaEnHoja(caraId: string, contenido?: JSONContent): string | null {
+  const st = getStore()
+  const cara = st.biblioteca.caras[caraId]
+  if (!cara) return null
+  return (
+    st.crearCara({
+      hojaId: cara.hojaId,
+      despuesDeCaraId: caraId,
+      modo: 'paginado',
+      heredarDeCaraId: caraId,
+      enlazada: true,
+      ...(contenido ? { contenido } : {}),
+    }) || null
+  )
+}
+
 function siguienteEnlazada(caraId: string): string | null {
   const b = getStore().biblioteca
   const cara = b.caras[caraId]
@@ -354,6 +400,8 @@ function siguienteEnlazada(caraId: string): string | null {
   if (!hoja) return null
   const i = hoja.caraIds.indexOf(caraId)
   if (i < hoja.caraIds.length - 1) return hoja.caraIds[i + 1]
+  // la hoja crece con caras propias: el sobrante nunca entra a la hoja siguiente (que puede ser otro tema)
+  if (desbordeDe(hoja.id) === 'caras') return null
   const cuad = b.cuadernos[hoja.cuadernoId]
   if (!cuad) return null
   // La hoja siguiente recibe el sobrante aunque la hayas creado tú: lo que ya tiene baja
@@ -404,6 +452,11 @@ function entregar(caraId: string, movidos: PMNode[], cursor: number | null) {
   if (!dest) {
     const cara = st.biblioteca.caras[caraId]
     const hoja = st.biblioteca.hojas[cara.hojaId]
+    if (desbordeDe(hoja.id) === 'caras') {
+      const id = caraNuevaEnHoja(caraId, { type: 'doc', content: frag.toJSON() })
+      if (cursor != null && id) pedirFoco(id, cursor)
+      return
+    }
     const { caraIds } = st.crearHoja({
       cuadernoId: hoja.cuadernoId,
       despuesDeHojaId: hoja.id,
@@ -511,6 +564,7 @@ function prepararSiguiente(caraId: string): boolean {
   }
   const desde = esperandoHoja.get(caraId)
   const vencido = desde != null && performance.now() - desde > 1500 // si nunca se montó, se pasa como JSON
+  if (desde == null && hayQuePreguntar(caraId)) return false
   const dest = siguienteEnlazada(caraId)
   if (dest) {
     if (editorDe(dest) || vencido || !document.querySelector(`.cv-pagina[data-cara-id="${dest}"]`)) return true
@@ -523,6 +577,12 @@ function prepararSiguiente(caraId: string): boolean {
   const cara = st.biblioteca.caras[caraId]
   const hoja = cara && st.biblioteca.hojas[cara.hojaId]
   if (!hoja) return true
+  if (desbordeDe(hoja.id) === 'caras') {
+    const id = caraNuevaEnHoja(caraId)
+    if (!id) return true
+    esperar(id)
+    return false
+  }
   const { caraIds } = st.crearHoja({
     cuadernoId: hoja.cuadernoId,
     despuesDeHojaId: hoja.id,

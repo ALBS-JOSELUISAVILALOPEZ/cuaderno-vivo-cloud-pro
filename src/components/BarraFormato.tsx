@@ -10,7 +10,7 @@ import {
 } from 'lucide-react'
 import { useEditorActivo } from '../editor/registro'
 import { useStore, getStore } from '../store/useStore'
-import { FUENTES, pilaFuente } from '../lib/paper'
+import { FUENTES, pilaFuente, PROPS_DEFECTO, pxAPt, tamanoEnPt } from '../lib/paper'
 import type { EstiloNumero, EstiloVineta } from '../editor/extensions/listas'
 import { BarraTabla } from './BarraTabla'
 import { BarraProtocolo } from './BarraProtocolo'
@@ -113,12 +113,14 @@ export function BarraFormato() {
   const sin = !editor || !estado || lectura
   // con una selección que cruza caras, el formato se aplica a todas
   const cadena = () => cadenaSeleccionCaras() ?? (editor as Editor).chain().focus()
-  const base = caraActiva?.props.tamanoBasePx ?? 15
-  const tamActual = estado?.fontSize ? parseFloat(estado.fontSize) : base
+  // en puntos, como Word: antes la lista mostraba los números de Word pero los aplicaba en píxeles (11 salía como un 8 de Word)
+  const base = pxAPt(caraActiva?.props.tamanoBasePx ?? PROPS_DEFECTO.tamanoBasePx)
+  const marca = estado?.fontSize ? tamanoEnPt(estado.fontSize) : NaN
+  const tamActual = Math.round((Number.isFinite(marca) ? marca : base) * 10) / 10
   const setTam = (n: number) => {
     if (!editor) return
     const v = Math.max(MIN_TAM, Math.min(MAX_TAM, Math.round(n * 2) / 2))
-    cadena().setFontSize(`${v}px`).run()
+    cadena().setFontSize(`${v}pt`).run()
   }
   const fuenteActual = primeraFuente(estado?.fontFamily) || caraActiva?.props.fuenteBase || 'Inter'
 

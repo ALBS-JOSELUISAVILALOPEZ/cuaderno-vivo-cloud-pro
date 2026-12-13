@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { esquemaCV } from '../extensiones'
-import { nodoProtocolo } from '../../lib/protocolo'
-import { sinMarcasDePagina, textoPlano } from './portapapeles'
+import { filasElegidas, nodoProtocolo } from '../../lib/protocolo'
+import { aplanarRecuadros, sinMarcasDePagina, textoPlano } from './portapapeles'
 
 const esq = esquemaCV()
 const p = (t: string) => ({ type: 'paragraph', content: t ? [{ type: 'text', text: t }] : [] })
@@ -60,5 +60,55 @@ describe('pegar', () => {
     // sin nada que limpiar devuelve lo mismo
     const sano = esq.nodeFromJSON({ type: 'doc', content: [p('a')] })
     expect(sinMarcasDePagina(sano.content)).toBe(sano.content)
+  })
+})
+
+describe('pegar un trozo de protocolo (13 dic 2026)', () => {
+  const doc = () => esq.nodeFromJSON({ type: 'doc', content: [nodoProtocolo({ titulo: 'CTS', partes: { '1.1': ['Uno', 'Dos'], '1.2': ['Tres'] } }), p('Fuera')] })
+  const tipos = (f: import('@tiptap/pm/model').Fragment) => {
+    const out: string[] = []
+    f.descendants((n) => {
+      out.push(n.type.name)
+      return true
+    })
+    return out
+  }
+  it('unas líneas de una parte se pegan sin el recuadro del protocolo', () => {
+    const d = doc()
+    let a = -1
+    let b = -1
+    d.descendants((n, pos) => {
+      if (n.isText && n.text === 'Uno') a = pos
+      if (n.isText && n.text === 'Dos') b = pos + 3
+    })
+    const r = aplanarRecuadros(d.slice(a, b))
+    expect(tipos(r.content)).not.toContain('protocolo')
+    expect(tipos(r.content)).not.toContain('protocoloParte')
+    expect(r.content.textBetween(0, r.content.size, '\n')).toBe('Uno\nDos')
+  })
+  it('de una parte a otra: el subtítulo pasa a párrafo y no se pierde texto', () => {
+    const d = doc()
+    let a = -1
+    let b = -1
+    d.descendants((n, pos) => {
+      if (n.isText && n.text === 'Dos') a = pos
+      if (n.isText && n.text === 'Tres') b = pos + 4
+    })
+    const r = aplanarRecuadros(d.slice(a, b))
+    expect(tipos(r.content).filter((t) => t.startsWith('protocolo'))).toEqual([])
+    expect(r.content.textBetween(0, r.content.size, '\n')).toContain('Tres')
+  })
+  it('un protocolo copiado entero se pega entero', () => {
+    const d = doc()
+    const r = aplanarRecuadros(d.slice(0, d.firstChild!.nodeSize))
+    expect(r.content.firstChild?.type.name).toBe('protocolo')
+  })
+})
+
+describe('filas de implementación elegidas', () => {
+  it('solo las elegidas, en orden, más las que traen texto pegado', () => {
+    expect(filasElegidas('original', ['5.9 SQL', '5.3 Excel'], { '5.8 Power BI': 'tablero' })).toEqual(['5.3 Excel', '5.8 Power BI', '5.9 SQL'])
+    expect(filasElegidas('original', ['5.3 Excel', '5.23 Looker Studio'])).toEqual(['5.3 Excel', '5.23 Looker Studio'])
+    expect(filasElegidas('original')).toHaveLength(22)
   })
 })

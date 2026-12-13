@@ -55,6 +55,7 @@ export const Pagina = memo(function Pagina({ caraId, zoom }: Props) {
   const numCara = useStore((s) => numeracion(s.biblioteca, caraId).cara)
   const num = { hoja: numHoja, cara: numCara }
   const nCarasHoja = useStore((s) => (cara ? (s.biblioteca.hojas[cara.hojaId]?.caraIds.length ?? 0) : 0))
+  const hojaDesborde = useStore((s) => (cara ? s.biblioteca.hojas[cara.hojaId]?.desborde : undefined))
   const activa = useStore((s) => s.ui.caraActivaId === caraId)
   const lectura = useStore((s) => s.ui.lectura)
   const tintaActiva = useStore((s) => s.ui.tinta.activa)
@@ -117,10 +118,13 @@ export const Pagina = memo(function Pagina({ caraId, zoom }: Props) {
           {menu && (
             <div className="cv-menu" role="menu" onMouseLeave={() => setMenu(false)}>
               <button role="menuitem" onClick={() => { setMenu(false); getStore().abrirDialogo('nuevaCara', { hojaId: cara.hojaId, despuesDeCaraId: caraId }) }}>
-                <Plus size={14} /> Nueva cara después de esta
+                <Plus size={14} /> Caras después de esta…
               </button>
               <button role="menuitem" onClick={() => { setMenu(false); getStore().abrirDialogo('nuevaHoja', { despuesDeCaraId: caraId }) }}>
-                <FileStack size={14} /> Nueva hoja después de esta
+                <FileStack size={14} /> Hojas después de esta…
+              </button>
+              <button role="menuitem" onClick={() => { setMenu(false); const st = getStore(); const d = st.biblioteca.hojas[cara.hojaId]?.desborde; st.setDesbordeHoja(cara.hojaId, d === 'caras' ? 'hoja' : d === 'hoja' ? null : 'caras'); st.avisar(d === 'caras' ? 'Al llenarse, esta hoja pasa a la siguiente' : d === 'hoja' ? 'Al llenarse, se volverá a preguntar' : 'Al llenarse, esta hoja agrega caras') }}>
+                <FileStack size={14} /> Al llenarse la hoja: {hojaDesborde === 'caras' ? 'agregar caras' : hojaDesborde === 'hoja' ? 'pasar a la siguiente' : 'preguntar'}
               </button>
               <button role="menuitem" onClick={() => { setMenu(false); getStore().duplicar('cara', caraId) }}>
                 <Copy size={14} /> Duplicar cara

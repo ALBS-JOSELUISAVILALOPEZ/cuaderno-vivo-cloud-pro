@@ -441,6 +441,24 @@ export function instalarSeleccionCaras(): () => void {
   }
   const alCopiar = copiar(false)
   const alCortar = copiar(true)
+  /**
+   * Pegar con una selección que cruza caras: antes cada cara se quedaba con su trozo de selección y lo pegado
+   * reemplazaba el comienzo de la cara siguiente (borró el cuerpo de la parte 1 de un protocolo, 13 dic 2026).
+   * Ahora se borra lo seleccionado en todas las caras y se pega una sola vez donde empezaba.
+   */
+  const alPegar = (e: ClipboardEvent) => {
+    if (!actual || !e.clipboardData) return
+    if ((e.target as Element | null)?.closest?.('input, textarea, .cv-flotante')) return
+    const html = e.clipboardData.getData('text/html')
+    const texto = e.clipboardData.getData('text/plain')
+    if (!html && !texto) return
+    e.preventDefault()
+    e.stopPropagation()
+    const ed = borrarSeleccionCaras()
+    if (!ed) return
+    if (html) ed.view.pasteHTML(html)
+    else ed.view.pasteText(texto)
+  }
 
   document.addEventListener('mousedown', abajo, true)
   window.addEventListener('mousemove', mover)
@@ -448,6 +466,7 @@ export function instalarSeleccionCaras(): () => void {
   window.addEventListener('keydown', tecla, true)
   document.addEventListener('copy', alCopiar, true)
   document.addEventListener('cut', alCortar, true)
+  document.addEventListener('paste', alPegar, true)
   return () => {
     instalado = false
     pararScroll()
@@ -457,6 +476,7 @@ export function instalarSeleccionCaras(): () => void {
     window.removeEventListener('keydown', tecla, true)
     document.removeEventListener('copy', alCopiar, true)
     document.removeEventListener('cut', alCortar, true)
+    document.removeEventListener('paste', alPegar, true)
   }
 }
 

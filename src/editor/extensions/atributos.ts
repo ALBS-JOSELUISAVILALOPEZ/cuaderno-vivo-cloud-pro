@@ -133,14 +133,18 @@ export const AtributosBloque = Extension.create({
 
   addCommands() {
     const conTipos = (fn: (attrs: Record<string, unknown>) => Record<string, unknown>) => ({ tr, state, dispatch }: CommandProps) => {
-      const { from, to } = state.selection
       let cambio = false
-      state.doc.nodesBetween(from, to, (node, pos) => {
-        if (TIPOS_TEXTO.includes(node.type.name)) {
-          if (dispatch) ponerAtributos(tr, pos, fn(node.attrs))
-          cambio = true
-        }
-      })
+      const vistos = new Set<number>()
+      // por tramos: con varias celdas seleccionadas solo cambian esas celdas, no las que quedan entre medio
+      for (const { $from, $to } of state.selection.ranges) {
+        state.doc.nodesBetween($from.pos, $to.pos, (node, pos) => {
+          if (TIPOS_TEXTO.includes(node.type.name) && !vistos.has(pos)) {
+            vistos.add(pos)
+            if (dispatch) ponerAtributos(tr, pos, fn(node.attrs))
+            cambio = true
+          }
+        })
+      }
       return cambio
     }
     return {
