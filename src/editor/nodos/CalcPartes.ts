@@ -341,6 +341,61 @@ function asegurarFilas(view: EditorView, pos: number, hoja: PMNode) {
   if (nueva) propagar(d.view, nueva.attrs)
 }
 
+const esResultado = (h: PMNode) =>
+  h.type.name === 'calcFila' || h.type.name === 'calcAviso' || (h.type.name === 'calcTexto' && h.attrs.rol === 'subtitulo' && h.textContent.trim() === 'Resultado')
+
+/**
+ * «Generar» (José, 13 dic 2026): vuelve a poner el resultado con los datos de arriba, debajo de los datos
+ * (subtítulo, filas, total y aviso); si ya no quedaban notas ni base legal, también las pone. Lo que se
+ * escribió debajo se queda y baja. En una calculadora partida entre caras, el resultado queda en esta parte.
+ */
+export function regenerarCalc(view: EditorView, pos: number): boolean {
+  const hoja = view.state.doc.nodeAt(pos)
+  if (!hoja || hoja.type.name !== 'calcHoja' || !view.editable) return false
+  const { def, r } = estadoCalc(hoja)
+  const schema = view.state.schema
+  const todas = mitades(hoja.attrs.calcId, hoja.attrs.splitId, { view, pos, node: hoja })
+  let conTexto = false
+  for (const m of todas) m.node.forEach((h) => {
+    if (h.type.name === 'calcTexto' && (h.attrs.rol === 'nota' || h.attrs.rol === 'base')) conTexto = true
+  })
+  // las otras partes pierden sus filas (el resultado entero queda aquí)
+  for (const m of todas) {
+    if (m.view === view && m.pos === pos) continue
+    const t2 = m.view.state.tr
+    let off = m.pos + 1
+    const quitar: [number, number][] = []
+    m.node.forEach((h) => {
+      if (esResultado(h)) quitar.push([off, off + h.nodeSize])
+      off += h.nodeSize
+    })
+    for (let i = quitar.length - 1; i >= 0; i--) t2.delete(quitar[i][0], quitar[i][1])
+    if (t2.docChanged) m.view.dispatch(t2.setMeta('addToHistory', false))
+  }
+  const hijos: PMNode[] = []
+  let tras = 0
+  hoja.forEach((h) => {
+    if (esResultado(h)) return
+    hijos.push(h)
+    if (h.type.name === 'calcDato') tras = hijos.length
+  })
+  const json = (j: JSONContent) => schema.nodeFromJSON(j)
+  const resultado = [
+    json(parte('subtitulo', texto('Resultado'))),
+    ...r.filas.map((_, i) => schema.nodes.calcFila.create({ i })),
+    schema.nodes.calcFila.create({ i: -1 }),
+    schema.nodes.calcAviso.create(),
+  ]
+  const notas = r.notas.filter((n) => n.trim())
+  const finales = conTexto
+    ? []
+    : [...(notas.length ? [json(parte('subtitulo', texto('Notas'))), ...notas.map((n) => json(parte('nota', texto(n))))] : []), json(parte('base', texto('Base legal: ', ['bold']), texto(def.base)))]
+  const nueva = hoja.type.create({ ...hoja.attrs, filasMax: r.filas.length - 1 }, [...hijos.slice(0, tras), ...resultado, ...hijos.slice(tras), ...finales], hoja.marks)
+  const tr = view.state.tr.replaceWith(pos, pos + hoja.nodeSize, nueva)
+  view.dispatch(tr.scrollIntoView())
+  return true
+}
+
 /** Mantiene iguales las mitades y agrega filas cuando el resultado crece. */
 const sincroCalc = new PluginKey('sincroCalc')
 function pluginSincro() {
@@ -760,6 +815,20 @@ class VistaDato implements NodeView {
       this.dom.append(etiqueta)
     } else this.dom.append(etiqueta, control)
     this.control = control
+    // al lado del último dato: «Generar» vuelve a poner el resultado abajo (si se borró)
+    const h = hojaDe(this.view, this.getPos)
+    const campos = h ? estadoCalc(h.hoja).def.campos : []
+    if (campos.length && campos[campos.length - 1].id === c.id) {
+      const fila = document.createElement('div')
+      fila.className = 'cv-calc-generar'
+      fila.append(
+        boton('↻ Generar', 'Generar el resultado con estos datos: vuelve a poner abajo las filas, el total y el aviso (y las notas y la base legal, si ya no estaban). Lo que escribiste debajo baja; Ctrl+Z lo deshace', () => {
+          const hh = hojaDe(this.view, this.getPos)
+          if (hh) regenerarCalc(this.view, hh.pos)
+        }),
+      )
+      this.dom.append(fila)
+    }
   }
 
   /**
@@ -851,7 +920,7 @@ class VistaDato implements NodeView {
 
   stopEvent(e: Event) {
     const t = e.target as HTMLElement | null
-    return !!t?.closest?.('input, select, textarea, label')
+    return !!t?.closest?.('input, select, textarea, label, button')
   }
 
   ignoreMutation() {

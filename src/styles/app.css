@@ -2718,6 +2718,11 @@ input[type='color'] {
   padding: 3px 0;
   font-size: 0.86em;
 }
+.cv-calc-generar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
 .cv-calc-dato-et {
   opacity: 0.9;
   line-height: 1.25;
