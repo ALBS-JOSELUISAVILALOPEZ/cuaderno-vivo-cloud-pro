@@ -33,9 +33,10 @@ export function bloqueActual(state: EditorState): { pos: number; node: PMNode; f
   const sel = state.selection
   const f = filaDe(state.doc, sel.from)
   if (f) {
+    // también con el cursor en un lado de la fila: antes, al poner el bloque al centro (el cursor pasa al lado
+    // izquierdo) la barra del bloque desaparecía y no se podía volver a cambiar (José, 13 dic 2026)
     const inner = state.doc.nodeAt(f.bloque)
-    if (inner && tieneEstilo(inner) && sel.from >= f.bloque && sel.to <= f.bloque + inner.nodeSize) return { pos: f.bloque, node: inner, fila: f.fila }
-    return null
+    return inner && tieneEstilo(inner) ? { pos: f.bloque, node: inner, fila: f.fila } : null
   }
   if (sel instanceof NodeSelection && sel.$from.depth === 0 && tieneEstilo(sel.node)) return { pos: sel.from, node: sel.node }
   const $f = sel.$from

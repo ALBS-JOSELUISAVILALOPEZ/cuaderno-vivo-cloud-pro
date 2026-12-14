@@ -403,7 +403,8 @@ function clicEnLineaVacia(view: EditorView, event: MouseEvent, desdeLaHoja = fal
   const hueco = (parseFloat(getComputedStyle(dom).fontSize) || 15) * 0.35 * esc
   const t = event.target as Node
   // líneas sueltas de la cara o del cuerpo de una parte del protocolo
-  const esCaja = (el: Element | null): el is HTMLElement => !!el && (el === dom || el.classList.contains('cv-parte-cuerpo'))
+  // (13 dic 2026: también los lados de un bloque al centro; antes el clic ahí mandaba al borde izquierdo)
+  const esCaja = (el: Element | null): el is HTMLElement => !!el && (el === dom || el.classList.contains('cv-parte-cuerpo') || el.classList.contains('cv-fila-lado'))
   const tocado = t instanceof Element ? t.closest('p') : null
   let fila: HTMLElement | null = null
   let caja: HTMLElement = dom
@@ -431,7 +432,7 @@ function clicEnLineaVacia(view: EditorView, event: MouseEvent, desdeLaHoja = fal
   }
   const $p = view.state.doc.resolve(dentro)
   if ($p.depth < 1 || $p.parent.type.name !== 'paragraph' || $p.parent.content.size > 0) return false
-  if ($p.depth > 1 && $p.node($p.depth - 1).type.name !== 'protocoloParte') return false
+  if ($p.depth > 1 && !['protocoloParte', 'ladoTexto'].includes($p.node($p.depth - 1).type.name)) return false
   const antes = $p.before()
   const xMm = xDelClic(view, event, caja)
   if (desdeLaHoja) {
@@ -455,6 +456,109 @@ function clicEnLineaVacia(view: EditorView, event: MouseEvent, desdeLaHoja = fal
   }
   window.addEventListener('mouseup', soltar, true)
   return false
+}
+
+/**
+ * Clic en el espacio libre de un lado de un bloque al centro, debajo de lo escrito en ese lado: se crean
+ * las líneas que faltan hasta ahí y la última empieza donde se tocó (como en el resto de la hoja).
+ */
+function clicEnLado(view: EditorView, event: MouseEvent): boolean {
+  if (event.detail > 1 || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return false
+  const t = event.target as Element | null
+  const lado = t instanceof HTMLElement && t.classList.contains('cv-fila-lado') ? t : null
+  if (!lado) return false
+  const ultimo = lado.lastElementChild as HTMLElement | null
+  const dom = view.dom as HTMLElement
+  const esc = dom.getBoundingClientRect().width / (dom.offsetWidth || 1) || 1
+  const fondo = ultimo ? ultimo.getBoundingClientRect().bottom : lado.getBoundingClientRect().top
+  if (event.clientY <= fondo + 2) return false
+  let dentro: number
+  try {
+    dentro = view.posAtDOM(lado, 0)
+  } catch {
+    return false
+  }
+  const $p = view.state.doc.resolve(dentro)
+  if ($p.parent.type.name !== 'ladoTexto') return false
+  const paso = pasoLinea(view)
+  const margen = ultimo ? parseFloat(getComputedStyle(ultimo).marginBottom) || 0 : 0
+  const lineas = Math.max(1, Math.floor(((event.clientY - fondo) / esc - margen) / paso) + 1)
+  event.preventDefault()
+  const xMm = xDelClic(view, event, lado)
+  const tipo = view.state.schema.nodes.paragraph
+  // si lo último del lado es una línea vacía, se usa esa como la primera
+  const ultNodo = $p.parent.lastChild
+  const reusar = !!ultNodo && ultNodo.type.name === 'paragraph' && ultNodo.content.size === 0
+  const n = reusar ? lineas - 1 : lineas
+  const tr = view.state.tr
+  const fin = $p.end()
+  if (n > 0) tr.insert(fin, Array.from({ length: n }, (_, i) => tipo.create(i === n - 1 && xMm ? { margenIzq: xMm } : null)))
+  else if (reusar && ultNodo) ponerAtributos(tr, fin - ultNodo.nodeSize, { margenIzq: xMm, sangria: 0 })
+  tr.setSelection(TextSelection.create(tr.doc, tr.mapping.map(fin) - 1))
+  view.dispatch(tr)
+  view.focus()
+  return true
+}
+
+/** Espacios que puso el último clic a la derecha de un texto: si no se escribe nada, se quitan al hacer otro clic. */
+let espaciosDelClic: { view: EditorView; doc: EditorState['doc']; desde: number; hasta: number } | null = null
+
+function quitarEspaciosDelClic(view: EditorView) {
+  const e = espaciosDelClic
+  espaciosDelClic = null
+  if (!e || e.view !== view || view.isDestroyed || view.state.doc !== e.doc) return
+  view.dispatch(view.state.tr.delete(e.desde, e.hasta).setMeta('addToHistory', false))
+}
+
+/**
+ * Clic a la derecha del final de una línea con texto (como el «hacer clic y escribir» de Word): el cursor
+ * queda donde se tocó, con espacios hasta ahí. Si después no se escribe nada, esos espacios se quitan.
+ * No se adelanta al arrastre: si el mouse se mueve, es una selección normal (13 dic 2026).
+ */
+function clicTrasTexto(view: EditorView, event: MouseEvent) {
+  if (event.detail > 1 || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return
+  const t = event.target as Element | null
+  const p = t instanceof Element ? t.closest('p') : null
+  if (!p || !view.dom.contains(p)) return
+  let dentro: number
+  try {
+    dentro = view.posAtDOM(p, 0)
+  } catch {
+    return
+  }
+  const $p = view.state.doc.resolve(dentro)
+  const par = $p.parent
+  if (par.type.name !== 'paragraph' || par.content.size === 0) return
+  if ($p.depth > 1 && !['protocoloParte', 'ladoTexto'].includes($p.node($p.depth - 1).type.name)) return
+  const fin = $p.end()
+  const c = view.coordsAtPos(fin)
+  const dom = view.dom as HTMLElement
+  const esc = dom.getBoundingClientRect().width / (dom.offsetWidth || 1) || 1
+  // solo en la última línea del párrafo y lejos del final del texto (más de 8 mm)
+  if (event.clientY < c.top - 2 || event.clientY > c.bottom + 2 || event.clientX - c.right < 8 * MM * esc) return
+  const cs = getComputedStyle(p)
+  const lienzo = document.createElement('canvas').getContext('2d')
+  if (!lienzo) return
+  lienzo.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+  const espacio = lienzo.measureText(' ').width || 4
+  const n = Math.min(200, Math.round((event.clientX - c.right) / esc / espacio))
+  if (n < 1) return
+  const x0 = event.clientX
+  const y0 = event.clientY
+  const docAntes = view.state.doc
+  const soltar = (e: MouseEvent) => {
+    window.removeEventListener('mouseup', soltar, true)
+    if (Math.abs(e.clientX - x0) > 4 || Math.abs(e.clientY - y0) > 4) return
+    setTimeout(() => {
+      if (view.isDestroyed || view.state.doc !== docAntes) return
+      const marcas = view.state.doc.resolve(fin).marks()
+      const tr = view.state.tr.insert(fin, view.state.schema.text(' '.repeat(n), marcas))
+      tr.setSelection(TextSelection.create(tr.doc, fin + n))
+      view.dispatch(tr)
+      espaciosDelClic = { view, doc: view.state.doc, desde: fin, hasta: fin + n }
+    }, 0)
+  }
+  window.addEventListener('mouseup', soltar, true)
 }
 
 let avisoPartido = 0
@@ -569,6 +673,9 @@ function EditorCara({ caraId, area, lectura, nombre }: { caraId: string; area: R
       handleDOMEvents: {
         mousedown(view, event) {
           if (!view.editable || event.button !== 0) return false
+          quitarEspaciosDelClic(view)
+          if (clicEnLado(view, event)) return true
+          clicTrasTexto(view, event)
           clicEnLineaVacia(view, event)
           if (event.target !== view.dom) return false
           return escribirDondeClic(view, event, caraId)

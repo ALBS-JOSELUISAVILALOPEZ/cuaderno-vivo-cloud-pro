@@ -7827,6 +7827,9 @@ pre.cv-ej-sol {
 .cv-fila-lado {
   min-width: 0;
   min-height: 1.5em;
+  /* cada lado ocupa todo el alto del bloque: un clic en cualquier parte del lado escribe ahí (13 dic 2026) */
+  align-self: stretch;
+  cursor: text;
   border-radius: 4px;
   outline: 1px dashed transparent;
   outline-offset: 2px;
