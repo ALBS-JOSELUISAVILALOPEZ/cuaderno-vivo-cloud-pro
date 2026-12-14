@@ -9,6 +9,7 @@ import { abrirMenuCaja } from './menuCaja'
 import { anchoMinimo, cajaDe, esLinea, llevarBloque, ponerCaja, tieneCaja, type Destino } from './disposicion'
 import { estiloDe, ponerEstilo, SIN_LETRA, LETRA_MAX, LETRA_MIN, TIPOS_ESTILO } from './estiloBloque'
 import { ANCHO_CENTRO_MAX, ANCHO_CENTRO_MIN, anchoFila, filaDe } from '../nodos/FilaCentro'
+import { anchosColumnas } from './tablas'
 
 /**
  * Bordes de los bloques (calculadora, bloque de código, esquema, imagen, tabla, protocolo…).
@@ -513,6 +514,25 @@ class AsasBordes {
     let letra = l0
     const estAncho = el.style.width
     const estLetra = el.style.fontSize
+    // tabla que se adapta a su marco: mientras se arrastra, sus columnas ya toman el ancho nuevo
+    const tablaEl = n.type.name === 'table' && n.attrs.ajusteTabla !== 'cortar' ? (el.querySelector(':scope > table') as HTMLElement | null) : null
+    const cols = tablaEl ? (Array.from(tablaEl.querySelectorAll(':scope > colgroup > col')) as HTMLElement[]) : []
+    const anchos0 = tablaEl ? anchosColumnas(view, pos) : []
+    const total0 = anchos0.reduce((a, b) => a + b, 0)
+    const estCols = cols.map((c) => c.style.width)
+    const estTabla = tablaEl ? [tablaEl.style.width, tablaEl.style.minWidth] : []
+    const previaTabla = () => {
+      if (!tablaEl || !total0) return
+      const meta = (ancho / 100) * (anchoCara / esc) - (c0.costado ? 12 : 0)
+      let suma = 0
+      cols.forEach((c, i) => {
+        const w = Math.max(36, Math.round((anchos0[i] || 100) * (meta / total0)))
+        c.style.width = `${w}px`
+        suma += w
+      })
+      tablaEl.style.width = `${suma}px`
+      tablaEl.style.minWidth = ''
+    }
     this.capa.classList.add('estirando')
     const mover = (ev: PointerEvent) => {
       const dx = ev.clientX - x0
@@ -536,6 +556,7 @@ class AsasBordes {
       if (elFila instanceof HTMLElement) elFila.style.setProperty('--fila-centro', `${ancho}%`)
       else el.style.width = ancho < 100 ? `${ancho}%` : ''
       el.style.fontSize = conLetra && letra !== 100 ? `${letra}%` : ''
+      previaTabla()
       const p = this.aCapa(ev.clientX, ev.clientY)
       this.cartel.textContent = conLetra && asa !== 'e' && asa !== 'w' ? `${ancho} % · letra ${letra} %` : `${ancho} % del ancho`
       this.cartel.style.left = `${p.x + 14}px`
@@ -549,10 +570,13 @@ class AsasBordes {
       this.cartel.classList.remove('visible')
       el.style.width = estAncho
       el.style.fontSize = estLetra
+      cols.forEach((c, i) => (c.style.width = estCols[i]))
+      if (tablaEl) [tablaEl.style.width, tablaEl.style.minWidth] = estTabla
       if (elFila instanceof HTMLElement) elFila.style.removeProperty('--fila-centro')
       if (view.state.doc.nodeAt(pos) !== n) return
       let nueva: number | null = pos
-      if (ancho !== c0.ancho) nueva = fila ? (anchoFila(view, pos, ancho), pos) : ponerCaja(view, pos, { ancho })
+      // de todo el ancho a más angosto: se puede escribir al costado (por defecto, José 13 dic 2026)
+      if (ancho !== c0.ancho) nueva = fila ? (anchoFila(view, pos, ancho), pos) : ponerCaja(view, pos, c0.ancho >= 100 && ancho < 100 ? { ancho, costado: true } : { ancho })
       if (conLetra && letra !== l0 && nueva != null) ponerEstilo(view, nueva, { letra })
     }
     window.addEventListener('pointermove', mover)

@@ -21,7 +21,8 @@ import type { Schema } from '@tiptap/pm/model'
  *       con texto a los dos lados (filaCentro, ladoTexto, centroFila)
  *  10 = tamaño de letra del párrafo (atributo «tamLetra»: una celda vacía guarda su tamaño) y regla de
  *       desborde de la hoja (desborde: caras u hoja)
- *  11 = candado por lado del bloque al centro (atributo «bloqueado» de ladoTexto)
+ *  11 = candado por lado del bloque al centro (atributo «bloqueado» de ladoTexto) y tabla que se
+ *       adapta a su marco o lo corta (atributo «ajusteTabla»)
  */
 export const ESQUEMA_APP = 11
 

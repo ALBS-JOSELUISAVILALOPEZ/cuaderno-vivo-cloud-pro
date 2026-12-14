@@ -1,8 +1,19 @@
 import { Node, mergeAttributes } from '@tiptap/core'
 import type { Node as PMNode } from '@tiptap/pm/model'
-import { NodeSelection, Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state'
+import { NodeSelection, Plugin, PluginKey, Selection, TextSelection, type Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import { ponerAtributos } from '../atributosNodo'
+import { anchosColumnas, anchoUtilCara, escalarColumnasEn } from '../extensions/tablas'
+
+/** Una tabla que se adapta a su marco toma el ancho de la columna del centro (en el mismo paso). */
+function adaptarTablaDelCentro(view: EditorView, tr: Transaction, tablaAntes: number, tablaDespues: number, anchoPct: number) {
+  const t = view.state.doc.nodeAt(tablaAntes)
+  if (!t || t.type.name !== 'table' || t.attrs.ajusteTabla === 'cortar') return
+  const anchos = anchosColumnas(view, tablaAntes)
+  const total = anchos.reduce((a, b) => a + b, 0)
+  const meta = (anchoPct / 100) * anchoUtilCara(view)
+  if (total > 0 && meta > 0) escalarColumnasEn(tr, tablaDespues, anchos, meta / total)
+}
 
 /**
  * Bloque al centro con texto a los dos lados (José, 2 dic 2026).
@@ -139,6 +150,7 @@ export function ponerFilaCentro(view: EditorView, pos: number, anchoPedido?: num
     schema.nodes.ladoTexto.create({ bloqueado: !!bloqueos.der }, vacia()),
   ])
   tr.replaceWith(pos, pos + n.nodeSize, fila)
+  adaptarTablaDelCentro(view, tr, pos, pos + 1 + fila.child(0).nodeSize + 1, fila.attrs.ancho)
   // una línea después de la fila, para seguir escribiendo debajo
   const fin = pos + fila.nodeSize
   const sig = tr.doc.resolve(fin).nodeAfter
@@ -193,8 +205,10 @@ export function quitarFilaCentro(view: EditorView, pos: number, sinBloque = fals
 export function anchoFila(view: EditorView, pos: number, ancho: number): boolean {
   const f = filaDe(view.state.doc, pos)
   if (!f) return false
-  const tr = ponerAtributos(view.state.tr, f.fila, { ancho: Math.max(ANCHO_CENTRO_MIN, Math.min(ANCHO_CENTRO_MAX, Math.round(ancho))) })
+  const nuevo = Math.max(ANCHO_CENTRO_MIN, Math.min(ANCHO_CENTRO_MAX, Math.round(ancho)))
+  const tr = ponerAtributos(view.state.tr, f.fila, { ancho: nuevo })
   if (!tr.docChanged) return false
+  adaptarTablaDelCentro(view, tr, f.bloque, f.bloque, nuevo)
   view.dispatch(tr)
   return true
 }
