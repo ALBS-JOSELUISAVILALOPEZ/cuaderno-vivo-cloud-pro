@@ -3388,6 +3388,22 @@ input[type='color'] {
   background: var(--fondo-2);
   color: var(--texto);
 }
+.cv-tira-desborde {
+  margin-left: 6px;
+  font-size: 11px;
+  line-height: 1.6;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  background: transparent;
+  cursor: pointer;
+}
+.cv-tira-desborde.caras {
+  color: #15803d;
+}
+.cv-tira-desborde.hoja {
+  color: #b45309;
+}
 .cv-cantidad {
   display: flex;
   align-items: center;

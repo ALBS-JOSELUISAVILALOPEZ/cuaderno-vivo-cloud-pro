@@ -98,7 +98,7 @@ export interface Hoja {
   tipos?: TipoCuaderno[];
   /**
    * Qué hacer cuando la última cara se llena (José, 13 dic 2026): «caras» agrega caras a esta misma hoja;
-   * «hoja» pasa a la hoja siguiente (o crea una). Sin valor se pregunta la primera vez.
+   * «hoja» pasa a la hoja siguiente (o crea una). Sin valor: «caras».
    */
   desborde?: 'caras' | 'hoja';
   creado: number;

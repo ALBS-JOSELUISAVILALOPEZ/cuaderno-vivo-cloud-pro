@@ -1,6 +1,7 @@
 import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model'
+import { ATTRS_FORMATO_PARRAFO } from './atributos'
 import { esMarcadorImagen, srcReal } from '../../lib/imagenVacia'
 
 const LISTAS = new Set(['bulletList', 'orderedList', 'taskList'])
@@ -270,6 +271,20 @@ export const PegarLimpio = Extension.create({
         key: new PluginKey('pegarLimpio'),
         props: {
           transformPastedHTML: (html) => limpiarHtmlPegado(html),
+          // texto sin formato (Ctrl+Shift+V, o lo copiado de un bloc de notas): toma el formato del lugar donde
+          // se pega (tamaño, interlineado, espacios de la celda o del párrafo), como «Mantener solo texto» de Word
+          clipboardTextParser: (text, $context, _plano, view) => {
+            if ($context.parent.type.spec.code) return undefined as unknown as Slice
+            const schema = view.state.schema
+            const par = schema.nodes.paragraph
+            const tb = $context.parent
+            const attrs: Record<string, unknown> = {}
+            if (tb.isTextblock) for (const k of ATTRS_FORMATO_PARRAFO) if (k in tb.attrs && k in par.spec.attrs!) attrs[k] = tb.attrs[k]
+            const marcas = (view.state.storedMarks ?? $context.marks()).filter((m) => m.type.name !== 'link')
+            const lineas = text.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n')
+            const nodos = lineas.map((l) => par.create(attrs, l ? schema.text(l, marcas) : null))
+            return new Slice(Fragment.fromArray(nodos), 1, 1)
+          },
           transformPasted: (slice) => {
             const c = sinMarcasDePagina(slice.content)
             return aplanarRecuadros(c === slice.content ? slice : new Slice(c, slice.openStart, slice.openEnd))

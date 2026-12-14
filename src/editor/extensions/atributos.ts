@@ -41,6 +41,10 @@ declare module '@tiptap/core' {
       aumentarSangria: () => ReturnType
       reducirSangria: () => ReturnType
       setMargenIzq: (mm: number | null) => ReturnType
+      /** Tamaño de letra del párrafo entero o vacío («9pt»): lo que se escriba o pegue sin formato ahí lo toma. */
+      setTamParrafo: (valor: string | null) => ReturnType
+      /** Quita el formato de letra y de párrafo de lo seleccionado (o del párrafo del cursor). Deja enlaces y comentarios. */
+      quitarFormato: () => ReturnType
     }
   }
 }
@@ -52,8 +56,19 @@ export function interlineadoSano(v: unknown): string | null {
   const t = String(v ?? '').trim()
   if (!/^\d+(\.\d+)?$/.test(t)) return null
   const n = Number(t)
-  return n >= 0.8 && n <= 4 ? t : null
+  return n >= 0.7 && n <= 4 ? t : null
 }
+/** Tamaño de letra de párrafo como lo pone la app («10.5pt»); cualquier otro se ignora. */
+export function tamParrafoSano(v: unknown): string | null {
+  const t = String(v ?? '').trim()
+  if (!/^\d+(\.\d+)?pt$/.test(t)) return null
+  const n = parseFloat(t)
+  return n >= 4 && n <= 96 ? t : null
+}
+/** Atributos de formato de un párrafo (los que se copian al pegar sin formato y se quitan con «Quitar formato»). */
+export const ATTRS_FORMATO_PARRAFO = ['interlineado', 'espacioAntes', 'espacioDespues', 'sangria', 'textAlign', 'tamLetra']
+/** Marcas que no son formato: no se quitan con «Quitar formato». */
+const MARCAS_NO_FORMATO = new Set(['link', 'comentario', 'notaMarginal', 'saltoCara'])
 /** Espacio antes o después en pt (como lo pone la app), nunca negativo. */
 export function espacioSano(v: string): number | null {
   const t = v.trim()
@@ -106,6 +121,13 @@ export const AtributosBloque = Extension.create({
             parseHTML: (el) => interlineadoSano(el.style.lineHeight),
             renderHTML: (a) => (interlineadoSano(a.interlineado) ? { style: `line-height: ${a.interlineado}` } : {}),
           },
+          // tamaño del párrafo (13 dic 2026): una celda o línea vacía guarda el tamaño elegido, y lo pegado sin
+          // formato (Ctrl+Shift+V) lo toma; la letra con tamaño propio (marca) manda sobre este
+          tamLetra: {
+            default: null,
+            parseHTML: (el) => tamParrafoSano(el.getAttribute('data-tam')),
+            renderHTML: (a) => (tamParrafoSano(a.tamLetra) ? { 'data-tam': a.tamLetra, style: `font-size: ${a.tamLetra}` } : {}),
+          },
           espacioAntes: {
             default: null,
             parseHTML: (el) => espacioSano(el.style.marginTop),
@@ -153,6 +175,39 @@ export const AtributosBloque = Extension.create({
       aumentarSangria: () => conTipos((a) => ({ sangria: Math.min(8, Number(a.sangria || 0) + 1) })),
       reducirSangria: () => conTipos((a) => ({ sangria: Math.max(0, Number(a.sangria || 0) - 1) })),
       setMargenIzq: (mm) => conTipos(() => ({ margenIzq: mm })),
+      setTamParrafo:
+        (valor) =>
+        ({ state, tr, dispatch }) => {
+          // solo los párrafos vacíos o seleccionados enteros: una palabra con otro tamaño no cambia el resto del párrafo
+          for (const { $from, $to } of state.selection.ranges) {
+            state.doc.nodesBetween($from.pos, $to.pos, (node, pos) => {
+              if (!TIPOS_TEXTO.includes(node.type.name)) return true
+              const entero = node.content.size === 0 || ($from.pos <= pos + 1 && $to.pos >= pos + node.nodeSize - 1)
+              if (entero && dispatch) ponerAtributos(tr, pos, { tamLetra: tamParrafoSano(valor) })
+              return false
+            })
+          }
+          return true
+        },
+      quitarFormato:
+        () =>
+        ({ state, tr, dispatch }) => {
+          const sel = state.selection
+          const rangos = sel.empty ? [{ from: sel.$from.start(), to: sel.$from.end() }] : sel.ranges.map((r) => ({ from: r.$from.pos, to: r.$to.pos }))
+          if (!dispatch) return true
+          for (const { from, to } of rangos) {
+            for (const tipo of Object.values(state.schema.marks)) if (!MARCAS_NO_FORMATO.has(tipo.name)) tr.removeMark(from, to, tipo)
+            state.doc.nodesBetween(from, to, (node, pos) => {
+              if (!TIPOS_TEXTO.includes(node.type.name)) return true
+              const limpio: Record<string, unknown> = {}
+              for (const k of ATTRS_FORMATO_PARRAFO) if (k in node.attrs) limpio[k] = k === 'sangria' ? 0 : null
+              ponerAtributos(tr, pos, limpio)
+              return false
+            })
+          }
+          tr.setStoredMarks([])
+          return true
+        },
     }
   },
 

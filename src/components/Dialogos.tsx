@@ -1,7 +1,6 @@
 import { Suspense, type ReactNode } from 'react'
 import { cargaPerezosa } from './cargaPerezosa'
-import { BookOpen, FilePlus2 } from 'lucide-react'
-import { desbordeSinElegir, programarRevision } from '../editor/paginacion'
+import { BookOpen } from 'lucide-react'
 import { useStore, getStore } from '../store/useStore'
 import { Modal } from './dialogs/Modal'
 import { DialogoEliminar, DialogoMoverA, DialogoNuevaCara, DialogoNuevaHoja, DialogoNuevoNodo, DialogoPlantilla, DialogoDescripcion } from './dialogs/DialogosEstructura'
@@ -101,50 +100,10 @@ export function Dialogos() {
       return <DialogoVoz key={k} />
     case 'guia':
       return <DialogoGuia key={k} />
-    case 'desborde':
-      return <DialogoDesborde key={k} hojaId={x.hojaId ?? ''} caraId={x.caraId ?? ''} />
+
     default:
       return null
   }
-}
-
-/** La última cara de la hoja se llenó: más caras en esta hoja o pasar a la siguiente (José, 13 dic 2026). */
-function DialogoDesborde({ hojaId, caraId }: { hojaId: string; caraId: string }) {
-  const hoja = useStore((s) => s.biblioteca.hojas[hojaId])
-  const elegir = (v: 'caras' | 'hoja') => {
-    const st = getStore()
-    st.setDesbordeHoja(hojaId, v)
-    st.cerrarDialogo()
-    programarRevision(caraId)
-  }
-  const sinElegir = () => {
-    getStore().cerrarDialogo()
-    desbordeSinElegir(hojaId, caraId)
-  }
-  const nombre = hoja?.titulo ? `«${hoja.titulo}»` : 'esta hoja'
-  return (
-    <Modal
-      titulo="Se llenó la última cara de la hoja"
-      icono={<FilePlus2 size={18} />}
-      ancho={520}
-      onCerrar={sinElegir}
-      pie={
-        <>
-          <button className="btn" onClick={() => elegir('hoja')}>
-            Pasar a la hoja siguiente
-          </button>
-          <button className="btn primario" onClick={() => elegir('caras')}>
-            Agregar caras en esta hoja
-          </button>
-        </>
-      }
-    >
-      <p>Lo que no cabe, ¿sigue en {nombre} con caras nuevas, o pasa a la hoja siguiente?</p>
-      <p className="cv-ayuda">
-        Si cada hoja es un tema distinto, elige agregar caras: así lo que sigue no se mezcla con el tema de la otra hoja. La respuesta queda para {nombre}; para cambiarla, usa «Al llenarse la hoja» en el menú de la cara.
-      </p>
-    </Modal>
-  )
 }
 
 function DialogoGuia() {
@@ -157,7 +116,7 @@ function DialogoGuia() {
         </p>
         <h3>Paginado o expandible</h3>
         <p>
-          En <strong>paginado</strong> (lo normal) lo que no cabe pasa solo a la cara siguiente. Cuando se llena la última cara de una hoja, la app pregunta una vez si esa hoja crece con caras nuevas o si pasa a la hoja siguiente. En <strong>expandible</strong> la cara crece hacia abajo. Cambia el modo en la tira sobre cada cara. Al volver a paginado la cara conserva el alto que alcanzó.
+          En <strong>paginado</strong> (lo normal) lo que no cabe pasa solo a la cara siguiente. Cuando se llena la última cara de una hoja, se agregan caras en esa misma hoja (así no se mueve el tema de la hoja siguiente); en el menú «…» de la cara puedes cambiarlo para que pase a la hoja siguiente. En <strong>expandible</strong> la cara crece hacia abajo. Cambia el modo en la tira sobre cada cara. Al volver a paginado la cara conserva el alto que alcanzó.
         </p>
         <h3>Escribir</h3>
         <p>Haz clic en cualquier parte de la hoja para escribir allí; un clic en otra parte de una línea vacía la mueve ahí (al borde izquierdo, si tocas el borde). En una línea vacía, la flecha derecha corre el inicio un espacio a la derecha y la flecha izquierda o Retroceso un espacio a la izquierda; Supr borra lo que está a la derecha y las flechas arriba y abajo cambian de línea. El tamaño de letra se escribe en la casilla (Enter) o se elige de la lista; el tamaño y el tipo de letra se aplican solo a lo seleccionado o a lo que escribas a continuación. Tab y Shift+Tab cambian el nivel de las listas (1 → 1.1 → 1.1.1).</p>

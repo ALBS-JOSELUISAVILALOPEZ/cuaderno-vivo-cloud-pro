@@ -346,33 +346,12 @@ export function unirEn(tr: Transaction, posicion: number) {
 
 // ───────────────────────── Cara siguiente ─────────────────────────
 
-/** Respuesta de esta sesión cuando se cerró la pregunta sin elegir (no se guarda en la hoja). */
-const desbordeSesion = new Map<string, 'caras' | 'hoja'>()
-
-function desbordeDe(hojaId: string): 'caras' | 'hoja' | undefined {
-  return getStore().biblioteca.hojas[hojaId]?.desborde ?? desbordeSesion.get(hojaId)
-}
-
-/** Se cerró la pregunta sin elegir: por esta vez sigue como antes (a la hoja siguiente). */
-export function desbordeSinElegir(hojaId: string, caraId: string) {
-  desbordeSesion.set(hojaId, 'hoja')
-  programarRevision(caraId)
-}
-
 /**
- * La última cara de una hoja se llenó y la hoja no dice qué hacer: se pregunta (más caras aquí o la hoja siguiente)
- * y el paginado espera la respuesta. Las hojas que creó el paginado siguen a su hoja de origen sin preguntar.
+ * Qué hace la hoja cuando se llena su última cara. Por defecto agrega caras en la misma hoja: así lo pegado o
+ * escrito no empuja el tema de la hoja siguiente (José, 13 dic 2026, 10:29 p. m.). «hoja» = pasa a la siguiente.
  */
-function hayQuePreguntar(caraId: string): boolean {
-  const st = getStore()
-  const cara = st.biblioteca.caras[caraId]
-  const hoja = cara && st.biblioteca.hojas[cara.hojaId]
-  if (!hoja || hoja.autoCreada || desbordeDe(hoja.id)) return false
-  if (hoja.caraIds[hoja.caraIds.length - 1] !== caraId) return false
-  const dlg = st.ui.dialogo
-  if (!dlg) st.abrirDialogo('desborde', { hojaId: hoja.id, caraId })
-  else if (dlg.tipo !== 'desborde') setTimeout(() => programarRevision(caraId), 1200)
-  return true
+function desbordeDe(hojaId: string): 'caras' | 'hoja' {
+  return getStore().biblioteca.hojas[hojaId]?.desborde ?? 'caras'
 }
 
 /** Agrega al final de la hoja una cara enlazada para el sobrante (cuando la hoja crece con caras propias). */
@@ -457,7 +436,7 @@ function entregar(caraId: string, movidos: PMNode[], cursor: number | null) {
       if (cursor != null && id) pedirFoco(id, cursor)
       return
     }
-    const { caraIds } = st.crearHoja({
+    const { hojaId: nueva, caraIds } = st.crearHoja({
       cuadernoId: hoja.cuadernoId,
       despuesDeHojaId: hoja.id,
       autoCreada: true,
@@ -467,6 +446,8 @@ function entregar(caraId: string, movidos: PMNode[], cursor: number | null) {
       modoB: 'paginado',
       contenidoA: { type: 'doc', content: frag.toJSON() },
     })
+    // la hoja de continuación sigue la misma regla que su hoja de origen
+    st.setDesbordeHoja(nueva, 'hoja')
     if (cursor != null && caraIds[0]) pedirFoco(caraIds[0], cursor)
     return
   }
@@ -564,7 +545,6 @@ function prepararSiguiente(caraId: string): boolean {
   }
   const desde = esperandoHoja.get(caraId)
   const vencido = desde != null && performance.now() - desde > 1500 // si nunca se montó, se pasa como JSON
-  if (desde == null && hayQuePreguntar(caraId)) return false
   const dest = siguienteEnlazada(caraId)
   if (dest) {
     if (editorDe(dest) || vencido || !document.querySelector(`.cv-pagina[data-cara-id="${dest}"]`)) return true
@@ -583,7 +563,7 @@ function prepararSiguiente(caraId: string): boolean {
     esperar(id)
     return false
   }
-  const { caraIds } = st.crearHoja({
+  const { hojaId: nueva, caraIds } = st.crearHoja({
     cuadernoId: hoja.cuadernoId,
     despuesDeHojaId: hoja.id,
     autoCreada: true,
@@ -592,6 +572,7 @@ function prepararSiguiente(caraId: string): boolean {
     modoA: 'paginado',
     modoB: 'paginado',
   })
+  st.setDesbordeHoja(nueva, 'hoja')
   if (!caraIds[0]) return true
   esperar(caraIds[0])
   return false

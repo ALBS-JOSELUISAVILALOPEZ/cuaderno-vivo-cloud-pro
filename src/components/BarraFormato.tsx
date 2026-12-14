@@ -18,7 +18,7 @@ import { BarraBloque } from './BarraBloque'
 import { SelectorTamano, MIN_TAM, MAX_TAM } from './SelectorTamano'
 import { etiquetasNiveles, NORMAS_TITULOS, normaTitulos } from '../lib/normasTitulos'
 
-const INTERLINEADOS = ['1', '1.15', '1.3', '1.5', '1.75', '2', '2.5', '3']
+const INTERLINEADOS = ['0.7', '0.8', '0.9', '1', '1.08', '1.15', '1.2', '1.3', '1.4', '1.5', '1.75', '2', '2.5', '3']
 const VINETAS: [EstiloVineta, string][] = [
   ['auto', 'Automática por nivel (● ○ ■ –)'],
   ['disc', '● Círculo relleno'],
@@ -120,7 +120,7 @@ export function BarraFormato() {
   const setTam = (n: number) => {
     if (!editor) return
     const v = Math.max(MIN_TAM, Math.min(MAX_TAM, Math.round(n * 2) / 2))
-    cadena().setFontSize(`${v}pt`).run()
+    cadena().setFontSize(`${v}pt`).setTamParrafo(`${v}pt`).run()
   }
   const fuenteActual = primeraFuente(estado?.fontFamily) || caraActiva?.props.fuenteBase || 'Inter'
 
@@ -321,7 +321,7 @@ export function BarraFormato() {
         <BtnHerr titulo="Enlace (Ctrl+K)" activo={estado?.link} deshabilitado={sin} onClick={() => getStore().abrirDialogo('enlace')}>
           <Link2 size={16} />
         </BtnHerr>
-        <BtnHerr titulo="Quitar formato" deshabilitado={sin} onClick={() => cadena().unsetAllMarks().setInterlineado(null).run()}>
+        <BtnHerr titulo="Quitar formato: letra, color, tamaño, interlineado, espacios, sangría y alineación de lo seleccionado (sin selección, del párrafo donde está el cursor)" deshabilitado={sin} onClick={() => cadena().quitarFormato().run()}>
           <Eraser size={16} />
         </BtnHerr>
       </div>

@@ -267,18 +267,21 @@ export function nodoProtocolo(c: ContenidoProtocolo, anchoPx = 560): JSONContent
     attrs: { version: def.id },
     content: [
       { type: 'protocoloTitulo', content: c.titulo ? [{ type: 'text', text: c.titulo }] : [] },
-      ...def.partes.map((p) => {
+      ...def.partes.flatMap((p) => {
         const lineas = c.partes[p.num] ?? []
         let cuerpo: JSONContent[]
         if (p.num === '5') {
-          cuerpo = [tablaMatriz(def.id, c.matriz, anchoPx - 40, c.filas)]
+          // sin ninguna fila elegida no hay tabla; y si tampoco hay texto, no va la parte 5 (José, 13 dic 2026)
+          const sinFilas = filasElegidas(def.id, c.filas, c.matriz).length === 0
+          if (sinFilas && !lineas.length) return []
+          cuerpo = sinFilas ? [] : [tablaMatriz(def.id, c.matriz, anchoPx - 40, c.filas)]
           if (lineas.length) cuerpo.push(...lineas.map((l) => parrafo(l)))
         } else if (PARTES_CON_JUSTIFICACION.includes(p.num) && def.id === 'original') {
           cuerpo = cuerpoConJustificacion(lineas)
         } else {
           cuerpo = lineas.length ? lineas.map((l) => parrafo(l)) : [parrafo()]
         }
-        return { type: 'protocoloParte', attrs: attrsParte(p), content: [...cabeceraParte(p), ...cuerpo] }
+        return [{ type: 'protocoloParte', attrs: attrsParte(p), content: [...cabeceraParte(p), ...cuerpo] }]
       }),
       ...(con6
         ? [{ type: 'protocoloParte', attrs: attrsParte(def.pregunta), content: [...cabeceraParte(def.pregunta), ...cuerpoPregunta(lineas6, c.preguntas ?? 0)] }]

@@ -3,7 +3,7 @@ import { EditorContent, useEditor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
 import type { EditorProps, EditorView } from '@tiptap/pm/view'
 import type { EditorState } from '@tiptap/pm/state'
-import { ArrowLeftRight, ChevronsUpDown, Copy, Lock, MoreHorizontal, Plus, Trash2, X, FileStack, Settings2 } from 'lucide-react'
+import { ArrowLeftRight, Check, ChevronsUpDown, Copy, Lock, MoreHorizontal, Plus, Square, Trash2, X, FileStack, Settings2 } from 'lucide-react'
 import { useStore, getStore, numeracion, DOC_VACIO } from '../store/useStore'
 import { crearExtensiones, esquemaCV } from '../editor/extensiones'
 import { abrirSeguro } from '../lib/sanear'
@@ -56,6 +56,18 @@ export const Pagina = memo(function Pagina({ caraId, zoom }: Props) {
   const num = { hoja: numHoja, cara: numCara }
   const nCarasHoja = useStore((s) => (cara ? (s.biblioteca.hojas[cara.hojaId]?.caraIds.length ?? 0) : 0))
   const hojaDesborde = useStore((s) => (cara ? s.biblioteca.hojas[cara.hojaId]?.desborde : undefined))
+  const ultimaDeHoja = useStore((s) => {
+    const ids = cara ? s.biblioteca.hojas[cara.hojaId]?.caraIds : undefined
+    return !!ids && ids[ids.length - 1] === caraId
+  })
+  // por defecto la hoja agrega caras; el interruptor la hace pasar a la hoja siguiente (y vuelve)
+  const alternarDesborde = () => {
+    if (!cara) return
+    const st = getStore()
+    const agrega = st.biblioteca.hojas[cara.hojaId]?.desborde !== 'hoja'
+    st.setDesbordeHoja(cara.hojaId, agrega ? 'hoja' : null)
+    st.avisar(agrega ? 'Al llenarse, esta hoja pasa a la hoja siguiente' : 'Al llenarse, esta hoja agrega caras (no mueve la hoja siguiente)')
+  }
   const activa = useStore((s) => s.ui.caraActivaId === caraId)
   const lectura = useStore((s) => s.ui.lectura)
   const tintaActiva = useStore((s) => s.ui.tinta.activa)
@@ -96,6 +108,17 @@ export const Pagina = memo(function Pagina({ caraId, zoom }: Props) {
               </>
             )}
           </button>
+          {ultimaDeHoja && cara.modo === 'paginado' && (
+            <button
+              type="button"
+              className={`cv-tira-desborde ${hojaDesborde === 'hoja' ? 'hoja' : 'caras'}`}
+              aria-pressed={hojaDesborde !== 'hoja'}
+              title={hojaDesborde === 'hoja' ? 'Al llenarse esta cara, lo que sobra pasa a la hoja siguiente. Clic para agregar caras en esta hoja.' : 'Al llenarse esta cara, se agregan caras en esta misma hoja (la hoja siguiente no se mueve). Clic para pasar a la hoja siguiente.'}
+              onClick={alternarDesborde}
+            >
+              {hojaDesborde === 'hoja' ? '→ Sigue en la hoja siguiente' : '+ Caras en esta hoja'}
+            </button>
+          )}
         </span>
         <span className="flex" />
         <select
@@ -123,8 +146,8 @@ export const Pagina = memo(function Pagina({ caraId, zoom }: Props) {
               <button role="menuitem" onClick={() => { setMenu(false); getStore().abrirDialogo('nuevaHoja', { despuesDeCaraId: caraId }) }}>
                 <FileStack size={14} /> Hojas después de esta…
               </button>
-              <button role="menuitem" onClick={() => { setMenu(false); const st = getStore(); const d = st.biblioteca.hojas[cara.hojaId]?.desborde; st.setDesbordeHoja(cara.hojaId, d === 'caras' ? 'hoja' : d === 'hoja' ? null : 'caras'); st.avisar(d === 'caras' ? 'Al llenarse, esta hoja pasa a la siguiente' : d === 'hoja' ? 'Al llenarse, se volverá a preguntar' : 'Al llenarse, esta hoja agrega caras') }}>
-                <FileStack size={14} /> Al llenarse la hoja: {hojaDesborde === 'caras' ? 'agregar caras' : hojaDesborde === 'hoja' ? 'pasar a la siguiente' : 'preguntar'}
+              <button role="menuitemcheckbox" aria-checked={hojaDesborde !== 'hoja'} onClick={() => { setMenu(false); alternarDesborde() }}>
+                {hojaDesborde !== 'hoja' ? <Check size={14} /> : <Square size={14} />} Al llenarse, agregar caras en esta hoja
               </button>
               <button role="menuitem" onClick={() => { setMenu(false); getStore().duplicar('cara', caraId) }}>
                 <Copy size={14} /> Duplicar cara
