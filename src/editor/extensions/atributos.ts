@@ -1,4 +1,4 @@
-import { Extension, type CommandProps } from '@tiptap/core'
+import { Extension, getMarkRange, type CommandProps } from '@tiptap/core'
 import { Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { MM } from '../../lib/paper'
@@ -43,13 +43,33 @@ declare module '@tiptap/core' {
       setMargenIzq: (mm: number | null) => ReturnType
       /** Tamaño de letra del párrafo entero o vacío («9pt»): lo que se escriba o pegue sin formato ahí lo toma. */
       setTamParrafo: (valor: string | null) => ReturnType
-      /** Quita el formato de letra y de párrafo de lo seleccionado (o del párrafo del cursor). Deja enlaces y comentarios. */
-      quitarFormato: () => ReturnType
+      /**
+       * Quita el formato de lo seleccionado (o del párrafo del cursor): de letra y de párrafo ('todo'), solo
+       * de letra ('letra') o solo de párrafo ('parrafo'). Deja enlaces y comentarios.
+       */
+      quitarFormato: (que?: 'todo' | 'letra' | 'parrafo') => ReturnType
+      /** Borra lo seleccionado (en una tabla, el contenido de las celdas): con `conFormato`, también su formato. */
+      borrarContenido: (conFormato?: boolean) => ReturnType
+      /** Quita los enlaces de lo seleccionado (o el enlace donde está el cursor), deja el texto. */
+      quitarEnlaces: () => ReturnType
+      /** Pone el formato copiado con el pincel (marcas de letra y atributos de párrafo) en lo seleccionado. */
+      ponerFormatoCopiado: (f: FormatoCopiado) => ReturnType
     }
   }
 }
 
 const TIPOS_TEXTO = ['paragraph', 'heading', 'calcTexto']
+
+/** Formato que copia el pincel («Copiar formato»): marcas de letra (en JSON) y atributos de párrafo. */
+export interface FormatoCopiado {
+  marcas: { type: string; attrs?: Record<string, unknown> }[] | null
+  parrafo: Record<string, unknown> | null
+}
+
+/** Rangos donde actúa un comando de formato: la selección o, sin selección, el párrafo del cursor. */
+function rangosDe(sel: Selection): { from: number; to: number }[] {
+  return sel.empty ? [{ from: sel.$from.start(), to: sel.$from.end() }] : sel.ranges.map((r) => ({ from: r.$from.pos, to: r.$to.pos }))
+}
 
 /** Interlineado como lo pone la app (1 a 3, sin unidades); cualquier otro se ignora. */
 export function interlineadoSano(v: unknown): string | null {
@@ -190,13 +210,13 @@ export const AtributosBloque = Extension.create({
           return true
         },
       quitarFormato:
-        () =>
+        (que = 'todo') =>
         ({ state, tr, dispatch }) => {
-          const sel = state.selection
-          const rangos = sel.empty ? [{ from: sel.$from.start(), to: sel.$from.end() }] : sel.ranges.map((r) => ({ from: r.$from.pos, to: r.$to.pos }))
+          const rangos = rangosDe(state.selection)
           if (!dispatch) return true
           for (const { from, to } of rangos) {
-            for (const tipo of Object.values(state.schema.marks)) if (!MARCAS_NO_FORMATO.has(tipo.name)) tr.removeMark(from, to, tipo)
+            if (que !== 'parrafo') for (const tipo of Object.values(state.schema.marks)) if (!MARCAS_NO_FORMATO.has(tipo.name)) tr.removeMark(from, to, tipo)
+            if (que === 'letra') continue
             state.doc.nodesBetween(from, to, (node, pos) => {
               if (!TIPOS_TEXTO.includes(node.type.name)) return true
               const limpio: Record<string, unknown> = {}
@@ -205,7 +225,87 @@ export const AtributosBloque = Extension.create({
               return false
             })
           }
-          tr.setStoredMarks([])
+          if (que !== 'parrafo') tr.setStoredMarks([])
+          return true
+        },
+      borrarContenido:
+        (conFormato = false) =>
+        ({ state, tr, dispatch }) => {
+          const sel = state.selection
+          if (sel.empty) return false
+          if (!dispatch) return true
+          // lo que se escriba después sigue con el formato que tenía (salvo «borrar todo»)
+          const marcas = sel.$from.marks()
+          const enCeldas = sel.ranges.length > 1 || (sel as unknown as { $anchorCell?: unknown }).$anchorCell != null
+          if (enCeldas) {
+            // celdas seleccionadas: se vacía cada una (queda una línea con el formato de su primer párrafo)
+            for (let i = sel.ranges.length - 1; i >= 0; i--) {
+              const { $from, $to } = sel.ranges[i]
+              const primero = state.doc.nodeAt($from.pos)
+              const attrs = !conFormato && primero && TIPOS_TEXTO.includes(primero.type.name) ? primero.attrs : null
+              const linea = state.schema.nodes.paragraph.create(attrs && primero?.type.name === 'paragraph' ? attrs : null)
+              tr.replaceWith(tr.mapping.map($from.pos), tr.mapping.map($to.pos), linea)
+            }
+            return true
+          }
+          tr.deleteSelection()
+          tr.setStoredMarks(conFormato ? [] : marcas)
+          if (conFormato) {
+            const $p = tr.selection.$from
+            if (TIPOS_TEXTO.includes($p.parent.type.name) && $p.depth > 0) {
+              const limpio: Record<string, unknown> = {}
+              for (const k of ATTRS_FORMATO_PARRAFO) if (k in $p.parent.attrs) limpio[k] = k === 'sangria' ? 0 : null
+              ponerAtributos(tr, $p.before(), limpio)
+            }
+          }
+          return true
+        },
+      quitarEnlaces:
+        () =>
+        ({ state, tr, dispatch }) => {
+          const enlace = state.schema.marks.link
+          if (!enlace) return false
+          const sel = state.selection
+          if (!dispatch) return true
+          if (!sel.empty) {
+            for (const r of sel.ranges) tr.removeMark(r.$from.pos, r.$to.pos, enlace)
+            return true
+          }
+          // sin selección: el enlace entero donde está el cursor
+          const $p = sel.$from
+          const r = getMarkRange($p, enlace) ?? ($p.pos > $p.start() ? getMarkRange(state.doc.resolve($p.pos - 1), enlace) : undefined)
+          if (!r) return false
+          tr.removeMark(r.from, r.to, enlace)
+          return true
+        },
+      ponerFormatoCopiado:
+        (f) =>
+        ({ state, tr, dispatch }) => {
+          if (!dispatch) return true
+          const sel = state.selection
+          const marcas = (f.marcas ?? []).flatMap((m) => {
+            const t = state.schema.marks[m.type]
+            return t && !MARCAS_NO_FORMATO.has(t.name) ? [t.create(m.attrs)] : []
+          })
+          for (const { from, to } of rangosDe(sel)) {
+            if (f.marcas) {
+              if (from < to && !sel.empty) {
+                for (const tipo of Object.values(state.schema.marks)) if (!MARCAS_NO_FORMATO.has(tipo.name)) tr.removeMark(from, to, tipo)
+                for (const m of marcas) tr.addMark(from, to, m)
+              }
+            }
+            if (f.parrafo) {
+              state.doc.nodesBetween(from, to, (node, pos) => {
+                if (!TIPOS_TEXTO.includes(node.type.name)) return true
+                const attrs: Record<string, unknown> = {}
+                for (const k of ATTRS_FORMATO_PARRAFO) if (k in node.attrs && k in f.parrafo!) attrs[k] = f.parrafo![k]
+                ponerAtributos(tr, pos, attrs)
+                return false
+              })
+            }
+          }
+          // sin selección, lo que se escriba ahí toma la letra copiada
+          if (f.marcas && sel.empty) tr.setStoredMarks(marcas)
           return true
         },
     }
