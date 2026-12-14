@@ -4,15 +4,16 @@ import type { EditorState } from '@tiptap/pm/state'
 import { NodeSelection } from '@tiptap/pm/state'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import { useEditorState } from '@tiptap/react'
-import { ArrowDown, ArrowLeftToLine, ArrowRightToLine, ArrowUp, Columns2, Columns3, Palette, StickyNote, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowLeftToLine, ArrowRightToLine, ArrowUp, Columns2, Lock, LockOpen, Palette, StickyNote, Trash2, X } from 'lucide-react'
 import { Flotante } from './Flotante'
 import { CasillaColor } from './calc/PanelesCalc'
 import { FUENTES, pilaFuente } from '../lib/paper'
 import type { FormatoColor } from '../lib/colores'
 import { abrirMenuCaja, NOMBRES } from '../editor/extensions/menuCaja'
-import { agregarNota, cajaDe, moverBloque, ponerCaja, type Lugar } from '../editor/extensions/disposicion'
+import { agregarNota, cajaDe, moverBloque } from '../editor/extensions/disposicion'
 import { borrarBloque } from '../editor/extensions/bordesBloque'
-import { filaDe, ponerFilaCentro, quitarFilaCentro, TIPOS_CENTRO } from '../editor/nodos/FilaCentro'
+import { filaDe, quitarFilaCentro } from '../editor/nodos/FilaCentro'
+import { alternarCandado, candadosDe, ponerLugar, type Candado, type Lado } from '../editor/lugarBloque'
 import {
   cambiarLetra,
   estiloDe,
@@ -80,6 +81,7 @@ export function BarraBloque({ editor }: { editor: Editor }) {
         tipo: x.node.type.name,
         estilo: JSON.stringify(estiloDe(x.node)),
         caja: JSON.stringify(cajaDe(x.node)),
+        candados: JSON.stringify(candadosDe(editor.state, x.pos)),
         primero: i === 0,
         ultimo: i >= editor.state.doc.childCount - 1,
       }
@@ -111,19 +113,26 @@ export function BarraBloque({ editor }: { editor: Editor }) {
     const q = fila() ?? pos()
     if (q != null && view.editable) f(q)
   }
-  const lugar = (l: Lugar) =>
-    hacer((p) => {
-      if (b.enFila) {
-        if (l === 'centro') return
-        // sale de la fila y queda a ese lado, con el texto al costado
-        quitarFilaCentro(view, p)
-        const q = bloqueActual(editor.state)?.pos
-        if (q != null) ponerCaja(view, q, { lugar: l, costado: true })
-        return
-      }
-      ponerCaja(view, p, caja.ancho >= 100 ? { ancho: 50, lugar: l, costado: l !== 'centro' } : { lugar: l })
-    })
-  const filaTres = () => hacer((p) => (b.enFila ? quitarFilaCentro(view, p) : ponerFilaCentro(view, p, caja.ancho)))
+  const candados = JSON.parse(b.candados) as { izq: Candado; der: Candado }
+  // un candado por lado: se puede usar si ese lado tiene espacio (José, 13 dic 2026)
+  const btnCandado = (lado: Lado) => {
+    const c = candados[lado]
+    const nombreLado = lado === 'izq' ? 'izquierda' : 'derecha'
+    const titulo = !c
+      ? `A la ${nombreLado} no hay espacio para escribir (el bloque llega al borde)`
+      : c.bloqueado
+        ? `Escribir a la ${nombreLado}: bloqueado. Clic para permitirlo`
+        : `Escribir a la ${nombreLado}: permitido. Clic para bloquearlo (lo escrito ahí pasa a la línea de abajo, no se borra)`
+    return (
+      <Btn titulo={titulo} deshabilitado={!c} activo={!!c?.bloqueado} onClick={() => hacer((p) => alternarCandado(view, p, lado))}>
+        <span className={`cv-candado cv-candado-${lado}`}>
+          {lado === 'izq' && <span aria-hidden="true">◂</span>}
+          {c?.bloqueado ? <Lock size={13} /> : <LockOpen size={13} />}
+          {lado === 'der' && <span aria-hidden="true">▸</span>}
+        </span>
+      </Btn>
+    )
+  }
 
   return (
     <div className="cv-grupo cv-barra-tabla cv-barra-bloque" role="group" aria-label={`Opciones: ${nombre}`}>
@@ -152,24 +161,17 @@ export function BarraBloque({ editor }: { editor: Editor }) {
           <Columns2 size={15} />
         </Btn>
       )}
-      <Btn titulo="A la izquierda (texto al costado derecho)" activo={!b.enFila && caja.ancho < 100 && caja.lugar === 'izquierda'} onClick={() => lugar('izquierda')}>
+      <Btn titulo="A la izquierda (se escribe a su derecha)" activo={!b.enFila && caja.ancho < 100 && caja.lugar === 'izquierda'} onClick={() => hacer((p) => ponerLugar(view, p, 'izquierda'))}>
         <ArrowLeftToLine size={15} />
       </Btn>
-      <Btn titulo="Al centro" activo={b.enFila || (caja.ancho < 100 && caja.lugar === 'centro')} onClick={() => lugar('centro')}>
+      <Btn titulo="Al centro (se escribe a los dos lados)" activo={b.enFila || (caja.ancho < 100 && caja.lugar === 'centro')} onClick={() => hacer((p) => ponerLugar(view, p, 'centro'))}>
         <span className="cv-btn-letra">⇹</span>
       </Btn>
-      <Btn titulo="A la derecha (texto al costado izquierdo)" activo={!b.enFila && caja.ancho < 100 && caja.lugar === 'derecha'} onClick={() => lugar('derecha')}>
+      <Btn titulo="A la derecha (se escribe a su izquierda)" activo={!b.enFila && caja.ancho < 100 && caja.lugar === 'derecha'} onClick={() => hacer((p) => ponerLugar(view, p, 'derecha'))}>
         <ArrowRightToLine size={15} />
       </Btn>
-      {TIPOS_CENTRO.includes(b.tipo) && (
-        <Btn
-          titulo={b.enFila ? 'Quitar el texto de los lados (el texto queda arriba y abajo del bloque)' : 'Al centro con texto a los dos lados (tres columnas: texto, bloque, texto)'}
-          activo={b.enFila}
-          onClick={filaTres}
-        >
-          <Columns3 size={15} />
-        </Btn>
-      )}
+      {btnCandado('izq')}
+      {btnCandado('der')}
       <Btn titulo="Subir el bloque (pasa encima de la línea o del bloque de arriba)" deshabilitado={b.primero} onClick={() => deFila((p) => moverBloque(view, p, -1))}>
         <ArrowUp size={15} />
       </Btn>

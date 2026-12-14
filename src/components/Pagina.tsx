@@ -463,8 +463,29 @@ function clicEnLineaVacia(view: EditorView, event: MouseEvent, desdeLaHoja = fal
  * las líneas que faltan hasta ahí y la última empieza donde se tocó (como en el resto de la hoja).
  */
 function clicEnLado(view: EditorView, event: MouseEvent): boolean {
-  if (event.detail > 1 || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return false
   const t = event.target as Element | null
+  // lado con candado: ahí no se escribe; el cursor pasa a la línea de debajo del bloque (José, 13 dic 2026)
+  const conCandado = t instanceof Element ? t.closest('.cv-fila-lado[data-bloqueado]') : null
+  if (conCandado && view.dom.contains(conCandado)) {
+    event.preventDefault()
+    try {
+      const $l = view.state.doc.resolve(view.posAtDOM(conCandado, 0))
+      for (let d = $l.depth; d > 0; d--) {
+        if ($l.node(d).type.name !== 'filaCentro') continue
+        const fin = $l.after(d)
+        const tr = view.state.tr
+        const sig = tr.doc.resolve(fin).nodeAfter
+        if (!sig || !sig.isTextblock || sig.type.name === 'codeBlock') tr.insert(fin, view.state.schema.nodes.paragraph.create())
+        view.dispatch(tr.setSelection(TextSelection.create(tr.doc, fin + 1)).scrollIntoView())
+        view.focus()
+        break
+      }
+    } catch {
+      /* sin cambio */
+    }
+    return true
+  }
+  if (event.detail > 1 || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return false
   const lado = t instanceof HTMLElement && t.classList.contains('cv-fila-lado') ? t : null
   if (!lado) return false
   const ultimo = lado.lastElementChild as HTMLElement | null

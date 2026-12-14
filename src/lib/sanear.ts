@@ -21,8 +21,9 @@ import type { Schema } from '@tiptap/pm/model'
  *       con texto a los dos lados (filaCentro, ladoTexto, centroFila)
  *  10 = tamaño de letra del párrafo (atributo «tamLetra»: una celda vacía guarda su tamaño) y regla de
  *       desborde de la hoja (desborde: caras u hoja)
+ *  11 = candado por lado del bloque al centro (atributo «bloqueado» de ladoTexto)
  */
-export const ESQUEMA_APP = 10
+export const ESQUEMA_APP = 11
 
 export const MENSAJE_APP_ANTIGUA = 'La nube tiene datos de una versión más nueva de la app. Recarga la página (Ctrl + F5) para usarla; no se subió ni se bajó nada.'
 

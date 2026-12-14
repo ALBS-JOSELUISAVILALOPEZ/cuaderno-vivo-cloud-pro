@@ -7840,6 +7840,34 @@ pre.cv-ej-sol {
 .cv-pm[contenteditable='true'] .cv-fila-lado:focus-within {
   outline-color: color-mix(in srgb, var(--acento) 35%, transparent);
 }
+/* lado con candado: no se escribe ahí; queda el espacio en blanco (José, 13 dic 2026) */
+.cv-fila-lado[data-bloqueado] {
+  cursor: default;
+  position: relative;
+}
+.cv-fila-lado[data-bloqueado] > * {
+  display: none;
+}
+.cv-pm[contenteditable='true'] .cv-fila-tres:hover > .cv-fila-lado[data-bloqueado] {
+  outline-color: transparent;
+  background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--acento) 7%, transparent) 6px 7px);
+}
+.cv-pm[contenteditable='true'] .cv-fila-tres:hover > .cv-fila-lado[data-bloqueado]::after {
+  content: '🔒';
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  opacity: 0.55;
+}
+.cv-candado {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-size: 10px;
+  line-height: 1;
+}
 .cv-fila-centro {
   min-width: 0;
 }
