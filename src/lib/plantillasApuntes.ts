@@ -194,6 +194,33 @@ export const PLANTILLAS_APUNTES: PlantillaApuntes[] = [
     ],
   },
   {
+    id: 'glosario',
+    nombre: 'Glosario: palabras técnicas y del diccionario',
+    grupo: 'apuntes',
+    paraQue: 'Juntar las palabras que aprendes, separando las técnicas (que no están en el diccionario) de las que sí están, con todas sus acepciones.',
+    comoSeUsa:
+      'Una fila por palabra. En «Tipo» pon Técnica si no está en el diccionario (o está con otro sentido) y Diccionario si está en el DLE (dle.rae.es): ahí copia cada acepción con su número, tal cual, sin resumirla. La fuente manda: para una palabra técnica, la norma, la documentación oficial o el curso. Puedes pegar el texto o, en el iPad, escribirlo con el Pencil dentro de la celda. Para buscar una palabra luego, usa el buscador de la biblioteca.',
+    claves: 'glosario diccionario vocabulario palabras terminos tecnicos acepciones rae dle sinonimos',
+    armar: (a) => [
+      h(2, o(a, 'Glosario: Excel y planillas', 'Glosario: ')),
+      tabla(a.ancho, {
+        anchos: [18, 13, 39, 15, 15],
+        cab: ['Palabra', 'Tipo', 'Acepciones o significado', 'Sinónimos / relacionadas', 'Fuente'],
+        alto: a.ej ? undefined : 50,
+        filas: segun(
+          a,
+          [
+            ['**Hardcoding**', 'Técnica', 'Escribir un valor fijo dentro de una fórmula en vez de tomarlo de una celda o tabla. Ej.: =B2*0.09 en lugar de =B2*Tasa.', 'valor fijo, «en duro»', 'Curso o documentación que estés usando'],
+            ['**Remuneración computable**', 'Técnica', 'Lo que se toma como base para calcular un beneficio (por ejemplo, la CTS). **Verifica** los conceptos en la norma de cada beneficio.', 'base de cálculo', 'TUO del D. Leg. 650 (CTS)'],
+            ['**Devengar**', 'Diccionario', '1. (copia aquí la acepción 1 del DLE)\n2. (y las demás, con su número)', '', 'DLE, dle.rae.es'],
+          ],
+          8,
+          5,
+        ),
+      }),
+    ],
+  },
+  {
     id: 'definicion-ejemplo',
     nombre: 'Definición y ejemplo (dos columnas)',
     grupo: 'apuntes',

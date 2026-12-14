@@ -3,7 +3,7 @@ import { EditorContent, useEditor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
 import type { EditorProps, EditorView } from '@tiptap/pm/view'
 import type { EditorState } from '@tiptap/pm/state'
-import { ArrowLeftRight, ChevronsUpDown, Copy, Lock, MoreHorizontal, Plus, Trash2, X, FileStack, Settings2 } from 'lucide-react'
+import { ArrowLeftRight, Check, ChevronsUpDown, Copy, Lock, MoreHorizontal, Plus, Square, Trash2, X, FileStack, Settings2 } from 'lucide-react'
 import { useStore, getStore, numeracion, DOC_VACIO } from '../store/useStore'
 import { crearExtensiones, esquemaCV } from '../editor/extensiones'
 import { abrirSeguro } from '../lib/sanear'
@@ -55,6 +55,19 @@ export const Pagina = memo(function Pagina({ caraId, zoom }: Props) {
   const numCara = useStore((s) => numeracion(s.biblioteca, caraId).cara)
   const num = { hoja: numHoja, cara: numCara }
   const nCarasHoja = useStore((s) => (cara ? (s.biblioteca.hojas[cara.hojaId]?.caraIds.length ?? 0) : 0))
+  const hojaDesborde = useStore((s) => (cara ? s.biblioteca.hojas[cara.hojaId]?.desborde : undefined))
+  const ultimaDeHoja = useStore((s) => {
+    const ids = cara ? s.biblioteca.hojas[cara.hojaId]?.caraIds : undefined
+    return !!ids && ids[ids.length - 1] === caraId
+  })
+  // por defecto la hoja agrega caras; el interruptor la hace pasar a la hoja siguiente (y vuelve)
+  const alternarDesborde = () => {
+    if (!cara) return
+    const st = getStore()
+    const agrega = st.biblioteca.hojas[cara.hojaId]?.desborde !== 'hoja'
+    st.setDesbordeHoja(cara.hojaId, agrega ? 'hoja' : null)
+    st.avisar(agrega ? 'Al llenarse, esta hoja pasa a la hoja siguiente' : 'Al llenarse, esta hoja agrega caras (no mueve la hoja siguiente)')
+  }
   const activa = useStore((s) => s.ui.caraActivaId === caraId)
   const lectura = useStore((s) => s.ui.lectura)
   const tintaActiva = useStore((s) => s.ui.tinta.activa)
@@ -95,6 +108,17 @@ export const Pagina = memo(function Pagina({ caraId, zoom }: Props) {
               </>
             )}
           </button>
+          {ultimaDeHoja && cara.modo === 'paginado' && (
+            <button
+              type="button"
+              className={`cv-tira-desborde ${hojaDesborde === 'hoja' ? 'hoja' : 'caras'}`}
+              aria-pressed={hojaDesborde !== 'hoja'}
+              title={hojaDesborde === 'hoja' ? 'Al llenarse esta cara, lo que sobra pasa a la hoja siguiente. Clic para agregar caras en esta hoja.' : 'Al llenarse esta cara, se agregan caras en esta misma hoja (la hoja siguiente no se mueve). Clic para pasar a la hoja siguiente.'}
+              onClick={alternarDesborde}
+            >
+              {hojaDesborde === 'hoja' ? '→ Sigue en la hoja siguiente' : '+ Caras en esta hoja'}
+            </button>
+          )}
         </span>
         <span className="flex" />
         <select
@@ -117,10 +141,13 @@ export const Pagina = memo(function Pagina({ caraId, zoom }: Props) {
           {menu && (
             <div className="cv-menu" role="menu" onMouseLeave={() => setMenu(false)}>
               <button role="menuitem" onClick={() => { setMenu(false); getStore().abrirDialogo('nuevaCara', { hojaId: cara.hojaId, despuesDeCaraId: caraId }) }}>
-                <Plus size={14} /> Nueva cara después de esta
+                <Plus size={14} /> Caras después de esta…
               </button>
               <button role="menuitem" onClick={() => { setMenu(false); getStore().abrirDialogo('nuevaHoja', { despuesDeCaraId: caraId }) }}>
-                <FileStack size={14} /> Nueva hoja después de esta
+                <FileStack size={14} /> Hojas después de esta…
+              </button>
+              <button role="menuitemcheckbox" aria-checked={hojaDesborde !== 'hoja'} onClick={() => { setMenu(false); alternarDesborde() }}>
+                {hojaDesborde !== 'hoja' ? <Check size={14} /> : <Square size={14} />} Al llenarse, agregar caras en esta hoja
               </button>
               <button role="menuitem" onClick={() => { setMenu(false); getStore().duplicar('cara', caraId) }}>
                 <Copy size={14} /> Duplicar cara
@@ -376,7 +403,8 @@ function clicEnLineaVacia(view: EditorView, event: MouseEvent, desdeLaHoja = fal
   const hueco = (parseFloat(getComputedStyle(dom).fontSize) || 15) * 0.35 * esc
   const t = event.target as Node
   // líneas sueltas de la cara o del cuerpo de una parte del protocolo
-  const esCaja = (el: Element | null): el is HTMLElement => !!el && (el === dom || el.classList.contains('cv-parte-cuerpo'))
+  // (13 dic 2026: también los lados de un bloque al centro; antes el clic ahí mandaba al borde izquierdo)
+  const esCaja = (el: Element | null): el is HTMLElement => !!el && (el === dom || el.classList.contains('cv-parte-cuerpo') || el.classList.contains('cv-fila-lado'))
   const tocado = t instanceof Element ? t.closest('p') : null
   let fila: HTMLElement | null = null
   let caja: HTMLElement = dom
@@ -404,7 +432,7 @@ function clicEnLineaVacia(view: EditorView, event: MouseEvent, desdeLaHoja = fal
   }
   const $p = view.state.doc.resolve(dentro)
   if ($p.depth < 1 || $p.parent.type.name !== 'paragraph' || $p.parent.content.size > 0) return false
-  if ($p.depth > 1 && $p.node($p.depth - 1).type.name !== 'protocoloParte') return false
+  if ($p.depth > 1 && !['protocoloParte', 'ladoTexto'].includes($p.node($p.depth - 1).type.name)) return false
   const antes = $p.before()
   const xMm = xDelClic(view, event, caja)
   if (desdeLaHoja) {
@@ -428,6 +456,130 @@ function clicEnLineaVacia(view: EditorView, event: MouseEvent, desdeLaHoja = fal
   }
   window.addEventListener('mouseup', soltar, true)
   return false
+}
+
+/**
+ * Clic en el espacio libre de un lado de un bloque al centro, debajo de lo escrito en ese lado: se crean
+ * las líneas que faltan hasta ahí y la última empieza donde se tocó (como en el resto de la hoja).
+ */
+function clicEnLado(view: EditorView, event: MouseEvent): boolean {
+  const t = event.target as Element | null
+  // lado con candado: ahí no se escribe; el cursor pasa a la línea de debajo del bloque (José, 13 dic 2026)
+  const conCandado = t instanceof Element ? t.closest('.cv-fila-lado[data-bloqueado]') : null
+  if (conCandado && view.dom.contains(conCandado)) {
+    event.preventDefault()
+    try {
+      const $l = view.state.doc.resolve(view.posAtDOM(conCandado, 0))
+      for (let d = $l.depth; d > 0; d--) {
+        if ($l.node(d).type.name !== 'filaCentro') continue
+        const fin = $l.after(d)
+        const tr = view.state.tr
+        const sig = tr.doc.resolve(fin).nodeAfter
+        if (!sig || !sig.isTextblock || sig.type.name === 'codeBlock') tr.insert(fin, view.state.schema.nodes.paragraph.create())
+        view.dispatch(tr.setSelection(TextSelection.create(tr.doc, fin + 1)).scrollIntoView())
+        view.focus()
+        break
+      }
+    } catch {
+      /* sin cambio */
+    }
+    return true
+  }
+  if (event.detail > 1 || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return false
+  const lado = t instanceof HTMLElement && t.classList.contains('cv-fila-lado') ? t : null
+  if (!lado) return false
+  const ultimo = lado.lastElementChild as HTMLElement | null
+  const dom = view.dom as HTMLElement
+  const esc = dom.getBoundingClientRect().width / (dom.offsetWidth || 1) || 1
+  const fondo = ultimo ? ultimo.getBoundingClientRect().bottom : lado.getBoundingClientRect().top
+  if (event.clientY <= fondo + 2) return false
+  let dentro: number
+  try {
+    dentro = view.posAtDOM(lado, 0)
+  } catch {
+    return false
+  }
+  const $p = view.state.doc.resolve(dentro)
+  if ($p.parent.type.name !== 'ladoTexto') return false
+  const paso = pasoLinea(view)
+  const margen = ultimo ? parseFloat(getComputedStyle(ultimo).marginBottom) || 0 : 0
+  const lineas = Math.max(1, Math.floor(((event.clientY - fondo) / esc - margen) / paso) + 1)
+  event.preventDefault()
+  const xMm = xDelClic(view, event, lado)
+  const tipo = view.state.schema.nodes.paragraph
+  // si lo último del lado es una línea vacía, se usa esa como la primera
+  const ultNodo = $p.parent.lastChild
+  const reusar = !!ultNodo && ultNodo.type.name === 'paragraph' && ultNodo.content.size === 0
+  const n = reusar ? lineas - 1 : lineas
+  const tr = view.state.tr
+  const fin = $p.end()
+  if (n > 0) tr.insert(fin, Array.from({ length: n }, (_, i) => tipo.create(i === n - 1 && xMm ? { margenIzq: xMm } : null)))
+  else if (reusar && ultNodo) ponerAtributos(tr, fin - ultNodo.nodeSize, { margenIzq: xMm, sangria: 0 })
+  tr.setSelection(TextSelection.create(tr.doc, tr.mapping.map(fin) - 1))
+  view.dispatch(tr)
+  view.focus()
+  return true
+}
+
+/** Espacios que puso el último clic a la derecha de un texto: si no se escribe nada, se quitan al hacer otro clic. */
+let espaciosDelClic: { view: EditorView; doc: EditorState['doc']; desde: number; hasta: number } | null = null
+
+function quitarEspaciosDelClic(view: EditorView) {
+  const e = espaciosDelClic
+  espaciosDelClic = null
+  if (!e || e.view !== view || view.isDestroyed || view.state.doc !== e.doc) return
+  view.dispatch(view.state.tr.delete(e.desde, e.hasta).setMeta('addToHistory', false))
+}
+
+/**
+ * Clic a la derecha del final de una línea con texto (como el «hacer clic y escribir» de Word): el cursor
+ * queda donde se tocó, con espacios hasta ahí. Si después no se escribe nada, esos espacios se quitan.
+ * No se adelanta al arrastre: si el mouse se mueve, es una selección normal (13 dic 2026).
+ */
+function clicTrasTexto(view: EditorView, event: MouseEvent) {
+  if (event.detail > 1 || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return
+  const t = event.target as Element | null
+  const p = t instanceof Element ? t.closest('p') : null
+  if (!p || !view.dom.contains(p)) return
+  let dentro: number
+  try {
+    dentro = view.posAtDOM(p, 0)
+  } catch {
+    return
+  }
+  const $p = view.state.doc.resolve(dentro)
+  const par = $p.parent
+  if (par.type.name !== 'paragraph' || par.content.size === 0) return
+  if ($p.depth > 1 && !['protocoloParte', 'ladoTexto'].includes($p.node($p.depth - 1).type.name)) return
+  const fin = $p.end()
+  const c = view.coordsAtPos(fin)
+  const dom = view.dom as HTMLElement
+  const esc = dom.getBoundingClientRect().width / (dom.offsetWidth || 1) || 1
+  // solo en la última línea del párrafo y lejos del final del texto (más de 8 mm)
+  if (event.clientY < c.top - 2 || event.clientY > c.bottom + 2 || event.clientX - c.right < 8 * MM * esc) return
+  const cs = getComputedStyle(p)
+  const lienzo = document.createElement('canvas').getContext('2d')
+  if (!lienzo) return
+  lienzo.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+  const espacio = lienzo.measureText(' ').width || 4
+  const n = Math.min(200, Math.round((event.clientX - c.right) / esc / espacio))
+  if (n < 1) return
+  const x0 = event.clientX
+  const y0 = event.clientY
+  const docAntes = view.state.doc
+  const soltar = (e: MouseEvent) => {
+    window.removeEventListener('mouseup', soltar, true)
+    if (Math.abs(e.clientX - x0) > 4 || Math.abs(e.clientY - y0) > 4) return
+    setTimeout(() => {
+      if (view.isDestroyed || view.state.doc !== docAntes) return
+      const marcas = view.state.doc.resolve(fin).marks()
+      const tr = view.state.tr.insert(fin, view.state.schema.text(' '.repeat(n), marcas))
+      tr.setSelection(TextSelection.create(tr.doc, fin + n))
+      view.dispatch(tr)
+      espaciosDelClic = { view, doc: view.state.doc, desde: fin, hasta: fin + n }
+    }, 0)
+  }
+  window.addEventListener('mouseup', soltar, true)
 }
 
 let avisoPartido = 0
@@ -542,6 +694,9 @@ function EditorCara({ caraId, area, lectura, nombre }: { caraId: string; area: R
       handleDOMEvents: {
         mousedown(view, event) {
           if (!view.editable || event.button !== 0) return false
+          quitarEspaciosDelClic(view)
+          if (clicEnLado(view, event)) return true
+          clicTrasTexto(view, event)
           clicEnLineaVacia(view, event)
           if (event.target !== view.dom) return false
           return escribirDondeClic(view, event, caraId)

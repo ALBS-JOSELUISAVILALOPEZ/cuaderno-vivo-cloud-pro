@@ -2718,6 +2718,11 @@ input[type='color'] {
   padding: 3px 0;
   font-size: 0.86em;
 }
+.cv-calc-generar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
 .cv-calc-dato-et {
   opacity: 0.9;
   line-height: 1.25;
@@ -3387,6 +3392,57 @@ input[type='color'] {
   border-radius: 6px;
   background: var(--fondo-2);
   color: var(--texto);
+}
+.cv-tira-desborde {
+  margin-left: 6px;
+  font-size: 11px;
+  line-height: 1.6;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  background: transparent;
+  cursor: pointer;
+}
+.cv-tira-desborde.caras {
+  color: #15803d;
+}
+.cv-tira-desborde.hoja {
+  color: #b45309;
+}
+.cv-cantidad {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cv-cantidad input {
+  width: 64px;
+  text-align: center;
+}
+.cv-filas-impl-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+.cv-filas-impl {
+  border: 1px solid var(--borde, #e5d5cc);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 0 0 8px;
+}
+.cv-filas-impl-acciones {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.cv-filas-impl-lista {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 2px 12px;
+  max-height: 240px;
+  overflow: auto;
+  margin-bottom: 6px;
 }
 .cv-lista-partes {
   margin: 0;
@@ -5152,6 +5208,38 @@ button.cv-color.on {
 }
 .cv-pm > .cv-ancho-bloque :is(.cv-figura, .cv-esquema-lienzo, .cv-video) {
   max-width: 100%;
+}
+/* Tablas: el marco punteado se ajusta a la tabla (José, 13 dic 2026). «Adaptar» (por defecto): al
+   cambiar el marco, las columnas toman el ancho nuevo. «Cortar»: la tabla queda igual y el marco corta
+   lo que no cabe; se ve agrandando el marco. */
+.cv-pm > .tableWrapper,
+.cv-fila-centro > .tableWrapper {
+  width: fit-content;
+  max-width: 100%;
+}
+.cv-pm > .tableWrapper:not(.cv-ancho-bloque)[data-alinea='center'] {
+  margin-left: auto;
+  margin-right: auto;
+}
+.cv-pm > .tableWrapper:not(.cv-ancho-bloque)[data-alinea='right'] {
+  margin-left: auto;
+}
+.cv-pm > .tableWrapper.cv-ancho-bloque {
+  width: fit-content;
+}
+.cv-pm > .tableWrapper.cv-ancho-bloque[data-caja-costado] {
+  width: fit-content;
+  max-width: calc(100% - 12px);
+}
+.cv-pm > .tableWrapper.cv-ancho-bloque[data-ajuste-tabla='cortar'] {
+  max-width: var(--caja-ancho);
+  overflow: hidden;
+}
+.cv-pm > .tableWrapper.cv-ancho-bloque[data-ajuste-tabla='cortar'][data-caja-costado] {
+  max-width: calc(var(--caja-ancho) - 12px);
+}
+.cv-fila-centro > .tableWrapper[data-ajuste-tabla='cortar'] {
+  overflow: hidden;
 }
 /* la nota de un bloque al costado va debajo de él, con su mismo ancho */
 .cv-pm > .cv-nota-de-caja[data-caja-costado] {
@@ -7776,6 +7864,9 @@ pre.cv-ej-sol {
 .cv-fila-lado {
   min-width: 0;
   min-height: 1.5em;
+  /* cada lado ocupa todo el alto del bloque: un clic en cualquier parte del lado escribe ahí (13 dic 2026) */
+  align-self: stretch;
+  cursor: text;
   border-radius: 4px;
   outline: 1px dashed transparent;
   outline-offset: 2px;
@@ -7785,6 +7876,34 @@ pre.cv-ej-sol {
 .cv-pm[contenteditable='true'] .cv-fila-tres:hover > .cv-fila-lado,
 .cv-pm[contenteditable='true'] .cv-fila-lado:focus-within {
   outline-color: color-mix(in srgb, var(--acento) 35%, transparent);
+}
+/* lado con candado: no se escribe ahí; queda el espacio en blanco (José, 13 dic 2026) */
+.cv-fila-lado[data-bloqueado] {
+  cursor: default;
+  position: relative;
+}
+.cv-fila-lado[data-bloqueado] > * {
+  display: none;
+}
+.cv-pm[contenteditable='true'] .cv-fila-tres:hover > .cv-fila-lado[data-bloqueado] {
+  outline-color: transparent;
+  background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--acento) 7%, transparent) 6px 7px);
+}
+.cv-pm[contenteditable='true'] .cv-fila-tres:hover > .cv-fila-lado[data-bloqueado]::after {
+  content: '🔒';
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  opacity: 0.55;
+}
+.cv-candado {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-size: 10px;
+  line-height: 1;
 }
 .cv-fila-centro {
   min-width: 0;
@@ -7953,4 +8072,10 @@ details.cv-ej-sol ul {
 .cv-ej-variante {
   color: var(--acento-2);
   font-weight: 600;
+}
+
+/* Copiar formato: mientras el pincel está listo, el puntero en las caras es un pincel (13 dic 2026) */
+body.cv-pincel .cv-pm,
+body.cv-pincel .cv-pm * {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 24 24' fill='%23fff' stroke='%23dc2626' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m14.6 12.6-7.4 7.4a2.1 2.1 0 0 1-3-3l7.4-7.4'/%3E%3Cpath d='m15 15 6-6'/%3E%3Cpath d='m9.5 4.5 10 10'/%3E%3Cpath d='M12 2 22 12'/%3E%3C/svg%3E") 3 21, copy;
 }

@@ -1,16 +1,17 @@
 import { useState } from 'react'
+import { tomarPincel, usePincel, type QueCopiar } from '../editor/pincel'
 import { cadenaSeleccionCaras } from '../editor/seleccionCaras'
 import { atajoLocal } from '../lib/teclas'
 import { useEditorState } from '@tiptap/react'
 import type { Editor } from '@tiptap/core'
 import {
   Undo2, Redo2, Bold, Italic, Underline, Strikethrough, Subscript, Superscript, AlignLeft, AlignCenter, AlignRight, AlignJustify,
-  List, ListOrdered, ListChecks, IndentDecrease, IndentIncrease, Quote, Code, SquareCode, Link2, Eraser, Highlighter, Baseline,
+  List, ListOrdered, ListChecks, IndentDecrease, IndentIncrease, Quote, Code, SquareCode, Link2, Eraser, Highlighter, Baseline, Paintbrush,
   Table2, ImagePlus, ClipboardList, MessageCircleQuestion, StickyNote, MessageSquarePlus, Minus, Plus, ChevronDown,
 } from 'lucide-react'
 import { useEditorActivo } from '../editor/registro'
 import { useStore, getStore } from '../store/useStore'
-import { FUENTES, pilaFuente } from '../lib/paper'
+import { FUENTES, pilaFuente, PROPS_DEFECTO, pxAPt, tamanoEnPt } from '../lib/paper'
 import type { EstiloNumero, EstiloVineta } from '../editor/extensions/listas'
 import { BarraTabla } from './BarraTabla'
 import { BarraProtocolo } from './BarraProtocolo'
@@ -18,7 +19,7 @@ import { BarraBloque } from './BarraBloque'
 import { SelectorTamano, MIN_TAM, MAX_TAM } from './SelectorTamano'
 import { etiquetasNiveles, NORMAS_TITULOS, normaTitulos } from '../lib/normasTitulos'
 
-const INTERLINEADOS = ['1', '1.15', '1.3', '1.5', '1.75', '2', '2.5', '3']
+const INTERLINEADOS = ['0.7', '0.8', '0.9', '1', '1.08', '1.15', '1.2', '1.3', '1.4', '1.5', '1.75', '2', '2.5', '3']
 const VINETAS: [EstiloVineta, string][] = [
   ['auto', 'Automática por nivel (● ○ ■ –)'],
   ['disc', '● Círculo relleno'],
@@ -109,16 +110,22 @@ export function BarraFormato() {
   const [colorLetra, setColorLetra] = useState('#dc2626')
   const [colorResaltado, setColorResaltado] = useState('#fde047')
   const [menuLista, setMenuLista] = useState<'vin' | 'num' | null>(null)
+  // copiar formato (pincel) y borrar con lista, como en Word y Excel (José, 13 dic 2026)
+  const [menuFormato, setMenuFormato] = useState<'copiar' | 'borrar' | null>(null)
+  const [queCopiar, setQueCopiar] = useState<QueCopiar>('todo')
+  const pincel = usePincel()
 
   const sin = !editor || !estado || lectura
   // con una selección que cruza caras, el formato se aplica a todas
   const cadena = () => cadenaSeleccionCaras() ?? (editor as Editor).chain().focus()
-  const base = caraActiva?.props.tamanoBasePx ?? 15
-  const tamActual = estado?.fontSize ? parseFloat(estado.fontSize) : base
+  // en puntos, como Word: antes la lista mostraba los números de Word pero los aplicaba en píxeles (11 salía como un 8 de Word)
+  const base = pxAPt(caraActiva?.props.tamanoBasePx ?? PROPS_DEFECTO.tamanoBasePx)
+  const marca = estado?.fontSize ? tamanoEnPt(estado.fontSize) : NaN
+  const tamActual = Math.round((Number.isFinite(marca) ? marca : base) * 10) / 10
   const setTam = (n: number) => {
     if (!editor) return
     const v = Math.max(MIN_TAM, Math.min(MAX_TAM, Math.round(n * 2) / 2))
-    cadena().setFontSize(`${v}px`).run()
+    cadena().setFontSize(`${v}pt`).setTamParrafo(`${v}pt`).run()
   }
   const fuenteActual = primeraFuente(estado?.fontFamily) || caraActiva?.props.fuenteBase || 'Inter'
 
@@ -319,9 +326,84 @@ export function BarraFormato() {
         <BtnHerr titulo="Enlace (Ctrl+K)" activo={estado?.link} deshabilitado={sin} onClick={() => getStore().abrirDialogo('enlace')}>
           <Link2 size={16} />
         </BtnHerr>
-        <BtnHerr titulo="Quitar formato" deshabilitado={sin} onClick={() => cadena().unsetAllMarks().setInterlineado(null).run()}>
+      </div>
+      <div className="cv-grupo cv-listas">
+        <button
+          type="button"
+          className={`btn-herr ${pincel ? 'on' : ''}`}
+          title="Copiar formato: toma el formato de donde está el cursor y lo pone en lo próximo que selecciones (en esta cara o en otra). Doble clic: para varias veces; Esc termina"
+          aria-label="Copiar formato"
+          aria-pressed={!!pincel}
+          disabled={sin}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => editor && tomarPincel(editor as Editor, queCopiar, false)}
+          onDoubleClick={() => editor && tomarPincel(editor as Editor, queCopiar, true)}
+        >
+          <Paintbrush size={16} />
+        </button>
+        <BtnHerr titulo="Qué copia el pincel" deshabilitado={sin} className="flecha" onClick={() => setMenuFormato(menuFormato === 'copiar' ? null : 'copiar')}>
+          <ChevronDown size={12} />
+        </BtnHerr>
+        <BtnHerr titulo="Borrar formato: letra, color, tamaño, interlineado, espacios, sangría y alineación de lo seleccionado (sin selección, del párrafo donde está el cursor)" deshabilitado={sin} onClick={() => cadena().quitarFormato().run()}>
           <Eraser size={16} />
         </BtnHerr>
+        <BtnHerr titulo="Qué borrar: formato, solo letra, solo párrafo, contenido, todo o enlaces" deshabilitado={sin} className="flecha" onClick={() => setMenuFormato(menuFormato === 'borrar' ? null : 'borrar')}>
+          <ChevronDown size={12} />
+        </BtnHerr>
+        {menuFormato === 'copiar' && (
+          <div className="cv-menu cv-menu-listas" role="menu" onMouseLeave={() => setMenuFormato(null)}>
+            {(
+              [
+                ['todo', 'Todo el formato (letra y párrafo)'],
+                ['letra', 'Solo la letra (negrita, color, tamaño, fuente…)'],
+                ['parrafo', 'Solo el párrafo (interlineado, alineación, sangría, espacios)'],
+              ] as [QueCopiar, string][]
+            ).map(([v, et]) => (
+              <button
+                key={v}
+                role="menuitemradio"
+                aria-checked={queCopiar === v}
+                className={queCopiar === v ? 'on' : ''}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setQueCopiar(v)
+                  setMenuFormato(null)
+                  if (editor) tomarPincel(editor as Editor, v, false)
+                }}
+              >
+                {queCopiar === v ? '✓ ' : ''}
+                {et}
+              </button>
+            ))}
+            <p className="cv-ayuda">Después de elegir, selecciona el texto que debe tomar el formato. Doble clic en el pincel: para varias veces (Esc termina).</p>
+          </div>
+        )}
+        {menuFormato === 'borrar' && (
+          <div className="cv-menu cv-menu-listas" role="menu" onMouseLeave={() => setMenuFormato(null)}>
+            {(
+              [
+                ['Borrar formato (letra y párrafo)', () => cadena().quitarFormato('todo').run()],
+                ['Solo el formato de letra', () => cadena().quitarFormato('letra').run()],
+                ['Solo el formato de párrafo', () => cadena().quitarFormato('parrafo').run()],
+                ['Borrar el contenido (deja el formato)', () => cadena().borrarContenido(false).run()],
+                ['Borrar todo (contenido y formato)', () => cadena().borrarContenido(true).run()],
+                ['Quitar enlaces (deja el texto)', () => cadena().quitarEnlaces().run()],
+              ] as [string, () => void][]
+            ).map(([et, f]) => (
+              <button
+                key={et}
+                role="menuitem"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  f()
+                  setMenuFormato(null)
+                }}
+              >
+                {et}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       <div className="cv-grupo">
         <BtnHerr titulo="Insertar tabla" deshabilitado={sin} onClick={() => getStore().abrirDialogo('tabla')}>

@@ -1,6 +1,7 @@
 import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model'
+import { ATTRS_FORMATO_PARRAFO } from './atributos'
 import { esMarcadorImagen, srcReal } from '../../lib/imagenVacia'
 
 const LISTAS = new Set(['bulletList', 'orderedList', 'taskList'])
@@ -206,6 +207,61 @@ export function limpiarHtmlPegado(html: string): string {
   return cuerpo.innerHTML
 }
 
+// ───────────────────────── Trozos de un protocolo ─────────────────────────
+
+/** Recuadros que solo tienen sentido enteros: un trozo suyo se pega como texto suelto. */
+const RECUADROS = new Set(['protocolo', 'protocoloParte', 'repregunta'])
+/** Subtítulos de esos recuadros: sueltos pasan a ser párrafos con el mismo texto. */
+const SUBTITULOS = new Set(['protocoloTitulo', 'protocoloGrupo', 'protocoloRotulo', 'repreguntaTitulo'])
+
+function comoParrafo(n: PMNode): PMNode {
+  const par = n.type.schema.nodes.paragraph
+  return SUBTITULOS.has(n.type.name) && par ? par.create(null, n.content) : n
+}
+
+/** Pone el contenido de un recuadro en su lugar (los subtítulos como párrafos). */
+function abrir(n: PMNode): PMNode[] {
+  const hijos: PMNode[] = []
+  n.forEach((h) => hijos.push(comoParrafo(h)))
+  return hijos
+}
+
+/**
+ * Al cortar o copiar un trozo de un protocolo (unas líneas de una parte, o de una parte a otra), lo copiado lleva
+ * «abierto» el recuadro del protocolo y la parte. Al pegarlo, el editor rehacía ese recuadro y salía un protocolo
+ * dentro de otro (José, 13 dic 2026). Aquí se quitan los recuadros de los bordes abiertos y las partes sueltas:
+ * queda el texto. Un protocolo copiado entero (cerrado) se pega entero.
+ */
+export function aplanarRecuadros(slice: Slice): Slice {
+  let frag = slice.content
+  let { openStart, openEnd } = slice
+  for (let vueltas = 0; vueltas < 8; vueltas++) {
+    const hijos: PMNode[] = []
+    frag.forEach((n) => hijos.push(n))
+    if (!hijos.length) break
+    const ultimo = hijos.length - 1
+    let cambio = false
+    const nuevos: PMNode[] = []
+    hijos.forEach((n, i) => {
+      const t = n.type.name
+      const bordeIni = i === 0 && openStart > 0
+      const bordeFin = i === ultimo && openEnd > 0
+      if (RECUADROS.has(t) && (t === 'protocoloParte' || bordeIni || bordeFin)) {
+        nuevos.push(...abrir(n))
+        cambio = true
+        if (i === 0 && openStart > 0) openStart--
+        if (i === ultimo && openEnd > 0) openEnd--
+      } else if (SUBTITULOS.has(t)) {
+        nuevos.push(comoParrafo(n))
+        cambio = true
+      } else nuevos.push(n)
+    })
+    if (!cambio) break
+    frag = Fragment.fromArray(nuevos)
+  }
+  return frag === slice.content ? slice : new Slice(frag, openStart, openEnd)
+}
+
 /** Pegar: limpia lo de afuera y quita las marcas del paginado. */
 export const PegarLimpio = Extension.create({
   name: 'pegarLimpio',
@@ -215,9 +271,23 @@ export const PegarLimpio = Extension.create({
         key: new PluginKey('pegarLimpio'),
         props: {
           transformPastedHTML: (html) => limpiarHtmlPegado(html),
+          // texto sin formato (Ctrl+Shift+V, o lo copiado de un bloc de notas): toma el formato del lugar donde
+          // se pega (tamaño, interlineado, espacios de la celda o del párrafo), como «Mantener solo texto» de Word
+          clipboardTextParser: (text, $context, _plano, view) => {
+            if ($context.parent.type.spec.code) return undefined as unknown as Slice
+            const schema = view.state.schema
+            const par = schema.nodes.paragraph
+            const tb = $context.parent
+            const attrs: Record<string, unknown> = {}
+            if (tb.isTextblock) for (const k of ATTRS_FORMATO_PARRAFO) if (k in tb.attrs && k in par.spec.attrs!) attrs[k] = tb.attrs[k]
+            const marcas = (view.state.storedMarks ?? $context.marks()).filter((m) => m.type.name !== 'link')
+            const lineas = text.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n')
+            const nodos = lineas.map((l) => par.create(attrs, l ? schema.text(l, marcas) : null))
+            return new Slice(Fragment.fromArray(nodos), 1, 1)
+          },
           transformPasted: (slice) => {
             const c = sinMarcasDePagina(slice.content)
-            return c === slice.content ? slice : new Slice(c, slice.openStart, slice.openEnd)
+            return aplanarRecuadros(c === slice.content ? slice : new Slice(c, slice.openStart, slice.openEnd))
           },
         },
       }),

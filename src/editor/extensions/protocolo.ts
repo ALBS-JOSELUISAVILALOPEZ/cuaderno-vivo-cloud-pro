@@ -1,6 +1,6 @@
 import { Node, mergeAttributes } from '@tiptap/core'
 import type { JSONContent } from '@tiptap/core'
-import { Plugin, PluginKey, Selection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
+import { NodeSelection, Plugin, PluginKey, Selection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import type { DOMOutputSpec, Node as PMNode, ResolvedPos } from '@tiptap/pm/model'
 import {
   attrsParte,
@@ -399,6 +399,19 @@ export const Protocolo = Node.create({
   addProseMirrorPlugins() {
     return [
       new Plugin({
+        key: new PluginKey('pegarEnParte'),
+        props: {
+          // con una parte entera seleccionada, lo pegado reemplazaba su contenido: ahora va al final de esa parte
+          handlePaste: (view) => {
+            const sel = view.state.selection
+            if (!(sel instanceof NodeSelection) || sel.node.type.name !== 'protocoloParte') return false
+            const fin = Selection.findFrom(view.state.doc.resolve(sel.to - 1), -1, true)
+            if (fin) view.dispatch(view.state.tr.setSelection(fin))
+            return false
+          },
+        },
+      }),
+      new Plugin({
         key: new PluginKey('rotulosEditables'),
         appendTransaction: (trs, _antes, state) => (trs.some((t) => t.docChanged) ? trRotulosEditables(state) : null),
         view: (view) => {
@@ -430,6 +443,8 @@ export const ProtocoloParte = Node.create({
   name: 'protocoloParte',
   content: 'protocoloGrupo? protocoloRotulo? block+',
   defining: true,
+  // un clic en el rótulo fijo «(continuación)» seleccionaba la parte entera y lo que se pegaba la reemplazaba (13 dic)
+  selectable: false,
   addAttributes() {
     return {
       parte: {

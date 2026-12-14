@@ -1,6 +1,6 @@
 import type { EditorView } from '@tiptap/pm/view'
-import { FRACCIONES, agregarNota, anchoMinimo, cajaDe, escribirAlCostado, ponerCaja, tieneCaja, type Lugar } from './disposicion'
-import { ponerFilaCentro, TIPOS_CENTRO } from '../nodos/FilaCentro'
+import { FRACCIONES, agregarNota, anchoMinimo, cajaDe, ponerCaja, tieneCaja, type Lugar } from './disposicion'
+import { ponerLugar } from '../lugarBloque'
 
 /**
  * Menú «Ancho y lugar» de un bloque: se abre desde la pastilla ⇔ que aparece al pasar el mouse por
@@ -136,57 +136,34 @@ export function abrirMenuCaja(view: EditorView, pos0: number, ancla: HTMLElement
     const lg = document.createElement('div')
     lg.className = 'cv-menu-caja-botones'
     const lugares: [Lugar, string, string][] = [
-      ['izquierda', '◧ Izquierda', 'Mover a la izquierda'],
-      ['centro', '▣ Centro', 'Centrar (sin nada al costado)'],
-      ['derecha', '◨ Derecha', 'Mover a la derecha'],
+      ['izquierda', '◧ Izquierda', 'A la izquierda (se escribe a su derecha)'],
+      ['centro', '▣ Centro', 'Al centro (se escribe a los dos lados, si el bloque lo permite)'],
+      ['derecha', '◨ Derecha', 'A la derecha (se escribe a su izquierda)'],
     ]
     for (const [v, et, ti] of lugares) {
-      const b = boton(et, c.ancho >= 100 ? 'Primero hazlo más angosto' : ti, () => cambiar({ lugar: v, costado: v === 'centro' ? false : c.costado }))
+      const b = boton(et, ti, () => {
+        const y = nodo()
+        if (!y) return cerrar()
+        // al centro con texto a los lados el bloque pasa a una fila: el menú se cierra
+        const fila = v === 'centro'
+        if (fila) cerrar()
+        ponerLugar(view, y.pos, v)
+        if (!fila) {
+          const z = nodo()
+          if (z) pos = z.pos
+          pintar()
+        }
+      })
       if (c.lugar === v && c.ancho < 100) b.classList.add('on')
-      b.disabled = c.ancho >= 100
       lg.append(b)
     }
     filaL.append(lg)
     cuerpo.append(filaL)
 
-    // al costado
-    const lado = document.createElement('label')
-    lado.className = 'cv-menu-caja-check'
-    const ch = document.createElement('input')
-    ch.type = 'checkbox'
-    ch.checked = c.costado
-    ch.disabled = c.ancho >= 100 || c.lugar === 'centro'
-    ch.addEventListener('change', () => cambiar({ costado: ch.checked }))
-    const txt = document.createElement('span')
-    txt.innerHTML = 'Usar el espacio de al lado<small>Texto u otro bloque al costado. Al centro, usa «Centro con texto a los dos lados».</small>'
-    lado.append(ch, txt)
-    cuerpo.append(lado)
-
     // acciones
     const acc = document.createElement('div')
     acc.className = 'cv-menu-caja-acciones'
     acc.append(
-      boton('✎ Escribir al costado', 'Pone el cursor en la línea de al lado (la crea si no hay)', () => {
-        const y = nodo()
-        if (!y) return cerrar()
-        const cy = cajaDe(y.n)
-        if (!cy.costado) {
-          const np = ponerCaja(view, y.pos, { ancho: cy.ancho >= 100 ? 50 : cy.ancho, costado: true, lugar: cy.lugar === 'centro' ? 'izquierda' : cy.lugar })
-          if (np != null) pos = np
-        }
-        const z = nodo()
-        cerrar()
-        if (z) escribirAlCostado(view, z.pos)
-      }),
-      ...(tipo && TIPOS_CENTRO.includes(tipo) && view.state.doc.resolve(pos).depth === 0
-        ? [
-            boton('▥ Centro con texto a los dos lados', 'Tres columnas: texto a la izquierda, el bloque y texto a la derecha', () => {
-              const y = nodo()
-              cerrar()
-              if (y) ponerFilaCentro(view, y.pos, cajaDe(y.n).ancho)
-            }),
-          ]
-        : []),
       boton('＋ Nota debajo', 'Nota como en los artículos: «Nota. Extraído de…»', () => {
         const y = nodo()
         cerrar()
@@ -198,7 +175,7 @@ export function abrirMenuCaja(view: EditorView, pos0: number, ancla: HTMLElement
     const ayuda = document.createElement('p')
     ayuda.className = 'cv-ayuda'
     ayuda.textContent =
-      'Para poner dos o tres bloques uno al lado del otro: dale a cada uno 1/2 (o 1/3) con «Usar el espacio de al lado». Ctrl+Z deshace cualquier cambio.'
+      'El espacio de al lado del bloque se puede usar (texto u otro bloque): para dos o tres bloques uno al lado del otro, dale a cada uno 1/2 (o 1/3). Para que no se escriba a un lado, usa su candado en la barra del bloque. Ctrl+Z deshace cualquier cambio.'
     cuerpo.append(ayuda)
     // el botón que tenía el foco se rehízo: el foco vuelve al mismo lugar del menú
     if (enfocado != null) (cuerpo.querySelectorAll('button, input')[enfocado] as HTMLElement | undefined)?.focus()

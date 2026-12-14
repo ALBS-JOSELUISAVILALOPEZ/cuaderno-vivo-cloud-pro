@@ -18,6 +18,19 @@ export const MARGENES_PRESET = {
   amplio: 28,
 } as const
 
+/** 1 punto tipográfico (el «11» de Word) en píxeles CSS: 96 / 72. */
+export const PX_POR_PT = 96 / 72
+export const ptAPx = (pt: number) => pt * PX_POR_PT
+export const pxAPt = (px: number) => px / PX_POR_PT
+/** Tamaño de un texto («14.67px», «11pt») en puntos, como lo muestra Word. */
+export function tamanoEnPt(css: string): number {
+  const n = parseFloat(css)
+  if (!Number.isFinite(n)) return NaN
+  return /pt\s*$/i.test(css) ? n : pxAPt(n)
+}
+/** Letra base que traían las caras hasta el 13 dic 2026 (15 px ≈ 11,25 pt). */
+export const TAM_BASE_ANTERIOR_PX = 15
+
 export const PROPS_DEFECTO: PropsCara = {
   tamano: 'A4',
   anchoMm: 210,
@@ -30,7 +43,8 @@ export const PROPS_DEFECTO: PropsCara = {
   regla: false,
   colorHoja: '#ffffff',
   fuenteBase: 'Inter',
-  tamanoBasePx: 15,
+  // 11 pt, el tamaño por defecto de Word (José, 13 dic 2026); antes 15 px
+  tamanoBasePx: ptAPx(11),
   interlineado: 1.5,
 }
 

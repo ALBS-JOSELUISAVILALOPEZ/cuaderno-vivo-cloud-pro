@@ -100,6 +100,7 @@ export function Dialogos() {
       return <DialogoVoz key={k} />
     case 'guia':
       return <DialogoGuia key={k} />
+
     default:
       return null
   }
@@ -115,12 +116,12 @@ function DialogoGuia() {
         </p>
         <h3>Paginado o expandible</h3>
         <p>
-          En <strong>paginado</strong> (lo normal) lo que no cabe pasa solo a la cara siguiente, y si no hay, se crea una hoja nueva con sus dos caras. En <strong>expandible</strong> la cara crece hacia abajo. Cambia el modo en la tira sobre cada cara. Al volver a paginado la cara conserva el alto que alcanzó.
+          En <strong>paginado</strong> (lo normal) lo que no cabe pasa solo a la cara siguiente. Cuando se llena la última cara de una hoja, se agregan caras en esa misma hoja (así no se mueve el tema de la hoja siguiente); en el menú «…» de la cara puedes cambiarlo para que pase a la hoja siguiente. En <strong>expandible</strong> la cara crece hacia abajo. Cambia el modo en la tira sobre cada cara. Al volver a paginado la cara conserva el alto que alcanzó.
         </p>
         <h3>Escribir</h3>
         <p>Haz clic en cualquier parte de la hoja para escribir allí; un clic en otra parte de una línea vacía la mueve ahí (al borde izquierdo, si tocas el borde). En una línea vacía, la flecha derecha corre el inicio un espacio a la derecha y la flecha izquierda o Retroceso un espacio a la izquierda; Supr borra lo que está a la derecha y las flechas arriba y abajo cambian de línea. El tamaño de letra se escribe en la casilla (Enter) o se elige de la lista; el tamaño y el tipo de letra se aplican solo a lo seleccionado o a lo que escribas a continuación. Tab y Shift+Tab cambian el nivel de las listas (1 → 1.1 → 1.1.1).</p>
         <h3>Estudiar</h3>
-        <p>Inserta un Protocolo de 6 partes en la versión que elijas (con íconos y Oracle HCM u otras ERP, con íconos y Oracle HCM, o la original con la implementación larga), con o sin el punto 6 de preguntas y respuestas, o pega un contenido ya listo para repartirlo. Con el cursor dentro de un protocolo, la barra «Protocolo» agrega una pregunta o quita una parte. Las repreguntas, notas al margen y comentarios se anclan al texto. Repaso convierte tus protocolos y repreguntas en tarjetas (y, con una IA, corrige lo que respondes con tus palabras). En Insertar › Plantilla de apuntes tienes Cornell, SQ3R, Feynman, Eisenhower y 26 más. En Herramientas: Cuestionario con IA (examen o simulacro con nota, historial y «Qué domino»), Conversar con la IA (en un panel o escrito en la cara) y Mis niveles (fichas por herramienta y bloque, prueba de nivel con cronómetro y una constancia de autoevaluación con evidencias).</p>
+        <p>Inserta un Protocolo de 6 partes en la versión que elijas (con íconos y Oracle HCM u otras ERP, con íconos y Oracle HCM, o la original con la implementación larga), con o sin el punto 6 de preguntas y respuestas, o pega un contenido ya listo para repartirlo. Con el cursor dentro de un protocolo, la barra «Protocolo» agrega una pregunta o quita una parte. Las repreguntas, notas al margen y comentarios se anclan al texto. Repaso convierte tus protocolos y repreguntas en tarjetas (y, con una IA, corrige lo que respondes con tus palabras). En Insertar › Plantilla de apuntes tienes Cornell, SQ3R, Feynman, Eisenhower, Glosario y 26 más. En Herramientas: Cuestionario con IA (examen o simulacro con nota, historial y «Qué domino»), Conversar con la IA (en un panel o escrito en la cara) y Mis niveles (fichas por herramienta y bloque, prueba de nivel con cronómetro y una constancia de autoevaluación con evidencias).</p>
         <h3>Biblioteca e Índice</h3>
         <p>La Biblioteca organiza (crear, renombrar, mover, duplicar, eliminar). El Índice temático reúne los temas del encabezado de cada cara, títulos, protocolos, tablas y figuras, y lleva a cada uno con un clic.</p>
         <h3>Tus datos</h3>

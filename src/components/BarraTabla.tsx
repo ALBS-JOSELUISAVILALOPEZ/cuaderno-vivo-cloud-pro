@@ -22,6 +22,7 @@ export function BarraTabla({ editor }: { editor: Editor }) {
         alineacion: (a.alineacion as string) || 'left',
         densidad: (a.densidad as string) || 'normal',
         borde: (a.borde as string) || 'solido',
+        adaptar: a.ajusteTabla !== 'cortar',
         puedeUnir: e.can().mergeCells(),
         puedeDividir: e.can().splitCell(),
       }
@@ -115,6 +116,19 @@ export function BarraTabla({ editor }: { editor: Editor }) {
         <option value="doble">Doble</option>
         <option value="sin">Sin bordes</option>
       </select>
+      <button
+        className={`btn-mini ${t.adaptar ? 'on' : ''}`}
+        aria-pressed={t.adaptar}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => c().setTablaAtributo('ajusteTabla', t.adaptar ? 'cortar' : 'adaptar').run()}
+        title={
+          t.adaptar
+            ? 'Adaptar al marco: activo. Al achicar o agrandar el marco punteado, las columnas se ajustan y el texto baja de línea. Clic para que el marco corte lo que no cabe'
+            : 'Adaptar al marco: inactivo. El marco corta lo que no cabe (se ve agrandándolo). Clic para que las columnas se ajusten al marco'
+        }
+      >
+        {t.adaptar ? '✓ ' : ''}Adaptar al marco
+      </button>
       <BtnHerr titulo="Repartir columnas por igual (ancho actual)" onClick={() => c().distribuirColumnas().run()}>
         <Grid2x2 size={15} />
       </BtnHerr>

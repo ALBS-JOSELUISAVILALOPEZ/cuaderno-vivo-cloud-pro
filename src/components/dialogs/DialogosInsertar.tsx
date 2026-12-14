@@ -3,7 +3,7 @@ import { ClipboardList, ImagePlus, Link2, MessageCircleQuestion, MessageSquarePl
 import { Modal, Campo } from './Modal'
 import { anchoUtilPx, caraDestino, editorDestino, textoSeleccionado } from './util'
 import { getStore, useStore, carasDeCuaderno, numeracion } from '../../store/useStore'
-import { contenidoDesdeCampos, defVersion, parsearProtocolo, rotuloParte, VERSION_DEFECTO, type ContenidoProtocolo, type VersionProtocolo } from '../../lib/protocolo'
+import { contenidoDesdeCampos, defVersion, filasRecordadas, parsearProtocolo, recordarFilas, rotuloParte, VERSION_DEFECTO, type ContenidoProtocolo, type VersionProtocolo } from '../../lib/protocolo'
 import { cargarImagen, comprimirImagen, leerComoDataURL, tamanoLegible } from '../../lib/archivos'
 import { analizarVideo } from '../../editor/nodos/Medios'
 import { ahora, uid } from '../../lib/ids'
@@ -263,6 +263,21 @@ export function DialogoProtocolo() {
   const [modoPegar, setModoPegar] = useState<'campos' | 'junto'>('campos')
   const [texto, setTexto] = useState('')
   const [campos, setCampos] = useState<Record<string, string>>({})
+  // filas de la parte 5: se recuerdan entre protocolos; cada protocolo puede usar otras
+  const todasFilas = def.filas.map((f) => f.etiqueta)
+  const [filas, setFilas] = useState<string[]>(() => filasRecordadas() ?? todasFilas)
+  const [verFilas, setVerFilas] = useState(false)
+  const [filaNueva, setFilaNueva] = useState('')
+  const [propias, setPropias] = useState<string[]>(() => filas.filter((f) => !todasFilas.includes(f)))
+  const alternarFila = (f: string) => setFilas((xs) => (xs.includes(f) ? xs.filter((x) => x !== f) : [...xs, f]))
+  const agregarFila = () => {
+    const t = filaNueva.trim()
+    if (!t) return
+    const etiqueta = /^5\.\d+/.test(t) ? t : `5.${todasFilas.length + propias.length + 1} ${t}`
+    if (!filas.includes(etiqueta)) setFilas((xs) => [...xs, etiqueta])
+    if (!propias.includes(etiqueta)) setPropias((xs) => [...xs, etiqueta])
+    setFilaNueva('')
+  }
   const hayCampos = Object.values(campos).some((v) => v.trim())
   const analizado = useMemo<ContenidoProtocolo | null>(() => {
     if (!pegar) return null
@@ -281,7 +296,8 @@ export function DialogoProtocolo() {
     const base: ContenidoProtocolo = analizado ? { ...analizado, titulo: titulo.trim() || analizado.titulo } : { titulo: titulo.trim(), partes: {}, matriz: {} }
     const partes = { ...base.partes }
     if (!incluir6) delete partes['6']
-    const c: ContenidoProtocolo = { ...base, partes, version, preguntas: incluir6 ? Math.max(1, Math.min(20, nPreg || 1)) : 0 }
+    const c: ContenidoProtocolo = { ...base, partes, version, preguntas: incluir6 ? Math.max(1, Math.min(20, nPreg || 1)) : 0, filas }
+    recordarFilas(filas.length === todasFilas.length && filas.every((f) => todasFilas.includes(f)) ? null : filas)
     ed.chain().focus().insertarProtocolo(c, anchoUtilPx(caraDestino())).run()
     getStore().cerrarDialogo()
   }
@@ -308,6 +324,50 @@ export function DialogoProtocolo() {
             <input id="p-npreg" type="number" min={1} max={20} value={nPreg} onChange={(e) => setNPreg(Number(e.target.value))} />
           </Campo>
         </div>
+      )}
+      <div className="cv-filas-impl-cab">
+        <button type="button" className="btn btn-sm" aria-expanded={verFilas} onClick={() => setVerFilas((v) => !v)}>
+          Filas de implementación: {filas.length} de {todasFilas.length + propias.length}
+        </button>
+        <span className="cv-ayuda">Solo las que usarás en este tema. Lo que pegues en una fila desmarcada también entra.</span>
+      </div>
+      {verFilas && (
+        <fieldset className="cv-filas-impl">
+          <legend>Filas de la parte 5 (Implementación)</legend>
+          <div className="cv-filas-impl-acciones">
+            <button type="button" className="btn btn-sm" onClick={() => setFilas([...todasFilas, ...propias])}>
+              Todas
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => setFilas([])}>
+              Ninguna
+            </button>
+          </div>
+          <div className="cv-filas-impl-lista">
+            {[...todasFilas, ...propias].map((f) => (
+              <label key={f} className="cv-check">
+                <input type="checkbox" checked={filas.includes(f)} onChange={() => alternarFila(f)} />
+                <span>{f}</span>
+              </label>
+            ))}
+          </div>
+          <div className="cv-fila-campos">
+            <input
+              aria-label="Nueva fila de implementación"
+              placeholder="Agregar otra fila (ej. Looker Studio)"
+              value={filaNueva}
+              onChange={(e) => setFilaNueva(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  agregarFila()
+                }
+              }}
+            />
+            <button type="button" className="btn btn-sm" onClick={agregarFila} disabled={!filaNueva.trim()}>
+              Agregar
+            </button>
+          </div>
+        </fieldset>
       )}
       <label className="cv-check">
         <input type="checkbox" checked={pegar} onChange={(e) => setPegar(e.target.checked)} />

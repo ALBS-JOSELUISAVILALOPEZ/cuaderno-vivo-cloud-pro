@@ -17,7 +17,7 @@ describe('plantillas de apuntes', () => {
   it('ids únicos, grupo conocido y textos de ayuda', () => {
     const ids = PLANTILLAS_APUNTES.map((p) => p.id)
     expect(new Set(ids).size).toBe(ids.length)
-    expect(PLANTILLAS_APUNTES.length).toBe(30)
+    expect(PLANTILLAS_APUNTES.length).toBe(31)
     for (const pl of PLANTILLAS_APUNTES) {
       expect(GRUPOS_PLANTILLA.some((g) => g.id === pl.grupo)).toBe(true)
       expect(pl.paraQue.length).toBeGreaterThan(20)

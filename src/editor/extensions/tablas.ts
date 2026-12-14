@@ -1,6 +1,6 @@
 import { Extension, findParentNode, type CommandProps } from '@tiptap/core'
 import { Table, TableCell, TableHeader, TableRow, TableView } from '@tiptap/extension-table'
-import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state'
+import { Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { columnResizingPluginKey, TableMap } from '@tiptap/pm/tables'
 import type { Node as PMNode } from '@tiptap/pm/model'
 import type { EditorView } from '@tiptap/pm/view'
@@ -14,7 +14,7 @@ declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     tablaCV: {
       insertarTabla: (o: { filas: number; columnas: number; cabecera: boolean; anchoPx: number }) => ReturnType
-      setTablaAtributo: (nombre: 'alineacion' | 'densidad' | 'borde' | 'colorBorde', valor: string) => ReturnType
+      setTablaAtributo: (nombre: 'alineacion' | 'densidad' | 'borde' | 'colorBorde' | 'ajusteTabla', valor: string) => ReturnType
       distribuirColumnas: (anchoPx?: number) => ReturnType
       setAltoFila: (px: number | null) => ReturnType
     }
@@ -37,6 +37,7 @@ class VistaTabla extends TableView {
     else delete d.dataset.split
     if (node.attrs.continuacion) d.dataset.continuacion = '1'
     else delete d.dataset.continuacion
+    d.dataset.ajusteTabla = node.attrs.ajusteTabla === 'cortar' ? 'cortar' : 'adaptar'
   }
   update(node: PMNode) {
     const ok = super.update(node)
@@ -56,6 +57,12 @@ export const TablaCV = Table.extend({
       densidad: { default: 'normal', parseHTML: (el) => el.getAttribute('data-densidad') || 'normal', renderHTML: (a) => ({ 'data-densidad': a.densidad }) },
       borde: { default: 'solido', parseHTML: (el) => el.getAttribute('data-borde') || 'solido', renderHTML: (a) => ({ 'data-borde': a.borde }) },
       colorBorde: { default: null, parseHTML: (el) => el.getAttribute('data-color-borde'), renderHTML: (a) => (a.colorBorde ? { 'data-color-borde': a.colorBorde } : {}) },
+      /** al cambiar el marco: «adaptar» ajusta las columnas; «cortar» deja la tabla igual y el marco corta lo que no cabe (13 dic 2026) */
+      ajusteTabla: {
+        default: 'adaptar',
+        parseHTML: (el) => (el.getAttribute('data-ajuste-tabla') === 'cortar' ? 'cortar' : 'adaptar'),
+        renderHTML: (a) => (a.ajusteTabla === 'cortar' ? { 'data-ajuste-tabla': 'cortar' } : {}),
+      },
     }
   },
   addCommands() {
@@ -88,8 +95,10 @@ export const TablaCV = Table.extend({
         },
       setTablaAtributo:
         (nombre, valor) =>
-        ({ editor }: CommandProps) =>
-          editor.commands.updateAttributes('table', { [nombre]: valor }),
+        // con los comandos de la misma cadena (antes se usaba editor.commands, que despachaba aparte y la
+        // cadena fallaba con «Applying a mismatched transaction»)
+        ({ commands }: CommandProps) =>
+          commands.updateAttributes('table', { [nombre]: valor }),
       distribuirColumnas:
         (anchoPx) =>
         ({ state, tr, dispatch }: CommandProps) => {
@@ -169,6 +178,76 @@ export const FilaCV = TableRow.extend({
     }
   },
 })
+
+/** Ancho para escribir de la cara, en px de diseño (sin zoom). */
+export function anchoUtilCara(view: EditorView): number {
+  const dom = view.dom as HTMLElement
+  const cs = getComputedStyle(dom)
+  return Math.max(100, dom.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0))
+}
+
+/** Anchos de las columnas en px de diseño: los guardados y, si falta alguno, los que se ven. */
+export function anchosColumnas(view: EditorView, tablaPos: number): number[] {
+  const tabla = view.state.doc.nodeAt(tablaPos)
+  if (!tabla || tabla.type.name !== 'table') return []
+  const map = TableMap.get(tabla)
+  let dom: HTMLElement | null = null
+  try {
+    dom = view.nodeDOM(tablaPos) as HTMLElement | null
+  } catch {
+    dom = null
+  }
+  const tableEl = dom?.querySelector?.('table') ?? null
+  const escala = tableEl ? tableEl.getBoundingClientRect().width / (tableEl.offsetWidth || 1) || 1 : 1
+  const out: number[] = []
+  for (let c = 0; c < map.width; c++) {
+    const p = map.map[c]
+    const celda = tabla.nodeAt(p)
+    const guardado = celda?.attrs.colwidth?.[c - map.colCount(p)]
+    if (guardado) {
+      out.push(guardado)
+      continue
+    }
+    let w = 0
+    try {
+      const el = view.nodeDOM(tablaPos + 1 + p) as HTMLElement | null
+      if (el?.getBoundingClientRect) w = el.getBoundingClientRect().width / escala / (celda?.attrs.colspan || 1)
+    } catch {
+      w = 0
+    }
+    out.push(Math.round(w) || 100)
+  }
+  return out
+}
+
+/** Pone a cada columna su ancho × k (sin bajar del mínimo), en la tabla de esa posición dentro de `tr`. */
+export function escalarColumnasEn(tr: Transaction, tablaPos: number, anchos: number[], k: number): void {
+  const tabla = tr.doc.nodeAt(tablaPos)
+  if (!tabla || tabla.type.name !== 'table' || !anchos.length) return
+  const map = TableMap.get(tabla)
+  const nuevos = anchos.map((x) => Math.max(36, Math.round(x * k)))
+  tabla.descendants((n, p) => {
+    if (n.type.name === 'tableCell' || n.type.name === 'tableHeader') {
+      const r = map.findCell(p)
+      const cw: number[] = []
+      for (let c = r.left; c < r.right; c++) cw.push(nuevos[c] || 36)
+      ponerAtributos(tr, tablaPos + 1 + p, { colwidth: cw })
+      return false
+    }
+    return true
+  })
+}
+
+/** Anchos guardados de una tabla (para sus otras partes en otras caras); los que falten, de `base`. */
+export function anchosGuardados(tabla: PMNode, base: number[]): number[] {
+  const map = TableMap.get(tabla)
+  const out: number[] = []
+  for (let c = 0; c < map.width; c++) {
+    const q = map.map[c]
+    out.push(tabla.nodeAt(q)?.attrs.colwidth?.[c - map.colCount(q)] || base[c] || 100)
+  }
+  return out
+}
 
 /** Fija el ancho de todas las columnas al empezar a arrastrar un borde: así la tabla crece y no hay "suma cero". */
 function congelarAnchos(view: EditorView, celdaPos: number): void {

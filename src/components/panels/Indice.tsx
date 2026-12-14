@@ -32,7 +32,20 @@ const ICONO: Record<TipoEntrada, typeof Hash> = {
   video: Video,
 };
 
-type Filtro = "temas" | "todo" | "protocolos" | "tablas";
+type Filtro = "temas" | "solo-temas" | "todo" | "protocolos" | "tablas";
+
+/** De dónde sale cada entrada (José, 13 dic 2026: veía entradas que no sabía de dónde venían). */
+const ORIGEN: Record<string, string> = {
+  tema: "Tema que pusiste en el encabezado de la cara («+ tema»)",
+  titulo: "Línea con estilo de título (Título 1 a 4), también si vino así al pegar. Para sacarla del índice, ponle estilo Normal (Ctrl+Alt+0)",
+  protocolo: "Título de un protocolo",
+  repregunta: "Repregunta",
+  tabla: "Tabla (se nombra con su primera fila)",
+  figura: "Figura o imagen",
+  calculadora: "Calculadora",
+  esquema: "Esquema",
+  video: "Video",
+};
 
 /** Índice temático: los temas (subtítulos del encabezado) y títulos, con enlace a su cara. Distinto de la Biblioteca. */
 export function PanelIndice() {
@@ -56,6 +69,7 @@ export function PanelIndice() {
     return todas.filter((e) => {
       if (filtro === "temas" && !["tema", "titulo"].includes(e.tipo))
         return false;
+      if (filtro === "solo-temas" && e.tipo !== "tema") return false;
       if (
         filtro === "protocolos" &&
         !["protocolo", "repregunta"].includes(e.tipo)
@@ -121,6 +135,7 @@ export function PanelIndice() {
             onChange={(e) => setFiltro(e.target.value as Filtro)}
           >
             <option value="temas">Temas y títulos</option>
+            <option value="solo-temas">Solo los temas del encabezado</option>
             <option value="protocolos">Protocolos y repreguntas</option>
             <option value="tablas">Tablas, figuras y calculadoras</option>
             <option value="todo">Todo</option>
@@ -179,6 +194,7 @@ export function PanelIndice() {
                         onClick={() =>
                           irA(e.caraId, e.pos >= 0 ? { pos: e.pos } : {})
                         }
+                        title={`${ORIGEN[e.tipo] ?? ""}${e.tipo === "titulo" ? ` (Título ${e.nivel})` : ""}. Clic: ir ahí`}
                       >
                         <I size={13} />
                         <span>

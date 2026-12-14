@@ -1,4 +1,4 @@
-import type { Editor } from '@tiptap/core'
+import type { Editor, JSONContent } from '@tiptap/core'
 import { Fragment, type Node as PMNode } from '@tiptap/pm/model'
 import { TextSelection, type Transaction } from '@tiptap/pm/state'
 import { canJoin } from '@tiptap/pm/transform'
@@ -346,6 +346,31 @@ export function unirEn(tr: Transaction, posicion: number) {
 
 // ───────────────────────── Cara siguiente ─────────────────────────
 
+/**
+ * Qué hace la hoja cuando se llena su última cara. Por defecto agrega caras en la misma hoja: así lo pegado o
+ * escrito no empuja el tema de la hoja siguiente (José, 13 dic 2026, 10:29 p. m.). «hoja» = pasa a la siguiente.
+ */
+function desbordeDe(hojaId: string): 'caras' | 'hoja' {
+  return getStore().biblioteca.hojas[hojaId]?.desborde ?? 'caras'
+}
+
+/** Agrega al final de la hoja una cara enlazada para el sobrante (cuando la hoja crece con caras propias). */
+function caraNuevaEnHoja(caraId: string, contenido?: JSONContent): string | null {
+  const st = getStore()
+  const cara = st.biblioteca.caras[caraId]
+  if (!cara) return null
+  return (
+    st.crearCara({
+      hojaId: cara.hojaId,
+      despuesDeCaraId: caraId,
+      modo: 'paginado',
+      heredarDeCaraId: caraId,
+      enlazada: true,
+      ...(contenido ? { contenido } : {}),
+    }) || null
+  )
+}
+
 function siguienteEnlazada(caraId: string): string | null {
   const b = getStore().biblioteca
   const cara = b.caras[caraId]
@@ -354,6 +379,8 @@ function siguienteEnlazada(caraId: string): string | null {
   if (!hoja) return null
   const i = hoja.caraIds.indexOf(caraId)
   if (i < hoja.caraIds.length - 1) return hoja.caraIds[i + 1]
+  // la hoja crece con caras propias: el sobrante nunca entra a la hoja siguiente (que puede ser otro tema)
+  if (desbordeDe(hoja.id) === 'caras') return null
   const cuad = b.cuadernos[hoja.cuadernoId]
   if (!cuad) return null
   // La hoja siguiente recibe el sobrante aunque la hayas creado tú: lo que ya tiene baja
@@ -404,7 +431,12 @@ function entregar(caraId: string, movidos: PMNode[], cursor: number | null) {
   if (!dest) {
     const cara = st.biblioteca.caras[caraId]
     const hoja = st.biblioteca.hojas[cara.hojaId]
-    const { caraIds } = st.crearHoja({
+    if (desbordeDe(hoja.id) === 'caras') {
+      const id = caraNuevaEnHoja(caraId, { type: 'doc', content: frag.toJSON() })
+      if (cursor != null && id) pedirFoco(id, cursor)
+      return
+    }
+    const { hojaId: nueva, caraIds } = st.crearHoja({
       cuadernoId: hoja.cuadernoId,
       despuesDeHojaId: hoja.id,
       autoCreada: true,
@@ -414,6 +446,8 @@ function entregar(caraId: string, movidos: PMNode[], cursor: number | null) {
       modoB: 'paginado',
       contenidoA: { type: 'doc', content: frag.toJSON() },
     })
+    // la hoja de continuación sigue la misma regla que su hoja de origen
+    st.setDesbordeHoja(nueva, 'hoja')
     if (cursor != null && caraIds[0]) pedirFoco(caraIds[0], cursor)
     return
   }
@@ -523,7 +557,13 @@ function prepararSiguiente(caraId: string): boolean {
   const cara = st.biblioteca.caras[caraId]
   const hoja = cara && st.biblioteca.hojas[cara.hojaId]
   if (!hoja) return true
-  const { caraIds } = st.crearHoja({
+  if (desbordeDe(hoja.id) === 'caras') {
+    const id = caraNuevaEnHoja(caraId)
+    if (!id) return true
+    esperar(id)
+    return false
+  }
+  const { hojaId: nueva, caraIds } = st.crearHoja({
     cuadernoId: hoja.cuadernoId,
     despuesDeHojaId: hoja.id,
     autoCreada: true,
@@ -532,6 +572,7 @@ function prepararSiguiente(caraId: string): boolean {
     modoA: 'paginado',
     modoB: 'paginado',
   })
+  st.setDesbordeHoja(nueva, 'hoja')
   if (!caraIds[0]) return true
   esperar(caraIds[0])
   return false

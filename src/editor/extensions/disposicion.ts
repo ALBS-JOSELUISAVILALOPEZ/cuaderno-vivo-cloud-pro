@@ -5,6 +5,7 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { todosLosEditores } from '../registro'
 import { ponerAtributos } from '../atributosNodo'
 import { ANCHO_MIN, anchoDe } from '../nodos/CalcPartes'
+import { anchosColumnas, anchosGuardados, anchoUtilCara, escalarColumnasEn } from './tablas'
 
 /**
  * Ancho y lugar de los bloques (bloque de código, tabla, esquema, imagen, video, archivo, protocolo,
@@ -126,6 +127,18 @@ export function ponerCaja(view: EditorView, pos: number, cambio: Partial<Caja>):
   if (sig.lugar === 'centro' && sig.costado) sig.lugar = 'izquierda'
   const attrs = atributosDeCaja(n, sig)
   const tr = ponerAtributos(view.state.tr, pos, attrs)
+  // tabla que se adapta a su marco: las columnas toman el ancho nuevo (José, 13 dic 2026)
+  let kTabla = 0
+  let anchosTabla: number[] = []
+  if (n.type.name === 'table' && n.attrs.ajusteTabla !== 'cortar' && Math.abs(sig.ancho - actual.ancho) >= 0.5) {
+    anchosTabla = anchosColumnas(view, pos)
+    const total = anchosTabla.reduce((a, b) => a + b, 0)
+    const meta = (sig.ancho / 100) * anchoUtilCara(view) - (sig.costado ? 12 : 0)
+    if (total > 0 && meta > 0) {
+      kTabla = meta / total
+      escalarColumnasEn(tr, pos, anchosTabla, kTabla)
+    }
+  }
   let nueva = pos
   if (sig.costado) {
     const despues = tr.doc.resolve(pos + n.nodeSize).nodeAfter
@@ -152,7 +165,9 @@ export function ponerCaja(view: EditorView, pos: number, cambio: Partial<Caja>):
       if (ed.isDestroyed || ed.view === view) continue
       const t2 = ed.state.tr
       ed.state.doc.forEach((h, p) => {
-        if (h.type.name === n.type.name && h.attrs.splitId === split) ponerAtributos(t2, p, attrs)
+        if (h.type.name !== n.type.name || h.attrs.splitId !== split) return
+        ponerAtributos(t2, p, attrs)
+        if (kTabla) escalarColumnasEn(t2, p, anchosGuardados(h, anchosTabla), kTabla)
       })
       if (t2.docChanged) ed.view.dispatch(t2.setMeta('addToHistory', false))
     }
