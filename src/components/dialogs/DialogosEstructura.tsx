@@ -336,7 +336,9 @@ export function DialogoPlantilla() {
   const [quitar, setQuitar] = useState<Record<string, boolean>>(() => Object.fromEntries(tomosDeEjemplo(getStore().biblioteca).map((id) => [id, true])))
   const [trabajando, setTrabajando] = useState(false)
   const aQuitar = ejemplos.filter((e) => quitar[e.id]).map((e) => e.id)
-  const nada = falta.tomos + falta.libros + falta.cuadernos === 0 && aQuitar.length === 0
+  const nuevos = falta.tomos + falta.libros + falta.cuadernos
+  const cambios = falta.renombrados + falta.movidos
+  const nada = nuevos + cambios === 0 && aQuitar.length === 0
   const conTexto = ejemplos.filter((e) => quitar[e.id]).reduce((n, e) => n + e.conTexto, 0)
   const aplicar = async () => {
     setTrabajando(true)
@@ -347,7 +349,7 @@ export function DialogoPlantilla() {
       const r = getStore().aplicarPlantilla(PLANTILLA_BIBLIOTECA, aQuitar)
       getStore().cerrarDialogo()
       getStore().avisar(
-        `Plantilla aplicada: ${r.tomos} tomo(s), ${r.libros} libro(s) y ${r.cuadernos} cuaderno(s) nuevos${r.quitados ? `; ${r.quitados} tomo(s) de ejemplo quitados` : ''}. Hay una versión de antes en Versiones.`,
+        `Plantilla aplicada: ${r.tomos} tomo(s), ${r.libros} libro(s) y ${r.cuadernos} cuaderno(s) nuevos${r.renombrados ? `; ${r.renombrados} libro(s) con nombre nuevo` : ''}${r.movidos ? `; ${r.movidos} cuaderno(s) cambiados de libro con lo escrito` : ''}${r.quitados ? `; ${r.quitados} tomo(s) de ejemplo quitados` : ''}. Hay una versión de antes en Versiones.`,
       )
     } catch (e) {
       setTrabajando(false)
@@ -376,11 +378,20 @@ export function DialogoPlantilla() {
         <p>Tu Biblioteca ya tiene todos los tomos, libros y cuadernos de la plantilla. No hay nada que hacer.</p>
       ) : (
         <>
-          {falta.tomos + falta.libros + falta.cuadernos > 0 && (
+          {nuevos + cambios > 0 && (
             <>
-              <p>
-                Se añadirán <strong>{falta.tomos} tomo(s)</strong>, <strong>{falta.libros} libro(s)</strong> y <strong>{falta.cuadernos} cuaderno(s)</strong>. Cada cuaderno nuevo trae una hoja vacía (Cara A y Cara B).
-              </p>
+              {nuevos > 0 && (
+                <p>
+                  Se añadirán <strong>{falta.tomos} tomo(s)</strong>, <strong>{falta.libros} libro(s)</strong> y <strong>{falta.cuadernos} cuaderno(s)</strong>. Cada cuaderno nuevo trae una hoja vacía (Cara A y Cara B).
+                </p>
+              )}
+              {cambios > 0 && (
+                <p>
+                  La plantilla reordena lo que puso antes: {falta.renombrados > 0 && <strong>{falta.renombrados} libro(s) cambian de nombre</strong>}
+                  {falta.renombrados > 0 && falta.movidos > 0 && ' y '}
+                  {falta.movidos > 0 && <strong>{falta.movidos} cuaderno(s) pasan a otro libro del mismo tomo</strong>}, con todo lo que tengan escrito.
+                </p>
+              )}
               <ol className="cv-lista-plantilla">
                 {PLANTILLA_BIBLIOTECA.map((t) => (
                   <li key={t.titulo}>{t.titulo}</li>
@@ -407,7 +418,7 @@ export function DialogoPlantilla() {
             </fieldset>
           )}
           <p className="cv-ayuda">
-            Solo añade lo que falta: si ya hay un tomo, libro o cuaderno con el mismo nombre, no se repite. Fuera de los tomos de ejemplo que marques, no borra, no renombra y no mueve nada tuyo. Antes se guarda una versión en Versiones y todo se deshace en un paso desde la Biblioteca.
+            Solo añade lo que falta: si ya hay un tomo, libro o cuaderno con el mismo nombre, no se repite. Fuera de los tomos de ejemplo que marques, no borra nada. Solo renombra o mueve lo que una versión anterior de la plantilla puso con otro nombre o en otro libro, y lo escrito va con su cuaderno. Antes se guarda una versión en Versiones y todo se deshace en un paso desde la Biblioteca.
           </p>
         </>
       )}
