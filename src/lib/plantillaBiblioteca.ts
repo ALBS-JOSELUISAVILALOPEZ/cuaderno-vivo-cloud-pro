@@ -2,7 +2,7 @@ import type { TipoCuaderno } from '../types'
 
 /**
  * Plantilla de la Biblioteca acordada con José (29-11-2026): 10 tomos (la ruta SAP se agregó el mismo día).
- * 14-12-2026: el Tomo 1 suma el libro «Relaciones laborales y cumplimiento» (9 cuadernos) a pedido de José.
+ * 14-12-2026: el Tomo 1 suma 5 libros y 17 cuadernos con los temas del diplomado de derecho laboral (pedido de José).
  * Solo estructura: cada cuaderno nace con una hoja vacía (Cara A y Cara B, sin papel fijo).
  * No lleva contenido de estudio. Los títulos van sin números: el número del tomo lo pone la app según el orden.
  */
@@ -39,7 +39,16 @@ export const PLANTILLA_BIBLIOTECA: PlantillaTomo[] = [
       { titulo: 'Beneficios sociales y liquidaciones', cuadernos: ['CTS', 'Gratificaciones', 'Vacaciones', 'Liquidaciones'] },
       {
         titulo: 'Remuneraciones, planilla y tributación',
-        cuadernos: ['Remuneraciones', 'Renta de 5ta categoría', 'AFP y ONP', 'EsSalud', 'PLAME', 'T-Registro', 'AFPnet'],
+        cuadernos: [
+          'Remuneraciones',
+          'Renta de 5ta categoría',
+          'AFP y ONP',
+          'EsSalud',
+          'PLAME',
+          'T-Registro',
+          'AFPnet',
+          { titulo: 'Igualdad salarial', descripcion: 'Ley 30709: cuadros de categorías y funciones, criterios remunerativos y prevención de la discriminación.' },
+        ],
       },
       {
         titulo: 'Contratación, jornada y regímenes especiales',
@@ -50,21 +59,47 @@ export const PLANTILLA_BIBLIOTECA: PlantillaTomo[] = [
           'Construcción civil',
           { titulo: 'BUC', descripcion: 'Bonificación Unificada de Construcción, del régimen de construcción civil.' },
           'Modalidades formativas',
+          { titulo: 'Intermediación y tercerización', descripcion: 'Regulación, diferencias y responsabilidades de las empresas.' },
+          { titulo: 'Teletrabajo', descripcion: 'Ley 31572: modalidades, acuerdos, obligaciones, desconexión digital y seguridad y salud.' },
+          { titulo: 'Facultades del empleador y régimen disciplinario', descripcion: 'Poder de dirección, reglamento interno y sanciones.' },
         ],
       },
       {
-        titulo: 'Relaciones laborales y cumplimiento',
-        descripcion: 'Cómo termina el vínculo, tercerización, relaciones colectivas, seguridad y salud, fiscalización, proceso laboral y cumplimiento.',
+        titulo: 'Terminación del vínculo y despido',
         cuadernos: [
-          { titulo: 'Despido y terminación del vínculo', descripcion: 'Causas y procedimiento. El cálculo del cese va en Liquidaciones.' },
-          'Tercerización',
-          { titulo: 'Derecho colectivo', descripcion: 'Sindicatos, negociación colectiva y huelga.' },
-          { titulo: 'Seguridad y salud en el trabajo', descripcion: 'Incluye accidentes de trabajo.' },
-          { titulo: 'Proceso laboral', descripcion: 'Nuevo proceso laboral y teoría del caso.' },
-          { titulo: 'Inspección laboral', descripcion: 'Fiscalización de SUNAFIL y cómo responder a una inspección.' },
-          'Hostigamiento sexual',
-          { titulo: 'Protección de datos personales', descripcion: 'Datos del trabajador y del postulante.' },
-          { titulo: 'Cumplimiento laboral (compliance)', descripcion: 'Cumplimiento normativo que atraviesa todos los temas.' },
+          { titulo: 'Terminación del vínculo', descripcion: 'Causas de extinción del contrato: renuncia, mutuo disenso, jubilación y cese colectivo. El cálculo del cese va en Liquidaciones.' },
+          { titulo: 'Despido', descripcion: 'Clases, causas, procedimiento y protección frente al despido arbitrario.' },
+        ],
+      },
+      {
+        titulo: 'Derecho colectivo del trabajo',
+        cuadernos: [
+          { titulo: 'Libertad sindical', descripcion: 'Constitución de organizaciones sindicales y protección de la actividad sindical.' },
+          { titulo: 'Negociación colectiva y huelga', descripcion: 'Convenios colectivos, huelga y solución de conflictos colectivos.' },
+        ],
+      },
+      {
+        titulo: 'Seguridad y salud en el trabajo',
+        cuadernos: [
+          { titulo: 'Sistema de gestión de SST', descripcion: 'Ley 29783: obligaciones del empleador, sistema de gestión y responsabilidades.' },
+          { titulo: 'Accidentes de trabajo y enfermedades profesionales', descripcion: 'Calificación, investigación, SCTR, responsabilidad del empleador e indemnizaciones.' },
+        ],
+      },
+      {
+        titulo: 'Inspección y proceso laboral',
+        cuadernos: [
+          { titulo: 'Inspección laboral', descripcion: 'Facultades de SUNAFIL, actuaciones inspectivas, medidas de requerimiento y actas de infracción.' },
+          { titulo: 'Procedimiento sancionador', descripcion: 'Infracciones, multas, recursos administrativos y Tribunal de Fiscalización Laboral.' },
+          { titulo: 'Nuevo proceso laboral', descripcion: 'Principios, competencia, etapas, audiencias y actividad probatoria.' },
+          { titulo: 'Teoría del caso y litigación', descripcion: 'Estrategia procesal, interrogatorios, actuación probatoria y alegatos.' },
+        ],
+      },
+      {
+        titulo: 'Cumplimiento laboral',
+        cuadernos: [
+          { titulo: 'Hostigamiento sexual', descripcion: 'Prevención, canales de denuncia, investigación, medidas de protección y sanciones.' },
+          { titulo: 'Medios digitales y protección de datos', descripcion: 'Datos laborales, videovigilancia, monitoreo digital y responsabilidades del empleador.' },
+          { titulo: 'Compliance laboral', descripcion: 'Riesgos, políticas internas, auditorías laborales y programas de cumplimiento normativo.' },
         ],
       },
     ],
