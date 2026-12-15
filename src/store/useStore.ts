@@ -22,7 +22,7 @@ import type {
 } from '../types'
 import { ahora, letraCara, uid } from '../lib/ids'
 import { PROPS_DEFECTO } from '../lib/paper'
-import { cuadernoDe, normalizarNombre, type PlantillaTomo, type ResumenPlantilla } from '../lib/plantillaBiblioteca'
+import { buscarCuadernoAnterior, buscarLibro, cuadernoDe, normalizarNombre, type PlantillaTomo, type ResumenPlantilla } from '../lib/plantillaBiblioteca'
 
 /** Celular o ventana angosta: el panel lateral se superpone a la hoja. */
 export const pantallaAngosta = () => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 980px)').matches === true
@@ -263,8 +263,9 @@ export interface Acciones {
   crearHoja: (o: OpcionesNuevaHoja) => { hojaId: string; caraIds: string[] }
   crearCara: (o: OpcionesNuevaCara) => string
   /**
-   * Añade la estructura de la plantilla sin tocar lo que ya existe y, si se indica, quita los tomos
-   * de ejemplo. Todo en un solo paso de deshacer.
+   * Añade la estructura de la plantilla sin borrar lo que ya existe y, si se indica, quita los tomos
+   * de ejemplo. Lo que una plantilla anterior puso con otro nombre o en otro libro se renombra o se
+   * mueve con todo lo escrito (ver `antes` y `antesEn`). Todo en un solo paso de deshacer.
    */
   aplicarPlantilla: (plantilla: PlantillaTomo[], quitarTomoIds?: string[]) => ResumenPlantilla & { quitados: number }
   renombrar: (nivel: NivelNodo, id: string, titulo: string) => void
@@ -594,7 +595,7 @@ export const useStore = create<Store>()(
     },
 
     aplicarPlantilla: (plantilla, quitarTomoIds = []) => {
-      const r = { tomos: 0, libros: 0, cuadernos: 0, quitados: 0 }
+      const r = { tomos: 0, libros: 0, cuadernos: 0, renombrados: 0, movidos: 0, quitados: 0 }
       const igual = (a: string | undefined, b: string) => normalizarNombre(a) === normalizarNombre(b)
       set((s) => {
         const b = s.biblioteca
@@ -623,7 +624,14 @@ export const useStore = create<Store>()(
             r.tomos++
           }
           for (const pl of pt.libros) {
-            let libro = tomo.libroIds.map((id) => b.libros[id]).find((l) => l && igual(l.titulo, pl.titulo))
+            const hallado = buscarLibro(b, tomo.libroIds, pl)
+            let libro = hallado ? b.libros[hallado.id] : undefined
+            if (libro && hallado?.renombrar) {
+              // La plantilla anterior le daba otro nombre: se renombra, con todo lo que tiene dentro.
+              marcar()
+              libro.titulo = pl.titulo
+              r.renombrados++
+            }
             if (!libro) {
               marcar()
               const id = uid('libro')
@@ -635,6 +643,17 @@ export const useStore = create<Store>()(
             for (const entrada of pl.cuadernos) {
               const nc = cuadernoDe(entrada)
               if (libro.cuadernoIds.some((id) => igual(b.cuadernos[id]?.titulo, nc.titulo))) continue
+              const anterior = buscarCuadernoAnterior(b, pt, tomo.libroIds, nc)
+              if (anterior) {
+                // La plantilla anterior lo ponía en otro libro del tomo: se mueve con sus hojas, no se copia.
+                marcar()
+                const origen = b.libros[b.cuadernos[anterior].libroId]
+                origen.cuadernoIds.splice(origen.cuadernoIds.indexOf(anterior), 1)
+                libro.cuadernoIds.push(anterior)
+                b.cuadernos[anterior].libroId = libro.id
+                r.movidos++
+                continue
+              }
               marcar()
               const cid = uid('cuad')
               const hojaId = uid('hoja')
