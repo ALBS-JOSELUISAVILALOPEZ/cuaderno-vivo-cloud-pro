@@ -2,6 +2,7 @@ import type { TipoCuaderno } from '../types'
 
 /**
  * Plantilla de la Biblioteca acordada con José (29-11-2026): 10 tomos (la ruta SAP se agregó el mismo día).
+ * 14-12-2026: el Tomo 1 suma el libro «Relaciones laborales y cumplimiento» (9 cuadernos) a pedido de José.
  * Solo estructura: cada cuaderno nace con una hoja vacía (Cara A y Cara B, sin papel fijo).
  * No lleva contenido de estudio. Los títulos van sin números: el número del tomo lo pone la app según el orden.
  */
@@ -49,6 +50,21 @@ export const PLANTILLA_BIBLIOTECA: PlantillaTomo[] = [
           'Construcción civil',
           { titulo: 'BUC', descripcion: 'Bonificación Unificada de Construcción, del régimen de construcción civil.' },
           'Modalidades formativas',
+        ],
+      },
+      {
+        titulo: 'Relaciones laborales y cumplimiento',
+        descripcion: 'Cómo termina el vínculo, tercerización, relaciones colectivas, seguridad y salud, fiscalización, proceso laboral y cumplimiento.',
+        cuadernos: [
+          { titulo: 'Despido y terminación del vínculo', descripcion: 'Causas y procedimiento. El cálculo del cese va en Liquidaciones.' },
+          'Tercerización',
+          { titulo: 'Derecho colectivo', descripcion: 'Sindicatos, negociación colectiva y huelga.' },
+          { titulo: 'Seguridad y salud en el trabajo', descripcion: 'Incluye accidentes de trabajo.' },
+          { titulo: 'Proceso laboral', descripcion: 'Nuevo proceso laboral y teoría del caso.' },
+          { titulo: 'Inspección laboral', descripcion: 'Fiscalización de SUNAFIL y cómo responder a una inspección.' },
+          'Hostigamiento sexual',
+          { titulo: 'Protección de datos personales', descripcion: 'Datos del trabajador y del postulante.' },
+          { titulo: 'Cumplimiento laboral (compliance)', descripcion: 'Cumplimiento normativo que atraviesa todos los temas.' },
         ],
       },
     ],

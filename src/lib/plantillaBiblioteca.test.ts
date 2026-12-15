@@ -23,10 +23,10 @@ function bibliotecaDeEjemplo() {
 }
 
 describe('plantilla de la Biblioteca', () => {
-  it('tiene 10 tomos, 31 libros y 90 cuadernos, sin nombres repetidos dentro de un mismo padre', () => {
+  it('tiene 10 tomos, 32 libros y 99 cuadernos, sin nombres repetidos dentro de un mismo padre', () => {
     expect(PLANTILLA_BIBLIOTECA.length).toBe(10)
-    expect(nLibros).toBe(31)
-    expect(nCuadernos).toBe(90)
+    expect(nLibros).toBe(32)
+    expect(nCuadernos).toBe(99)
     expect(new Set(PLANTILLA_BIBLIOTECA.map((t) => normalizarNombre(t.titulo))).size).toBe(10)
     for (const t of PLANTILLA_BIBLIOTECA) {
       expect(new Set(t.libros.map((l) => normalizarNombre(l.titulo))).size).toBe(t.libros.length)
@@ -37,11 +37,11 @@ describe('plantilla de la Biblioteca', () => {
   it('en una biblioteca vacía crea todo con hojas vacías de Cara A y Cara B, tipo y descripciones', () => {
     getStore().cargar(bibliotecaVacia(), {})
     const r = getStore().aplicarPlantilla(PLANTILLA_BIBLIOTECA)
-    expect(r).toEqual({ tomos: 10, libros: 31, cuadernos: 90, quitados: 0 })
+    expect(r).toEqual({ tomos: 10, libros: 32, cuadernos: 99, quitados: 0 })
     const b = getStore().biblioteca
     expect(b.tomoIds.map((id) => b.tomos[id].titulo)).toEqual(PLANTILLA_BIBLIOTECA.map((t) => t.titulo))
-    expect(Object.keys(b.hojas).length).toBe(90)
-    expect(Object.keys(b.caras).length).toBe(180)
+    expect(Object.keys(b.hojas).length).toBe(99)
+    expect(Object.keys(b.caras).length).toBe(198)
     for (const h of Object.values(b.hojas)) {
       expect(h.caraIds.map((c) => b.caras[c].titulo)).toEqual(['Cara A', 'Cara B'])
       expect(h.caraIds.every((c) => b.caras[c].temas.length === 0)).toBe(true)
@@ -77,7 +77,7 @@ describe('plantilla de la Biblioteca', () => {
     const oracle = st.crearLibro(t2, 'Oracle Fusion')
     st.crearCuaderno(oracle, 'Clientes', 'estructurado')
     const r = getStore().aplicarPlantilla(PLANTILLA_BIBLIOTECA)
-    expect(r).toEqual({ tomos: 9, libros: 30, cuadernos: 89, quitados: 0 })
+    expect(r).toEqual({ tomos: 9, libros: 31, cuadernos: 98, quitados: 0 })
     const b = getStore().biblioteca
     expect(b.tomos[t2].titulo).toBe('  erps GRANDES ')
     expect(b.tomos[t2].descripcion).toBeUndefined()
@@ -87,6 +87,31 @@ describe('plantilla de la Biblioteca', () => {
     expect(nombres.filter((n) => n === 'Clientes').length).toBe(1)
     expect(b.cuadernos[b.libros[oracle].cuadernoIds[0]].tipo).toBe('estructurado')
     expect(b.tomoIds[0]).toBe(t2)
+  })
+
+  it('en una biblioteca con la plantilla anterior solo agrega el libro nuevo del Tomo 1, sin tocar lo escrito', () => {
+    getStore().cargar(bibliotecaVacia(), {})
+    const NUEVO = 'Relaciones laborales y cumplimiento'
+    const anterior = PLANTILLA_BIBLIOTECA.map((t) => ({ ...t, libros: t.libros.filter((l) => l.titulo !== NUEVO) }))
+    expect(getStore().aplicarPlantilla(anterior)).toEqual({ tomos: 10, libros: 31, cuadernos: 90, quitados: 0 })
+    const b0 = getStore().biblioteca
+    const t1 = b0.tomoIds[0]
+    const cts = Object.values(b0.cuadernos).find((c) => c.titulo === 'CTS' && b0.libros[c.libroId].tomoId === t1)!
+    const cara = b0.hojas[cts.hojaIds[0]].caraIds[0]
+    const apunte = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'apunte de CTS' }] }] }
+    getStore().setContenido(cara, apunte)
+    const librosAntes = [...b0.tomos[t1].libroIds]
+    expect(faltantesPlantilla(getStore().biblioteca)).toEqual({ tomos: 0, libros: 1, cuadernos: 9 })
+    expect(getStore().aplicarPlantilla(PLANTILLA_BIBLIOTECA)).toEqual({ tomos: 0, libros: 1, cuadernos: 9, quitados: 0 })
+    const b = getStore().biblioteca
+    expect(b.tomoIds.length).toBe(10)
+    expect(b.tomos[t1].libroIds.slice(0, 3)).toEqual(librosAntes)
+    const libro = b.libros[b.tomos[t1].libroIds[3]]
+    expect(libro.titulo).toBe(NUEVO)
+    expect(libro.cuadernoIds.length).toBe(9)
+    expect(libro.cuadernoIds.every((c) => b.cuadernos[c].tipo === 'estructurado')).toBe(true)
+    expect(getStore().contenidos[cara]).toEqual(apunte)
+    expect(faltantesPlantilla(b)).toEqual({ tomos: 0, libros: 0, cuadernos: 0 })
   })
 
   it('quita los tomos de ejemplo marcados y se deshace en un solo paso', () => {
