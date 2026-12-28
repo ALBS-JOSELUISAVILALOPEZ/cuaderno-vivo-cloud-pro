@@ -1,6 +1,6 @@
 import type { DefCalculadora, Entradas, Fila } from './laboral'
 import { seccion } from './laboral'
-import { PARAMETROS, bool, num, r2, soles } from './parametros'
+import { PARAMETROS, bool, campoRMV, num, r2, rmvEn, soles } from './parametros'
 
 /**
  * Calculadoras por función y por sector (Perú). Cada una cita su norma y todos los parámetros son
@@ -12,7 +12,6 @@ const REGIMEN_EMPRESA = [
   { valor: 'pequena', etiqueta: 'Pequeña empresa (REMYPE)' },
   { valor: 'micro', etiqueta: 'Microempresa (REMYPE)' },
 ]
-const campoRMV = { id: 'rmv', etiqueta: 'RMV vigente (S/)', tipo: 'numero' as const, defecto: PARAMETROS.rmv, paso: 1 }
 const MIN_NOCTURNO = (rmv: number) => rmv * 1.35
 
 // ───────────────────────── Tareo (control de asistencia) ─────────────────────────
@@ -170,7 +169,11 @@ export const TAREO: DefCalculadora = {
     ]
     const lista: string[] = []
     for (const [lunes, m] of semanas) if (m > 48 * 60) lista.push(`Semana del ${lunes}: ${h(m)} h trabajadas (la jornada máxima es de 48 h a la semana).`)
-    const minNoct = MIN_NOCTURNO(num(e.rmv, PARAMETROS.rmv))
+    const rmv = num(e.rmv, PARAMETROS.rmv)
+    const minNoct = MIN_NOCTURNO(rmv)
+    const conFecha = lineas.filter((l) => l.fecha).map((l) => rmvEn(l.fecha!))
+    const rmvFecha = conFecha.length && conFecha.every((x) => x === conFecha[0]) ? conFecha[0] : undefined
+    if (noct > 0 && rmvFecha && rmvFecha !== rmv) lista.push(`En las fechas de este tareo la RMV era ${soles(rmvFecha)}, y aquí está ${soles(rmv)}: corrígela en la RMV.`)
     if (noct > 0 && num(e.sueldo) < minNoct) lista.push(`Hay horas nocturnas: si su jornada es nocturna, la remuneración (${soles(num(e.sueldo))}) no puede ser menor que RMV + 35% = ${soles(minNoct)}.`)
     lista.push(...avisos.slice(0, 6))
     if (avisos.length > 6) lista.push(`… y ${avisos.length - 6} aviso(s) más.`)

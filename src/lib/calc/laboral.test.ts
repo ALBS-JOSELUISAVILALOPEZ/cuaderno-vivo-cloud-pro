@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { BUC, CTS, GRATIFICACION, HE_CONSTRUCCION, HORAS_EXTRA, PERSONALIZADA, QUINTA, VACACIONES, entradasPorDefecto, impuestoAnual5ta, retencionMensual5ta } from './laboral'
+import { BUC, CTS, GRATIFICACION, HE_CONSTRUCCION, HORAS_EXTRA, PERSONALIZADA, QUINTA, VACACIONES, calcularSeguro, entradasPorDefecto, impuestoAnual5ta, retencionMensual5ta } from './laboral'
 import { evaluar, leerVariables } from './formula'
+import { PARAMETROS, rmvEn } from './parametros'
+import { TAREO } from './sectores'
+import { calcHojaJSON, migrarCalculadoras } from '../../editor/nodos/CalcPartes'
 
 describe('CTS', () => {
   it('semestre completo con 1/6 de gratificación y asignación familiar', () => {
-    const r = CTS.calcular({ ...entradasPorDefecto(CTS), basico: 3000, af: true, grati: 3113, meses: 6, dias: 0 })
-    // RC = 3000 + 113 + 0 + 3113/6 = 3631.83 → CTS = RC/2
-    expect(r.total!.valor).toBeCloseTo(1815.92, 2)
+    const r = CTS.calcular({ ...entradasPorDefecto(CTS), basico: 3000, af: true, grati: 3123, meses: 6, dias: 0 })
+    // RMV 1230: RC = 3000 + 123 + 0 + 3123/6 = 3643.50 → CTS = RC/2
+    expect(r.total!.valor).toBeCloseTo(1821.75, 2)
   })
   it('faltas descuentan días computables', () => {
     const r = CTS.calcular({ ...entradasPorDefecto(CTS), basico: 3600, grati: 0, meses: 2, dias: 10, faltas: 10 })
@@ -23,8 +26,8 @@ describe('CTS', () => {
 describe('Gratificación', () => {
   it('6 meses con EsSalud (9%)', () => {
     const r = GRATIFICACION.calcular({ ...entradasPorDefecto(GRATIFICACION), basico: 2000, af: true, meses: 6 })
-    // RC = 2113 → grati 2113, bonif 190.17
-    expect(r.total!.valor).toBeCloseTo(2303.17, 2)
+    // RMV 1230: RC = 2123 → grati 2123, bonif 191.07
+    expect(r.total!.valor).toBeCloseTo(2314.07, 2)
   })
   it('trunca por meses y EPS (6.75%)', () => {
     const r = GRATIFICACION.calcular({ ...entradasPorDefecto(GRATIFICACION), basico: 1800, meses: 4, salud: 'eps' })
@@ -107,5 +110,42 @@ describe('Fórmulas', () => {
     expect(() => evaluar('x + 1')).toThrow(/Variable sin valor/)
     expect(() => evaluar('1 / 0')).toThrow(/cero/)
     expect(PERSONALIZADA.calcular({ titulo: 'x', variables: 'a = 1', formula: 'a +' }).error).toBeTruthy()
+  })
+})
+
+describe('RMV por periodo (D.S. 015-2026-TR: S/ 1 230 desde el 1-10-2026)', () => {
+  const avisos = (r: { avisos?: string[] }) => (r.avisos ?? []).filter((a) => a.includes('RMV de S/') || a.includes('la RMV era'))
+
+  it('rige la nueva desde el 1 de octubre y la anterior hasta el 30 de setiembre', () => {
+    expect(PARAMETROS.rmv).toBe(1230)
+    expect(rmvEn(new Date(2026, 9, 1))).toBe(1230)
+    expect(rmvEn(new Date(2026, 8, 30))).toBe(1130)
+    expect(rmvEn(new Date(2025, 0, 1))).toBe(1130)
+    expect(rmvEn(new Date(2024, 11, 31))).toBeUndefined()
+  })
+  it('un periodo anterior con su RMV (1130) da lo mismo que antes, y avisa hasta cuándo rigió', () => {
+    const cts = calcularSeguro(CTS, { ...entradasPorDefecto(CTS), basico: 3000, af: true, grati: 3113, meses: 6, dias: 0, rmv: 1130 })
+    expect(cts.total!.valor).toBeCloseTo(1815.92, 2)
+    expect(avisos(cts)).toHaveLength(1)
+    expect(avisos(cts)[0]).toContain('1/10/2026')
+    const grati = calcularSeguro(GRATIFICACION, { ...entradasPorDefecto(GRATIFICACION), basico: 2000, af: true, meses: 6, rmv: 1130 })
+    expect(grati.total!.valor).toBeCloseTo(2303.17, 2)
+  })
+  it('no avisa si la RMV es la vigente o si no influye en el resultado', () => {
+    const base = { ...entradasPorDefecto(CTS), basico: 3000 }
+    expect(avisos(calcularSeguro(CTS, { ...base, af: true }))).toEqual([])
+    expect(avisos(calcularSeguro(CTS, { ...base, af: false, rmv: 1130 }))).toEqual([])
+  })
+  it('una calculadora guardada con 1130 conserva su RMV al abrir el cuaderno; una nueva sale con 1230', () => {
+    const vieja = { type: 'calculadora', attrs: { tipo: 'cts', entradas: { ...entradasPorDefecto(CTS), af: true, rmv: 1130 } } }
+    expect(migrarCalculadoras({ type: 'doc', content: [vieja] }).content![0].attrs!.entradas.rmv).toBe(1130)
+    expect(calcHojaJSON('cts').attrs!.entradas.rmv).toBe(1230)
+  })
+  it('el tareo compara la RMV con sus fechas', () => {
+    const t = (registro: string, rmv: number) => avisos(calcularSeguro(TAREO, { ...entradasPorDefecto(TAREO), registro, rmv }))
+    expect(t('mar 04/08/2026 22:00 06:00 45', 1230)).toHaveLength(1)
+    expect(t('mar 04/08/2026 22:00 06:00 45', 1130)).toEqual([])
+    expect(t('jue 05/11/2026 22:00 06:00 45', 1130)).toHaveLength(1)
+    expect(t('jue 05/11/2026 22:00 06:00 45', 1230)).toEqual([])
   })
 })
