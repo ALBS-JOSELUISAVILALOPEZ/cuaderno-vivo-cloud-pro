@@ -199,10 +199,10 @@ describe('Planilla', () => {
     const r = PLANILLA.calcular({ ...entradasPorDefecto(PLANILLA), basico: 3000, af: true, sistema: 'onp', costo: true })
     const secciones = r.filas.filter((f) => f.tipo === 'seccion').map((f) => f.etiqueta)
     expect(secciones).toEqual(['Ingresos', 'Descuentos del trabajador', 'Aportes del empleador', 'Provisiones del mes', 'Costo laboral'])
-    // 3000 + 113 de asignación familiar; ONP 13% de 3113
-    expect(fila(r, 'Total ingresos')).toBeCloseTo(3113, 2)
-    expect(fila(r, 'Total descuentos')).toBeCloseTo(404.69, 2)
-    expect(r.total!.valor).toBeCloseTo(2708.31, 2)
+    // 3000 + 123 de asignación familiar (RMV 1230); ONP 13% de 3123
+    expect(fila(r, 'Total ingresos')).toBeCloseTo(3123, 2)
+    expect(fila(r, 'Total descuentos')).toBeCloseTo(405.99, 2)
+    expect(r.total!.valor).toBeCloseTo(2717.01, 2)
   })
   it('días laborados: el básico es proporcional y la gratificación del mes no paga aportes', () => {
     const r = PLANILLA.calcular({ ...entradasPorDefecto(PLANILLA), basico: 3000, dias: 15, af: false, sistema: 'onp', grati: true, gratiMonto: 0, costo: false })

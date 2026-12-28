@@ -1,5 +1,5 @@
 import { evaluar, leerVariables } from './formula'
-import { PARAMETROS, bool, num, r2, soles } from './parametros'
+import { PARAMETROS, RMV_POR_FECHA, bool, campoRMV, num, r2, soles } from './parametros'
 import { AGRARIO, COMERCIO, CONVENIO, INDEMNIZACION, JORNADA_ATIPICA, PLANILLA, SALUD, SUBSIDIOS, TAREO, UTILIDADES } from './sectores'
 
 export { PARAMETROS, r2, soles }
@@ -8,7 +8,7 @@ export { PARAMETROS, r2, soles }
  * Calculadoras laborales de Perú. Los parámetros (UIT, RMV, jornales, tasas)
  * son editables: verifica siempre la norma o el convenio vigente.
  *   UIT 2026 = S/ 5 500 (D.S. 301-2025-EF)
- *   RMV = S/ 1 130 (D.S. 006-2024-TR, desde el 1-1-2025)
+ *   RMV = S/ 1 230 (D.S. 015-2026-TR, desde el 1-10-2026); antes, S/ 1 130 (D.S. 006-2024-TR, desde el 1-1-2025)
  *   Jornales de construcción civil 2026 (convenio FTCCP–CAPECO firmado el 5-12-2025):
  *   operario S/ 89.30, oficial S/ 69.75, peón S/ 62.80
  */
@@ -71,7 +71,6 @@ const REGIMEN_EMPRESA = [
 ]
 
 const campoAF: Campo = { id: 'af', etiqueta: 'Asignación familiar (10% de la RMV)', tipo: 'check', defecto: false }
-const campoRMV: Campo = { id: 'rmv', etiqueta: 'RMV vigente (S/)', tipo: 'numero', defecto: PARAMETROS.rmv, paso: 1 }
 
 function remComputable(e: Entradas, conSextoGrati = false) {
   const basico = num(e.basico)
@@ -557,10 +556,27 @@ export const CALCULADORAS: DefCalculadora[] = [
   ...conGrupo('Tuya', PERSONALIZADA),
 ]
 
+/**
+ * Las calculadoras guardadas conservan la RMV con la que se hicieron: no se cambia ningún resultado.
+ * Si esa RMV ya no es la vigente y además influye en el cálculo, se avisa hasta cuándo rigió.
+ * El tareo tiene fechas y da su propio aviso.
+ */
+function avisoRmvAnterior(def: DefCalculadora, e: Entradas, r: Resultado): string | undefined {
+  if (def.id === 'tareo' || !def.campos.some((c) => c.id === 'rmv')) return
+  const i = RMV_POR_FECHA.findIndex((t) => t.monto === num(e.rmv, PARAMETROS.rmv))
+  if (i < 1) return
+  if (JSON.stringify(def.calcular({ ...e, rmv: PARAMETROS.rmv })) === JSON.stringify(r)) return
+  return `Este cálculo usa la RMV de ${soles(RMV_POR_FECHA[i].monto)}, que dejó de regir el ${fechaCorta(RMV_POR_FECHA[i - 1].desde)}. Si tu periodo es de esa fecha en adelante, escribe ${RMV_POR_FECHA[i - 1].monto} en la RMV.`
+}
+
+const fechaCorta = (iso: string) => iso.split('-').map(Number).reverse().join('/')
+
 /** Calcula sin romper nunca la hoja: un error de la fórmula se muestra como aviso. */
 export function calcularSeguro(def: DefCalculadora, e: Entradas): Resultado {
   try {
-    return def.calcular(e)
+    const r = def.calcular(e)
+    const aviso = avisoRmvAnterior(def, e, r)
+    return aviso ? { ...r, avisos: [...(r.avisos ?? []), aviso] } : r
   } catch (err) {
     return { filas: [], notas: [], error: err instanceof Error ? err.message : String(err) }
   }
